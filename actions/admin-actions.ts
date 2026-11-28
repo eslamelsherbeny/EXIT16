@@ -5,11 +5,16 @@ import { randomBytes } from "node:crypto"
 import { revalidatePath } from "next/cache"
 import { createSignedSessionToken } from "@/lib/session-security"
 import {
+  getI18nForLocale,
   getServerI18n,
   type GlobalSiteSettings,
 } from "@/lib/get-server-dictionary"
 import { validateInternationalE164Phone } from "@/lib/phone-validation"
 import { upsertUserVerificationMeta } from "@/lib/form-action-helpers"
+import {
+  DEFAULT_FALLBACK_LOCALE,
+  resolveUserPreferredLocale,
+} from "@/lib/user-locale"
 import {
   DEFAULT_SITE_URL,
   formatPrimaryPhone,
@@ -178,6 +183,15 @@ function resolveRawOfferStatus(offer: any): string {
   return String(offer?.status || "")
 }
 
+function getAdminI18nForLocale(targetLocale?: string | null) {
+  const { dict, locale, dir } = getI18nForLocale(targetLocale)
+  const msg = ((dict as Record<string, any>)?.serverActions?.admin ||
+    {}) as Record<string, string>
+  const oDict = ((dict as Record<string, any>)?.accountPages?.offers ||
+    {}) as Record<string, string>
+  return { msg, oDict, locale, dir }
+}
+
 export async function getPublicSiteRuntimeConfigAction(): Promise<{
   siteSettings: GlobalSiteSettings
   isStaff: boolean
@@ -266,12 +280,7 @@ export async function updatePropertyStatusAction(
   reason?: string,
   options?: { allowWhatsAppDocsVerify?: boolean }
 ) {
-  const [{ t: msg, dir }, { dict }] = await Promise.all([
-    getAdminActionsDict(),
-    getServerI18n(),
-  ])
-  const oDict = ((dict as Record<string, any>)?.accountPages?.offers ||
-    {}) as Record<string, string>
+  const { t: msg } = await getAdminActionsDict()
 
   try {
     const { supabase, adminUser } = await requireAdminAuth([
@@ -407,7 +416,16 @@ export async function updatePropertyStatusAction(
       }
     }
 
-    const projectLabel = prop?.project_name || msg.defaultProjectWord
+    const sellerLocale = await resolveUserPreferredLocale(supabase, {
+      userId: prop?.user_id || null,
+      email: prop?.email || null,
+      fallbackLocale: DEFAULT_FALLBACK_LOCALE,
+    })
+    const sellerI18n = getAdminI18nForLocale(sellerLocale)
+    const sMsg = sellerI18n.msg
+    const sDir = sellerI18n.dir
+
+    const projectLabelForSeller = prop?.project_name || sMsg.defaultProjectWord
     const resolvedArea =
       prop?.area || prop?.documents?.__unit_meta?.area || ""
 
@@ -474,11 +492,21 @@ export async function updatePropertyStatusAction(
 
             if (wOffer.buyer_user_id) {
               try {
+                const wLocale = await resolveUserPreferredLocale(supabase, {
+                  userId: wOffer.buyer_user_id,
+                  fallbackLocale: DEFAULT_FALLBACK_LOCALE,
+                })
+                const wI18n = getAdminI18nForLocale(wLocale)
+                const wProject =
+                  prop?.project_name || wI18n.msg.defaultProjectWord
+
                 await supabase.from("notifications").insert({
                   user_id: wOffer.buyer_user_id,
                   role: "client",
-                  title: `🔥 ${oDict.reopenedUnitBuyerNotifTitle || msg.notifActiveTitle} (${projectLabel})`,
-                  message: oDict.reopenedUnitBuyerNotifMsg || msg.notifActiveMsg,
+                  title: `🔥 ${wI18n.oDict.reopenedUnitBuyerNotifTitle || wI18n.msg.notifActiveTitle} (${wProject})`,
+                  message:
+                    wI18n.oDict.reopenedUnitBuyerNotifMsg ||
+                    wI18n.msg.notifActiveMsg,
                   type: "status_update",
                   link: "/account/offers?role=buyer",
                   is_read: false,
@@ -537,17 +565,29 @@ export async function updatePropertyStatusAction(
 
         if (buyerIds.length > 0) {
           try {
-            await supabase.from("notifications").insert(
-              buyerIds.map((bId) => ({
-                user_id: bId,
-                role: "client",
-                title: `ℹ️ ${oDict.unitSoldToOtherNotifTitle || msg.notifSoldTitle} (${projectLabel})`,
-                message: oDict.unitSoldToOtherNotifMsg || msg.notifSoldMsg,
-                type: "status_update",
-                link: "/account/offers?role=buyer",
-                is_read: false,
-              }))
+            const notifsPayload = await Promise.all(
+              buyerIds.map(async (bId) => {
+                const bLocale = await resolveUserPreferredLocale(supabase, {
+                  userId: bId,
+                  fallbackLocale: DEFAULT_FALLBACK_LOCALE,
+                })
+                const bI18n = getAdminI18nForLocale(bLocale)
+                const bProject =
+                  prop?.project_name || bI18n.msg.defaultProjectWord
+                return {
+                  user_id: bId,
+                  role: "client",
+                  title: `ℹ️ ${bI18n.oDict.unitSoldToOtherNotifTitle || bI18n.msg.notifSoldTitle} (${bProject})`,
+                  message:
+                    bI18n.oDict.unitSoldToOtherNotifMsg ||
+                    bI18n.msg.notifSoldMsg,
+                  type: "status_update",
+                  link: "/account/offers?role=buyer",
+                  is_read: false,
+                }
+              })
             )
+            await supabase.from("notifications").insert(notifsPayload)
           } catch {}
         }
       }
@@ -559,51 +599,51 @@ export async function updatePropertyStatusAction(
         { title: string; message: string; type: string }
       > = {
         active: {
-          title: msg.notifActiveTitle,
-          message: `${msg.notifActiveMsg} (${projectLabel} · ${unitCode})`,
+          title: sMsg.notifActiveTitle,
+          message: `${sMsg.notifActiveMsg} (${projectLabelForSeller} · ${unitCode})`,
           type: "status_update",
         },
         under_review: {
-          title: `${msg.notifUnderReviewTitle} (${projectLabel})`,
+          title: `${sMsg.notifUnderReviewTitle} (${projectLabelForSeller})`,
           message: cleanReason
-            ? `${msg.reasonWord}: ${cleanReason}`
-            : `${msg.notifUnderReviewMsg} (${projectLabel} · ${unitCode})`,
+            ? `${sMsg.reasonWord}: ${cleanReason}`
+            : `${sMsg.notifUnderReviewMsg} (${projectLabelForSeller} · ${unitCode})`,
           type: "status_update",
         },
         pending: {
-          title: `${msg.notifPendingTitle} (${projectLabel})`,
+          title: `${sMsg.notifPendingTitle} (${projectLabelForSeller})`,
           message: cleanReason
-            ? `${msg.reasonWord}: ${cleanReason}`
-            : `${msg.notifPendingMsg} (${projectLabel} · ${unitCode})`,
+            ? `${sMsg.reasonWord}: ${cleanReason}`
+            : `${sMsg.notifPendingMsg} (${projectLabelForSeller} · ${unitCode})`,
           type: "status_update",
         },
         paused_by_admin: {
-          title: `${msg.notifPausedAdminTitle} (${projectLabel})`,
+          title: `${sMsg.notifPausedAdminTitle} (${projectLabelForSeller})`,
           message: cleanReason
-            ? `${msg.reasonWord}: ${cleanReason}`
-            : `${msg.notifPausedAdminMsg} (${projectLabel} · ${unitCode})`,
+            ? `${sMsg.reasonWord}: ${cleanReason}`
+            : `${sMsg.notifPausedAdminMsg} (${projectLabelForSeller} · ${unitCode})`,
           type: "status_update",
         },
         offer_received: {
-          title: msg.notifOfferTitle,
-          message: `${msg.notifOfferMsg} (${projectLabel})`,
+          title: sMsg.notifOfferTitle,
+          message: `${sMsg.notifOfferMsg} (${projectLabelForSeller})`,
           type: "new_offer",
         },
         transferring: {
-          title: msg.notifTransferTitle,
-          message: `${msg.notifTransferMsg} (${projectLabel})`,
+          title: sMsg.notifTransferTitle,
+          message: `${sMsg.notifTransferMsg} (${projectLabelForSeller})`,
           type: "status_update",
         },
         sold: {
-          title: msg.notifSoldTitle,
-          message: `${msg.notifSoldMsg} (${projectLabel})`,
+          title: sMsg.notifSoldTitle,
+          message: `${sMsg.notifSoldMsg} (${projectLabelForSeller})`,
           type: "status_update",
         },
         rejected: {
-          title: msg.notifRejectedTitle,
+          title: sMsg.notifRejectedTitle,
           message: cleanReason
-            ? `${msg.notifRejectedReasonPrefix}: ${cleanReason}`
-            : `${msg.notifRejectedMsg} (${projectLabel})`,
+            ? `${sMsg.notifRejectedReasonPrefix}: ${cleanReason}`
+            : `${sMsg.notifRejectedMsg} (${projectLabelForSeller})`,
           type: "status_update",
         },
       }
@@ -661,15 +701,24 @@ export async function updatePropertyStatusAction(
 
         if (matchedBuyerIds.size > 0) {
           const cashFormatted = unitCash.toLocaleString("en-US")
-          const buyerNotifs = Array.from(matchedBuyerIds).map(
-            (buyerUserId) => ({
-              user_id: buyerUserId,
-              role: "client",
-              title: `${msg.matchBuyerTitle} ${unitArea} 🎯`,
-              message: `(${projectLabel}) — $${cashFormatted}`,
-              type: "property_match",
-              link: `/opportunities/${prop.id}`,
-              is_read: false,
+          const buyerNotifs = await Promise.all(
+            Array.from(matchedBuyerIds).map(async (buyerUserId) => {
+              const bLocale = await resolveUserPreferredLocale(supabase, {
+                userId: buyerUserId,
+                fallbackLocale: DEFAULT_FALLBACK_LOCALE,
+              })
+              const bI18n = getAdminI18nForLocale(bLocale)
+              const bProject =
+                prop?.project_name || bI18n.msg.defaultProjectWord
+              return {
+                user_id: buyerUserId,
+                role: "client",
+                title: `${bI18n.msg.matchBuyerTitle} ${unitArea} 🎯`,
+                message: `(${bProject}) — $${cashFormatted}`,
+                type: "property_match",
+                link: `/opportunities/${prop.id}`,
+                is_read: false,
+              }
             })
           )
 
@@ -682,46 +731,46 @@ export async function updatePropertyStatusAction(
 
     if (prop?.email) {
       const accountUrl = `${DEFAULT_SITE_URL}/account?view=seller&unitId=${encodeURIComponent(prop.id)}`
-      const safeProjectHtml = escapeEmailHtml(projectLabel)
+      const safeProjectHtml = escapeEmailHtml(projectLabelForSeller)
       const safeUnitCodeHtml = escapeEmailHtml(unitCode)
-      const safeNameHtml = escapeEmailHtml(prop.name || msg.dearClient)
+      const safeNameHtml = escapeEmailHtml(prop.name || sMsg.dearClient)
       const reasonBlock = cleanReason
-        ? `<div style="margin: 14px 0; padding: 12px 16px; background: #fffbeb; border: 1px solid #fcd34d; border-radius: 10px; color: #78350f;"><strong>${msg.reasonWord}:</strong> ${escapeEmailHtml(cleanReason)}</div>`
+        ? `<div style="margin: 14px 0; padding: 12px 16px; background: #fffbeb; border: 1px solid #fcd34d; border-radius: 10px; color: #78350f;"><strong>${sMsg.reasonWord}:</strong> ${escapeEmailHtml(cleanReason)}</div>`
         : ""
 
       const statusMessages: Record<string, { subject: string; body: string }> =
         {
           active: {
-            subject: msg.emailActiveSubject,
-            body: `${msg.emailActiveBody} <strong>${safeProjectHtml} (${safeUnitCodeHtml})</strong>.`,
+            subject: sMsg.emailActiveSubject,
+            body: `${sMsg.emailActiveBody} <strong>${safeProjectHtml} (${safeUnitCodeHtml})</strong>.`,
           },
           under_review: {
-            subject: `${msg.emailUnderReviewSubject} (${projectLabel})`,
-            body: `${msg.emailUnderReviewBody} <strong>${safeProjectHtml} (${safeUnitCodeHtml})</strong>.${reasonBlock}`,
+            subject: `${sMsg.emailUnderReviewSubject} (${projectLabelForSeller})`,
+            body: `${sMsg.emailUnderReviewBody} <strong>${safeProjectHtml} (${safeUnitCodeHtml})</strong>.${reasonBlock}`,
           },
           pending: {
-            subject: `${msg.emailPendingSubject} (${projectLabel})`,
-            body: `${msg.emailPendingBody} <strong>${safeProjectHtml} (${safeUnitCodeHtml})</strong>.${reasonBlock}`,
+            subject: `${sMsg.emailPendingSubject} (${projectLabelForSeller})`,
+            body: `${sMsg.emailPendingBody} <strong>${safeProjectHtml} (${safeUnitCodeHtml})</strong>.${reasonBlock}`,
           },
           paused_by_admin: {
-            subject: `${msg.emailPausedAdminSubject} (${projectLabel})`,
-            body: `${msg.emailPausedAdminBody} <strong>${safeProjectHtml} (${safeUnitCodeHtml})</strong>.${reasonBlock}`,
+            subject: `${sMsg.emailPausedAdminSubject} (${projectLabelForSeller})`,
+            body: `${sMsg.emailPausedAdminBody} <strong>${safeProjectHtml} (${safeUnitCodeHtml})</strong>.${reasonBlock}`,
           },
           offer_received: {
-            subject: msg.emailOfferSubject,
-            body: `${msg.emailOfferBody} <strong>${safeProjectHtml} (${safeUnitCodeHtml})</strong>.`,
+            subject: sMsg.emailOfferSubject,
+            body: `${sMsg.emailOfferBody} <strong>${safeProjectHtml} (${safeUnitCodeHtml})</strong>.`,
           },
           transferring: {
-            subject: msg.emailTransferSubject,
-            body: `${msg.emailTransferBody} <strong>${safeProjectHtml} (${safeUnitCodeHtml})</strong>.`,
+            subject: sMsg.emailTransferSubject,
+            body: `${sMsg.emailTransferBody} <strong>${safeProjectHtml} (${safeUnitCodeHtml})</strong>.`,
           },
           sold: {
-            subject: msg.emailSoldSubject,
-            body: `${msg.emailSoldBody} <strong>${safeProjectHtml} (${safeUnitCodeHtml})</strong>.`,
+            subject: sMsg.emailSoldSubject,
+            body: `${sMsg.emailSoldBody} <strong>${safeProjectHtml} (${safeUnitCodeHtml})</strong>.`,
           },
           rejected: {
-            subject: msg.emailRejectedSubject,
-            body: `${msg.emailRejectedBody} <strong>${safeProjectHtml} (${safeUnitCodeHtml})</strong>.${reasonBlock}`,
+            subject: sMsg.emailRejectedSubject,
+            body: `${sMsg.emailRejectedBody} <strong>${safeProjectHtml} (${safeUnitCodeHtml})</strong>.${reasonBlock}`,
           },
         }
 
@@ -731,13 +780,13 @@ export async function updatePropertyStatusAction(
           to: prop.email,
           senderName: "DualDealz",
           subject: emailObj.subject,
-          html: `<div dir="${dir}" style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; border: 1px solid #e5e7eb; border-radius: 14px; overflow: hidden; background: #ffffff; color: #0f1d40;">
+          html: `<div dir="${sDir}" style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; border: 1px solid #e5e7eb; border-radius: 14px; overflow: hidden; background: #ffffff; color: #0f1d40;">
                   <div style="background: #0f1d40; padding: 16px 22px; color: #ffffff; font-weight: bold; font-size: 16px;">DualDealz</div>
                   <div style="padding: 22px; line-height: 1.8; font-size: 14px;">
-                    <h2 style="margin-top: 0; color: #0f1d40; font-size: 17px;">${msg.greetingWord} ${safeNameHtml}</h2>
+                    <h2 style="margin-top: 0; color: #0f1d40; font-size: 17px;">${sMsg.greetingWord} ${safeNameHtml}</h2>
                     <p>${emailObj.body}</p>
                     <div style="margin-top: 20px; text-align: center;">
-                      <a href="${accountUrl}" style="display: inline-block; background: #007a5a; color: #ffffff; text-decoration: none; font-weight: bold; padding: 11px 24px; border-radius: 10px; font-size: 13px;">${msg.emailTrackUnitBtn}</a>
+                      <a href="${accountUrl}" style="display: inline-block; background: #007a5a; color: #ffffff; text-decoration: none; font-weight: bold; padding: 11px 24px; border-radius: 10px; font-size: 13px;">${sMsg.emailTrackUnitBtn}</a>
                     </div>
                   </div>
                  </div>`,
@@ -773,7 +822,9 @@ export async function verifyUnitDocsViaWhatsAppAction(payload: {
 
     const { data: prop } = await supabase
       .from("sell_requests")
-      .select("id, code, user_id, project_name, status, documents, images")
+      .select(
+        "id, code, user_id, email, project_name, status, documents, images"
+      )
       .eq("id", payload.propertyId)
       .maybeSingle()
 
@@ -827,11 +878,17 @@ export async function verifyUnitDocsViaWhatsAppAction(payload: {
 
     if (markVerified && prop.user_id) {
       try {
+        const sellerLocale = await resolveUserPreferredLocale(supabase, {
+          userId: prop.user_id,
+          email: prop.email || null,
+          fallbackLocale: DEFAULT_FALLBACK_LOCALE,
+        })
+        const sMsg = getAdminI18nForLocale(sellerLocale).msg
         await supabase.from("notifications").insert({
           user_id: prop.user_id,
           role: "client",
-          title: `${msg.notifWaDocsVerifiedTitle} (${prop.project_name || msg.defaultProjectWord})`,
-          message: `${msg.notifWaDocsVerifiedMsg} (${getUnifiedUnitCode(prop.id, prop.code)})`,
+          title: `${sMsg.notifWaDocsVerifiedTitle} (${prop.project_name || sMsg.defaultProjectWord})`,
+          message: `${sMsg.notifWaDocsVerifiedMsg} (${getUnifiedUnitCode(prop.id, prop.code)})`,
           type: "status_update",
           link: `/account?view=seller&unitId=${prop.id}`,
           is_read: false,
@@ -1191,7 +1248,7 @@ export async function savePropertyAdminNoteAction(payload: {
   propertyId: string
   adminNote: string
 }) {
-  const { t: msg, dir } = await getAdminActionsDict()
+  const { t: msg } = await getAdminActionsDict()
   try {
     const { supabase } = await requireAdminAuth([
       "admin",
@@ -1219,19 +1276,30 @@ export async function savePropertyAdminNoteAction(payload: {
       return { success: false, error: msg.updatePropertyFailed }
     }
 
-    if (cleanNote && prop?.user_id) {
-      const projectLabel = prop.project_name || msg.defaultProjectWord
-      try {
-        await supabase.from("notifications").insert({
-          user_id: prop.user_id,
-          role: "client",
-          title: `📝 ${msg.notifAdminNoteTitle || msg.notifRejectedTitle} (${projectLabel})`,
-          message: cleanNote,
-          type: "status_update",
-          link: `/account?view=seller&unitId=${prop.id}`,
-          is_read: false,
-        })
-      } catch {}
+    if (cleanNote && (prop?.user_id || prop?.email)) {
+      const sellerLocale = await resolveUserPreferredLocale(supabase, {
+        userId: prop.user_id || null,
+        email: prop.email || null,
+        fallbackLocale: DEFAULT_FALLBACK_LOCALE,
+      })
+      const sellerI18n = getAdminI18nForLocale(sellerLocale)
+      const sMsg = sellerI18n.msg
+      const sDir = sellerI18n.dir
+      const projectLabel = prop.project_name || sMsg.defaultProjectWord
+
+      if (prop.user_id) {
+        try {
+          await supabase.from("notifications").insert({
+            user_id: prop.user_id,
+            role: "client",
+            title: `📝 ${sMsg.notifAdminNoteTitle || sMsg.notifRejectedTitle} (${projectLabel})`,
+            message: cleanNote,
+            type: "status_update",
+            link: `/account?view=seller&unitId=${prop.id}`,
+            is_read: false,
+          })
+        } catch {}
+      }
 
       if (prop.email) {
         const unitCode = getUnifiedUnitCode(prop.id, prop.code)
@@ -1239,15 +1307,15 @@ export async function savePropertyAdminNoteAction(payload: {
         await sendSystemEmail({
           to: prop.email,
           senderName: "DualDealz",
-          subject: `${msg.emailAdminNoteSubject} (${projectLabel})`,
-          html: `<div dir="${dir}" style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; border: 1px solid #e5e7eb; border-radius: 14px; overflow: hidden; background: #ffffff; color: #0f1d40;">
+          subject: `${sMsg.emailAdminNoteSubject} (${projectLabel})`,
+          html: `<div dir="${sDir}" style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; border: 1px solid #e5e7eb; border-radius: 14px; overflow: hidden; background: #ffffff; color: #0f1d40;">
                   <div style="background: #0f1d40; padding: 16px 22px; color: #ffffff; font-weight: bold; font-size: 16px;">DualDealz</div>
                   <div style="padding: 22px; line-height: 1.8; font-size: 14px;">
-                    <h2 style="margin-top: 0; color: #0f1d40; font-size: 17px;">${msg.greetingWord} ${escapeEmailHtml(prop.name || msg.dearClient)}</h2>
-                    <p>${msg.emailAdminNoteIntro} <strong>${escapeEmailHtml(projectLabel)} (${escapeEmailHtml(unitCode)})</strong></p>
+                    <h2 style="margin-top: 0; color: #0f1d40; font-size: 17px;">${sMsg.greetingWord} ${escapeEmailHtml(prop.name || sMsg.dearClient)}</h2>
+                    <p>${sMsg.emailAdminNoteIntro} <strong>${escapeEmailHtml(projectLabel)} (${escapeEmailHtml(unitCode)})</strong></p>
                     <div style="margin: 14px 0; padding: 12px 16px; background: #fffbeb; border: 1px solid #fcd34d; border-radius: 10px; color: #78350f;">${escapeEmailHtml(cleanNote)}</div>
                     <div style="margin-top: 20px; text-align: center;">
-                      <a href="${accountUrl}" style="display: inline-block; background: #007a5a; color: #ffffff; text-decoration: none; font-weight: bold; padding: 11px 24px; border-radius: 10px; font-size: 13px;">${msg.emailReviewEditBtn}</a>
+                      <a href="${accountUrl}" style="display: inline-block; background: #007a5a; color: #ffffff; text-decoration: none; font-weight: bold; padding: 11px 24px; border-radius: 10px; font-size: 13px;">${sMsg.emailReviewEditBtn}</a>
                     </div>
                   </div>
                  </div>`,
@@ -1321,7 +1389,7 @@ export async function updateBuyerLeadStatusAction(
 
     const { data: lead } = await supabase
       .from("buy_requests")
-      .select("id, user_id, name, status")
+      .select("id, user_id, email, name, status")
       .eq("id", leadId)
       .maybeSingle()
 
@@ -1393,17 +1461,23 @@ export async function updateBuyerLeadStatusAction(
     }
 
     if (lead?.user_id) {
+      const buyerLocale = await resolveUserPreferredLocale(supabase, {
+        userId: lead.user_id,
+        email: lead.email || null,
+        fallbackLocale: DEFAULT_FALLBACK_LOCALE,
+      })
+      const bMsg = getAdminI18nForLocale(buyerLocale).msg
       const buyerStatusText: Record<string, string> = {
-        contacted: msg.leadContactedNotifMsg,
-        qualified: msg.leadQualifiedNotifMsg,
-        matched: msg.leadQualifiedNotifMsg,
+        contacted: bMsg.leadContactedNotifMsg,
+        qualified: bMsg.leadQualifiedNotifMsg,
+        matched: bMsg.leadQualifiedNotifMsg,
       }
       if (buyerStatusText[cleanStatus]) {
         try {
           await supabase.from("notifications").insert({
             user_id: lead.user_id,
             role: "client",
-            title: msg.leadUpdateNotifTitle,
+            title: bMsg.leadUpdateNotifTitle,
             message: buyerStatusText[cleanStatus],
             type: "status_update",
             link: "/account?view=buyer",
@@ -1910,12 +1984,12 @@ export async function saveSiteSettingsAction(formData: FormData) {
         30
       ),
       supportEmail: sanitizeText(
-        formData.get("supportEmail") || "info@dualdealz.com",
+        formData.get("supportEmail") || "contact@dualdealz.com",
         120
       ),
       buyerCommission: sanitizePercentString(
         formData.get("buyerCommission"),
-        "1.25"
+        "3"
       ),
       developerPenaltyMin: sanitizePercentString(
         formData.get("developerPenaltyMin"),
@@ -2031,7 +2105,7 @@ export async function managePropertyPromotionAction(
     const { data: prop } = await supabase
       .from("sell_requests")
       .select(
-        "id, code, user_id, status, project_name, name, is_featured, featured_days, featured_price, featured_until, boost_tier, views_count, documents"
+        "id, code, user_id, email, status, project_name, name, is_featured, featured_days, featured_price, featured_until, boost_tier, views_count, documents"
       )
       .eq("id", propertyId)
       .maybeSingle()
@@ -2203,12 +2277,18 @@ export async function managePropertyPromotionAction(
 
       if (prop.user_id) {
         try {
+          const sellerLocale = await resolveUserPreferredLocale(supabase, {
+            userId: prop.user_id,
+            email: prop.email || null,
+            fallbackLocale: DEFAULT_FALLBACK_LOCALE,
+          })
+          const sMsg = getAdminI18nForLocale(sellerLocale).msg
           const notifTitle = isExtendingActive
-            ? `⭐ ${msg.boostExtendedNotifTitle || msg.promoActivatedNotifTitle} (+${addDays}d)`
-            : `⭐ ${msg.promoActivatedNotifTitle} (${resolvedTier === "vip_plus" ? "VIP+" : "SUPER VIP"} · ${addDays}d)`
+            ? `⭐ ${sMsg.boostExtendedNotifTitle || sMsg.promoActivatedNotifTitle} (+${addDays}d)`
+            : `⭐ ${sMsg.promoActivatedNotifTitle} (${resolvedTier === "vip_plus" ? "VIP+" : "SUPER VIP"} · ${addDays}d)`
           const notifBody = isExtendingActive
-            ? `${msg.boostExtendedNotifMsg || msg.promoActivatedNotifMsg} (${prop.project_name || msg.defaultProjectWord})`
-            : `${msg.promoActivatedNotifMsg} (${prop.project_name || msg.defaultProjectWord})`
+            ? `${sMsg.boostExtendedNotifMsg || sMsg.promoActivatedNotifMsg} (${prop.project_name || sMsg.defaultProjectWord})`
+            : `${sMsg.promoActivatedNotifMsg} (${prop.project_name || sMsg.defaultProjectWord})`
 
           await supabase.from("notifications").insert({
             user_id: prop.user_id,
@@ -2380,14 +2460,19 @@ export async function rejectBoostRequestByAdminAction(
 
     if (reqRow?.user_id) {
       try {
+        const sellerLocale = await resolveUserPreferredLocale(supabase, {
+          userId: reqRow.user_id,
+          fallbackLocale: DEFAULT_FALLBACK_LOCALE,
+        })
+        const sMsg = getAdminI18nForLocale(sellerLocale).msg
         await supabase.from("notifications").insert({
           user_id: reqRow.user_id,
           role: "client",
-          title: `${msg.boostRejectedNotifTitle || msg.notifRejectedTitle} (${reqRow.package_tier})`,
+          title: `${sMsg.boostRejectedNotifTitle || sMsg.notifRejectedTitle} (${reqRow.package_tier})`,
           message:
             cleanReason ||
-            msg.boostRejectedDefaultReason ||
-            msg.notifRejectedMsg,
+            sMsg.boostRejectedDefaultReason ||
+            sMsg.notifRejectedMsg,
           type: "status_update",
           link: reqRow.unit_id
             ? `/account?view=seller&unitId=${reqRow.unit_id}`

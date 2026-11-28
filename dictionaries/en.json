@@ -6,7 +6,7 @@
   "navbar": {
     "sell": "Sell Unit",
     "opportunities": "Opportunities",
-    "story": "Our Story",
+    "story": "About Us",
     "howItWorks": "How It Works",
     "contact": "Contact Us",
     "investors": "For Investors",
@@ -38,16 +38,16 @@
       "description": "Can't continue your installments? Assign your unit with zero overprice and recover your paid cash instead of risking a 10%–15% total unit price deduction on cancellation depending on your contract. Looking for a unit? Buy at an old contract price cheaper than today's market and continue the installments. Every figure is document-verified — and we facilitate the assignment step by step until completion.",
       "sellBtn": "Sell Your Unit",
       "buyBtn": "Browse Opportunities",
-      "trustNote": "For Sellers: 100% Free — zero commission on you. For Buyers: Document-verified figures before you pay a penny",
+      "trustNote": "For Sellers: 100% Free — zero commission on you. For Buyers: Document-verified figures before you pay a dollar",
       "lossCardTitle": "If returned to the developer",
       "lossCardLabel": "Cancellation penalty (15% of total unit price)",
-      "lossCardAmount": "1,500,000",
+      "lossCardAmount": "15,000",
       "lossCardDurationLabel": "Refunded over",
       "lossCardDurationValue": "3 years",
       "lossCardFooter": "75% loss of paid cash + years of waiting",
       "winCardTitle": "If transferred via DualDealz",
       "winCardLabel": "Recovers full paid amount",
-      "winCardAmount": "2,000,000",
+      "winCardAmount": "20,000",
       "winCardSub": "Cash upon transfer completion",
       "winCardFooter": "Full cash recovered, and the buyer wins an old price"
     },
@@ -80,48 +80,48 @@
       "buyerBtn": "View Available Opportunities"
     },
     "comparison": {
-      "title": "How Are We Different from Traditional Resale?",
-      "subtitle": "The market is full of ads and brokers — we operate in a completely different way",
+      "title": "Why It Works Better Than Traditional Resale",
+      "subtitle": "The market is full of inflated ads and brokers — we operate in a completely different way",
       "colCriterion": "Comparison",
       "colResale": "Traditional Resale",
       "colExit": "DualDealz",
       "rows": [
         {
           "criterion": "Price",
-          "resale": "Overprice markup and inflated numbers for bargaining",
-          "exit": "Zero overprice — Price = exact amount paid, verified by receipts"
+          "resale": "Overpriced, inflated for bargaining",
+          "exit": "Exact amount paid, verified by receipts"
         },
         {
           "criterion": "Numbers",
-          "resale": "Unverified claims from sellers and brokers",
-          "exit": "Contract, paid amounts, and remaining balance verified via official documents"
+          "resale": "Unverified claims",
+          "exit": "Checked against official documents"
         },
         {
           "criterion": "Process",
-          "resale": "Broker introduces you and leaves you on your own",
-          "exit": "We walk with you through every assignment step until signing and payment"
+          "resale": "Broker introduces you, then leaves",
+          "exit": "We stay with you until payment"
         },
         {
-          "criterion": "Commission",
-          "resale": "Brokerage fees from both sides at every step with surprises",
-          "exit": "Free for seller — 1.25% on buyer only, paid strictly upon transfer completion"
+          "criterion": "Fees",
+          "resale": "Commissions from both sides",
+          "exit": "Free for sellers, 3% for buyers on completion only"
         }
       ]
     },
     "example": {
       "title": "Example in Numbers",
-      "subtitle": "A unit with a total contract price of 10M, where the owner paid 2M over 3 years and stopped paying",
+      "subtitle": "A unit in Georgia with a total contract price of $100,000, where the owner paid $20,000 over 3 years and stopped paying",
       "lossTitle": "If returned to the developer",
       "lossDiscountLabel": "Cancellation penalty (15% of total unit price)",
-      "lossDiscountAmount": "1,500,000",
+      "lossDiscountAmount": "15,000",
       "lossReturnLabel": "Amount refunded",
-      "lossReturnAmount": "500,000",
+      "lossReturnAmount": "5,000",
       "lossDurationLabel": "Refunded over",
       "lossDurationValue": "3 years",
       "lossFooter": "75% loss of paid money + years of waiting",
       "winTitle": "If transferred via DualDealz",
       "winReturnLabel": "Recovers full paid amount",
-      "winReturnAmount": "2,000,000",
+      "winReturnAmount": "20,000",
       "winReturnSub": "Cash upon transfer completion",
       "winCommissionLabel": "Platform commission on you as seller",
       "winCommissionValue": "Zero",
@@ -130,50 +130,50 @@
       "disclaimer": "These numbers are an illustrative example. Penalty percentages and refund terms vary from contract to contract — which is exactly what we review in your Free Exit Report."
     },
     "steps": {
-      "title": "How Do We Work?",
-      "subtitle": "Five clear steps, with a dedicated case manager by your side at every step",
+      "title": "How We Work",
+      "subtitle": "A dedicated case manager guides you through five clear steps",
       "items": [
         {
-          "title": "Evaluate Your Contract",
-          "text": "Enter your contract details and know your position for free — once submitted, your account is automatically created"
+          "title": "Evaluate your contract",
+          "text": "Enter your contract details and see your position for free, with no obligation. Your account is created automatically."
         },
         {
-          "title": "Upload Documents",
-          "text": "Contract and payment receipts — we review and verify them"
+          "title": "Upload your documents",
+          "text": "Send us your contract and payment receipts. Our team reviews and verifies them."
         },
         {
-          "title": "Prepare Your Opportunity",
-          "text": "We verify all figures against documents and prepare a trusted listing for buyers"
+          "title": "We prepare your opportunity",
+          "text": "We check every figure against your documents and prepare a trusted, professional listing for buyers."
         },
         {
-          "title": "Match the Buyer",
-          "text": "We match your unit with qualified buyers who are ready to continue"
+          "title": "We match you with a buyer",
+          "text": "We connect your unit with qualified buyers who are ready and able to continue the installments."
         },
         {
-          "title": "Contract Assignment",
-          "text": "We guide you through the official transfer procedures step by step until you get paid"
+          "title": "Contract assignment",
+          "text": "We guide you through the official transfer procedures step by step, until the transfer is completed and you receive your payment."
         }
       ]
     },
     "standards": {
-      "title": "Fair Exit Standards",
-      "subtitle": "We set binding rules for ourselves before asking for your trust",
+      "title": "What We Stand For",
+      "subtitle": "Clear standards designed to protect both sellers and buyers in Georgia",
       "items": [
         {
-          "title": "Every Number Has a Source",
-          "text": "We clearly distinguish between document-verified figures and estimates — no misleading promises"
+          "title": "Zero overprice",
+          "text": "The price is the exact amount paid, backed by receipts, never a number inflated for bargaining."
         },
         {
-          "title": "100% Free for Sellers",
-          "text": "Zero commission on sellers. The buyer pays 1.25% only upon transfer completion — no hidden fees"
+          "title": "Verified numbers",
+          "text": "The contract, paid amounts, and remaining balance are all checked against official documents before a unit is published."
         },
         {
-          "title": "Your Privacy is Protected",
-          "text": "You can choose a silent exit — no public ads or annoying phone calls"
+          "title": "Real support",
+          "text": "We don't just introduce you and walk away. We stay with you until the transfer is signed and the payment is complete."
         },
         {
-          "title": "Zero Pressure",
-          "text": "We present all options honestly — even if your best option is to keep your contract"
+          "title": "Honest fees",
+          "text": "Selling is 100% free. Buyers pay a 3% fee, and only after the transfer is completed."
         }
       ]
     },
@@ -192,7 +192,7 @@
       "downloadFrom": "Download on the",
       "availableOn": "Get it on",
       "mockNotifTitle": "New Unit Just Listed",
-      "mockNotifSub": "3 Bedrooms • Fifth Settlement • Matches your request"
+      "mockNotifSub": "2 Bedrooms • Tbilisi - Saburtalo • Matches your request"
     },
     "bottomCta": {
       "sellerTitle": "Can't Continue Your Installments?",
@@ -211,7 +211,7 @@
       "negotiable": "Negotiable",
       "yourMarketGain": "Your Market Gain",
       "marketPriceTodayPrefix": "Market price today:",
-      "afterFeeSuffix": "· after 1.25% fee",
+      "afterFeeSuffix": "· after 3% fee",
       "remainingToDeveloper": "Remaining to Developer",
       "installment": "Installment",
       "fullyPaid": "Fully Paid",
@@ -364,9 +364,9 @@
     }
   },
   "footer": {
-    "description": "The zero-overprice installment unit assignment platform — sellers recover their paid cash, buyers get the original contract price, and we facilitate the process step by step",
+    "description": "DualDealz helps you transfer installment property in Georgia with zero overprice. Sellers recover their paid cash, buyers get the original contract price, and we guide every step until completion.",
     "phone": "+201018595959",
-    "email": "info@dualdealz.com",
+    "email": "contact@dualdealz.com",
     "platform": "Platform",
     "company": "Company",
     "legal": "Legal",
@@ -374,7 +374,7 @@
     "calculator": "Exit Calculator",
     "forSellers": "For Sellers (Sell Unit)",
     "forBuyers": "For Buyers (Request Unit)",
-    "about": "Our Story",
+    "about": "About Us",
     "reports": "Reports & Indicators",
     "work": "How It Works",
     "investorRelations": "Investor Relations",
@@ -384,7 +384,7 @@
     "appLabel": "Download App",
     "disclaimer": "Figures and estimates displayed on the platform are indicative and depend on individual contract terms. They do not constitute legal advice or a guaranteed outcome. Final review is conducted on your actual contract with our team and qualified legal advisors.",
     "copyright": "© 2026 DualDealz. All rights reserved.",
-    "powered": "Powered by Aqara for Real Estate and Ammar Group LLC",
+    "powered": "Powered by DualDealz Georgia",
     "marketsTitle": "Markets",
     "soonBadge": "Soon",
     "adminPanelLink": "Admin Panel"
@@ -452,9 +452,9 @@
     "stepBadgePrefix": "Step",
     "stepBadgeOf": "of 2",
     "developerLabel": "Developer Name",
-    "developerPlaceholder": "e.g. Emaar, SODIC, Talaat Moustafa...",
+    "developerPlaceholder": "e.g. Archi, m², ORBI Group...",
     "projectLabel": "Project / Compound Name",
-    "projectPlaceholder": "e.g. Mivida, Madinaty, Hyde Park...",
+    "projectPlaceholder": "e.g. Archi Saburtalo, ORBI City, m² Chkondideli...",
     "contractPriceLabel": "Total Unit Price in Contract",
     "paidAmountLabel": "Total Paid So Far",
     "verifiedBadge": "Verified Successfully!",
@@ -482,7 +482,7 @@
     "point1": "Every opportunity with full numbers: required cash, remaining installments, and schedules",
     "point2": "Units verified for contracts, payments, and assignment eligibility",
     "point3": "We walk with you through transfer procedures until registration",
-    "point4Highlight": "Our commission is 1.25% only upon transfer completion — transparent from day one",
+    "point4Highlight": "Our commission is 3% only upon transfer completion — transparent from day one",
     "buyersOnlyBanner": "Buyers Only: We deal with the end buyer — we do not accept requests from brokers.",
     "trustBoxTitle": "We Deal Only With the End Buyer",
     "trustBoxDesc": "We do not accept requests from brokers searching for clients. These units are offered directly to the end buyer so the price remains the original contract price without markup.",
@@ -527,7 +527,7 @@
     "underConstruction": "Under Construction",
     "areasLabel": "Areas or Compounds of Interest",
     "areasPlaceholder": "Add another area...",
-    "areasHint": "e.g. Sheikh Zayed, October, New Zayed, Fifth Settlement",
+    "areasHint": "e.g. Saburtalo, Vake, Batumi New Boulevard, Ortachala",
     "missingFieldsPrefix": "Complete these fields so we can recommend accurately:",
     "nameLabel": "Your Name",
     "phoneLabel": "Mobile Number",
@@ -1402,7 +1402,17 @@
       "unitWithdrawnBuyerNotifTitle": "Unit no longer available",
       "unitWithdrawnBuyerNotifMsg": "The owner withdrew this unit listing. Explore alternative opportunities matching your budget in your account.",
       "advisorPicksSectionTitle": "Picked for You by Your Sales Advisor",
-      "advisorPicksSectionSubtitle": "Hand-picked units shared by your advisor based on your conversation"
+      "advisorPicksSectionSubtitle": "Hand-picked units shared by your advisor based on your conversation",
+      "guestOfferTypePurchase": "purchase offer",
+      "guestOfferTypeWaitlist": "waitlist request",
+      "guestOfferEmailSubject": "Offer Received ({ref}) — {project} | DualDealz",
+      "guestOfferEmailHeading": "Thank you, {name}! Your offer has been received.",
+      "guestOfferEmailLine1": "We received your {offerType} of <strong>{amount}</strong> for <strong>{project}</strong> (Ref: #{ref}).",
+      "guestOfferEmailLine2": "Expect a call or message from our sales advisor shortly to confirm your offer and coordinate the next steps with you.",
+      "guestOfferEmailLine3": "We also created your personal account automatically so you can track your offers and view matching units. Click below to confirm your email and set a password whenever you like:",
+      "guestOfferEmailCta": "Confirm Email & Set Password",
+      "errClosedLeadAction": "Cannot perform this action on a closed or archived buy request.",
+      "errCannotWithdrawRepliedOffer": "Cannot withdraw this offer directly because the owner has already responded; please manage it from Offers & Deals."
     },
     "documents": {
       "title": "Ownership & Verification Documents",
@@ -1939,7 +1949,7 @@
         "Every opportunity with full numbers: required cash, remaining installments, and schedules",
         "Units verified for contracts, payments, and assignment rights",
         "We guide you through transfer procedures until registration",
-        "Our commission is 1.25% only upon transfer completion — transparent upfront",
+        "Our commission is 3% only upon transfer completion — transparent upfront",
         "Buyers only: We deal with the end buyer — no brokers accepted."
       ],
       "directBuyerTitle": "We Deal Only With the End Buyer",
@@ -2184,7 +2194,7 @@
       "negotiable": "Negotiable",
       "yourGainTitle": "Below Market Value Gain",
       "marketPriceTodayPrefix": "Market price today:",
-      "afterCommissionSuffix": "· Net after 1.25% fee",
+      "afterCommissionSuffix": "· Net after 3% fee",
       "marketDisclaimer": "Market price is estimated by the unit owner — not an official valuation by DualDealz.",
       "remainingToDev": "Remaining to Developer",
       "installmentLabel": "Installment",
@@ -2378,7 +2388,7 @@
       "negotiableDescSuffix": ") for a fast closing.",
       "gainPrefix": "Your Instant Market Gain:",
       "marketPriceTodayPrefix": "Market price today:",
-      "afterCommissionSuffix": "· Net after 1.25% platform fee",
+      "afterCommissionSuffix": "· Net after 3% platform fee",
       "marketDisclaimer": "Market price is estimated by the owner — not an official valuation by the platform.",
       "remainingToDev": "Remaining Balance to Developer",
       "installment": "Periodic Installment",
@@ -2387,7 +2397,7 @@
       "monthWord": "months",
       "fullyPaid": "Fully Paid",
       "delivery": "Handover",
-      "commissionLabel": "Buyer Platform Fee (1.25% of total contract price)",
+      "commissionLabel": "Buyer Platform Fee (3% of total contract price)",
       "commissionSub": "Paid only upon official contract transfer at the developer office — 0% fee for seller",
       "totalRequiredNow": "Total Required Now"
     },
@@ -2426,7 +2436,7 @@
       "paymentMethodLabel": "Payment Method Upon Transfer",
       "methodBankCheck": "Certified Bank Check",
       "methodBankTransfer": "Instant Bank Transfer",
-      "commissionAgree": "I agree to the 1.25% buyer platform fee (calculated on total contract price), payable only upon official contract transfer.",
+      "commissionAgree": "I agree to the 3% buyer platform fee (calculated on total contract price), payable only upon official contract transfer.",
       "submittingBtn": "Submitting offer...",
       "submitBtn": "Confirm & Submit Purchase Offer",
       "privacyNote": "Your data is strictly confidential and never shared publicly.",
@@ -2497,7 +2507,7 @@
       "finNegotiableDescSuffix": ") for a fast cash closing.",
       "finGainPrefix": "Your Instant Gain vs. Market Price:",
       "finMarketPriceTodayPrefix": "Current market price today:",
-      "finAfterCommissionSuffix": "(Net gain after 1.25% platform fee)",
+      "finAfterCommissionSuffix": "(Net gain after 3% platform fee)",
       "finMarketDisclaimer": "* All figures are verified against the original developer contract and payment receipts.",
       "finRemainingToDev": "Remaining to Developer (Installments)",
       "finInstallment": "Installment Amount",
@@ -2505,7 +2515,7 @@
       "finMonthsWord": "months",
       "finFullyPaid": "Fully Paid",
       "finDelivery": "Handover Date",
-      "finCommissionLabel": "Buyer Platform Fee (1.25% of contract price)",
+      "finCommissionLabel": "Buyer Platform Fee (3% of contract price)",
       "finCommissionSub": "Paid only upon official contract transfer — 0% fee for seller",
       "finTotalRequiredNow": "Total Required Now",
       "similarTitle": "Similar Exit Opportunities",
@@ -2609,30 +2619,30 @@
   },
   "publicPages": {
     "howItWorks": {
-      "title": "How It Works",
-      "subtitle": "A clear process from evaluating your contract until you get paid — with a dedicated case manager at every step",
+      "title": "How We Work",
+      "subtitle": "A dedicated case manager guides you through five clear steps — from evaluating your contract until payment is complete",
       "ownerTitle": "Unit Owner Journey",
       "ownerBtn": "Start Contract Evaluation",
       "ownerSteps": [
         [
-          "Evaluate Your Contract",
-          "Enter your contract details and know your initial position — your account is created automatically upon submission."
+          "Evaluate your contract",
+          "Enter your contract details and see your position for free, with no obligation. Your account is created automatically."
         ],
         [
-          "Upload Documents",
-          "Contract and payment receipts — we review and verify them."
+          "Upload your documents",
+          "Send us your contract and payment receipts. Our team reviews and verifies them."
         ],
         [
-          "Prepare Your Opportunity",
-          "We verify numbers against documents and prepare a trusted offer for buyers."
+          "We prepare your opportunity",
+          "We check every figure against your documents and prepare a trusted, professional listing for buyers."
         ],
         [
-          "Match the Buyer",
-          "We match your unit with qualified buyers ready to continue installments."
+          "We match you with a buyer",
+          "We connect your unit with qualified buyers who are ready and able to continue the installments."
         ],
         [
-          "Contract Assignment",
-          "We walk with you through transfer procedures step by step until you receive your cash."
+          "Contract assignment",
+          "We guide you through the official transfer procedures step by step, until the transfer is completed and you receive your payment."
         ]
       ],
       "buyerTitle": "Buyer Journey",
@@ -2659,8 +2669,8 @@
           "Official developer-approved assignment and a complete file."
         ]
       ],
-      "commissionTitle": "Free for Seller — Clear Commission Structure",
-      "commissionDesc": "The seller pays zero. The buyer pays 1.25% of the total contract value, strictly when the assignment is successfully completed. If no transfer occurs, nobody pays any commission.",
+      "commissionTitle": "Honest Fees — 100% Free for Sellers",
+      "commissionDesc": "Selling is 100% free. Buyers pay a 3% fee of the total contract value, and only after the transfer is completed. If no transfer occurs, nobody pays any commission.",
       "disclaimerBox": "We provide estimates based on real documents, but there is no promise of a specific sale duration or guaranteed recovery percentage — results depend on your contract, developer approval, and market demand."
     },
     "contact": {
@@ -2672,17 +2682,17 @@
       "whatsappValue": "+201018595959",
       "whatsappDetail": "Fastest way to reach us",
       "emailTitle": "Email",
-      "emailValue": "info@dualdealz.com",
+      "emailValue": "contact@dualdealz.com",
       "hoursTitle": "Working Hours",
       "hoursValue": "Saturday to Thursday, 10 AM – 9 PM",
-      "hoursDetail": "Cairo Time",
+      "hoursDetail": "Tbilisi Time (GMT+4)",
       "channelsFooterNote": "We respond to messages during working hours. For urgent matters, WhatsApp is fastest.",
       "formTitle": "Send Us a Message",
       "formSubtitle": "No account or registration needed — fill out the message and we'll get back to you.",
       "nameLabel": "Your Name",
       "namePlaceholder": "Full Name",
       "phoneLabel": "Mobile Number",
-      "phonePlaceholder": "01xx xxx xxxx",
+      "phonePlaceholder": "5xx xx xx xx",
       "emailLabel": "Email",
       "subjectLabel": "Subject",
       "subjects": [
@@ -2695,7 +2705,9 @@
       "messagePlaceholder": "Write your question or inquiry in detail...",
       "sendBtn": "Send Message",
       "sentSuccessMsg": "Your message has been sent! Our team will contact you shortly.",
-      "privacyNote": "Your information reaches our team only and is never shared with third parties."
+      "privacyNote": "Your information reaches our team only and is never shared with third parties.",
+      "sendingBtn": "Sending message...",
+      "errorSendMsg": "Could not send your message right now. Please try again."
     },
     "privacy": {
       "backHome": "Home",
@@ -2768,7 +2780,7 @@
         },
         {
           "title": "5. Commission & Fee Structure (0% Seller Fee)",
-          "body": "Listing and assigning a unit through DualDealz is 100% free for sellers (0% seller commission). Buyers pay a 1.25% platform commission (calculated on the total original contract price), payable strictly upon successful completion of the official contract transfer at the developer's office."
+          "body": "Listing and assigning a unit through DualDealz is 100% free for sellers (0% seller commission). Buyers pay a 3% platform commission (calculated on the total original contract price), payable strictly upon successful completion of the official contract transfer at the developer's office."
         },
         {
           "title": "6. Official Contract Assignment & Liability Disclaimer",
@@ -2852,8 +2864,8 @@
         },
         {
           "category": "deals",
-          "q": "When is the 1.25% buyer commission paid?",
-          "a": "The 1.25% buyer fee (calculated on total contract price) is paid only when the official contract assignment is completed at the developer's office. There are no upfront fees to submit offers."
+          "q": "When is the 3% buyer commission paid?",
+          "a": "The 3% buyer fee (calculated on total contract price) is paid only when the official contract assignment is completed at the developer's office. There are no upfront fees to submit offers."
         },
         {
           "category": "deals",
@@ -2891,7 +2903,7 @@
       "subtitle": "Welcome back to DualDealz",
       "verifiedBanner": "Your account has been verified! You can sign in now.",
       "identifierLabel": "Email or Mobile Number",
-      "identifierPlaceholder": "name@example.com or 01xxxxxxxxx",
+      "identifierPlaceholder": "name@example.com or +995 5xx xx xx xx",
       "passwordLabel": "Password",
       "forgotPassLink": "Forgot password?",
       "submittingBtn": "Signing in...",
@@ -3157,23 +3169,23 @@
     }
   },
   "storyPage": {
-    "heroEyebrow": "The Story From Day One",
-    "heroTitle": "Why should anyone lose a huge portion of their money just because they can't continue installments?",
-    "founderName": "Dr. Mahmoud Ammar",
-    "founderRole": "Founder of DualDealz",
-    "founderRoleFull": "Founder & CEO",
-    "heroDescription": "That question sparked the idea: building a clearer, more humane real estate market that helps you make decisions without pressure or ambiguity, preserving the value of every pound you paid.",
-    "introP1": "It started with a simple observation: many people enter real estate projects with a big dream, but life circumstances sometimes change before that dream is completed.",
-    "introP2": "Delays, new financial commitments, or a sudden need for liquidity. At that moment, the only option is often selling at a heavy loss or waiting endlessly.",
-    "quote1": "How can we exit our installments without losing money? And how do we ensure the contract and transfer process are crystal clear?",
-    "sec1Title": "Seeing the Problem Differently",
-    "sec1P1": "The problem isn't the property itself — it's the lack of a fair exit path. The buyer needs a clear opportunity, and the seller needs to exit their commitment without losing what they paid.",
+    "heroEyebrow": "About Us",
+    "heroTitle": "Making installment property transfers in Georgia fair, transparent, and safe.",
+    "founderName": "DualDealz Team",
+    "founderRole": "Georgia Installment Exit Platform",
+    "founderRoleFull": "DualDealz Georgia",
+    "heroDescription": "DualDealz helps you transfer installment property in Georgia with zero overprice. Sellers recover their paid cash, buyers get the original contract price, and we guide every step until completion.",
+    "introP1": "Many people buy off-plan apartments, villas, and commercial units on installment plans. Then life changes, and they can't continue the payments. Their only option is usually to cancel with the developer, which can mean losing 10–15% of the total unit price and waiting years for a refund.",
+    "introP2": "Meanwhile, buyers see a different problem. Resale listings are full of inflated prices, unverified claims, and brokers who disappear after the first introduction.",
+    "quote1": "No markups. No guesswork. No surprises.",
+    "sec1Title": "We built DualDealz to fix both sides at once",
+    "sec1P1": "We connect direct owners who need to exit with serious buyers looking for original contract prices — with every number checked against official documents.",
     "sec1P2": "That's why we built a workflow that connects both sides and makes every step transparent.",
     "sec1SubTitle": "Why not protect the interests of both parties?",
-    "sec1Card1": "The contract owner exits their commitment and recovers 100% of what they paid",
-    "sec1Card2": "And the buyer enters an opportunity at the original contract price with verified data",
-    "sec2Title": "And Thus DualDealz Was Born",
-    "sec2Desc": "A platform designed to make buying and selling installment units a clear process — not a race of empty promises or guesswork.",
+    "sec1Card1": "Sellers recover what they actually paid in cash.",
+    "sec1Card2": "Buyers take over the unit at the original contract price — often well below today's market price — and simply continue the installments.",
+    "sec2Title": "What We Stand For",
+    "sec2Desc": "Four binding principles behind every contract transfer on DualDealz.",
     "points": [
       "You know the exact amount you will receive",
       "No surprises or vague promises",
@@ -3183,9 +3195,9 @@
     "sec3Title": "The Most Important Decision We Made From Day One",
     "sec3Desc": "We started with a simple question: Can we be fair to both the seller and the buyer at the same time?",
     "quote2": "We committed ourselves to facilitating transparent exits — never profiting from a unit owner's distress.",
-    "zeroWord": "Zero",
-    "zeroTitle": "DualDealz Commission on Sellers",
-    "zeroDesc": "Because a fair exit shouldn't cost you extra commission, nor should you pay to recover your own money.",
+    "zeroWord": "0%",
+    "zeroTitle": "Commission for Sellers — 3% for Buyers on Completion Only",
+    "zeroDesc": "Selling is 100% free. Buyers pay a 3% fee only after the official contract transfer is completed.",
     "sec4Title": "For Me... True Value Isn't Just Selling a Unit",
     "sec4Desc": "True value is exiting your financial commitment while understanding every number, starting your next chapter without regret or loss.",
     "quote3": "When the decision is clear, all parties can move forward with peace of mind.",
@@ -3201,11 +3213,32 @@
     "quote4": "A fair market is one where every party can walk away a winner.",
     "sec6Desc": "The story is just beginning, and every unit owner we help is another step toward a more transparent market.",
     "sellCta": "Sell Your Unit",
-    "buyCta": "View Available Opportunities"
+    "buyCta": "View Available Opportunities",
+    "sellerProblemBadge": "For Sellers",
+    "buyerProblemBadge": "For Buyers",
+    "standForTitle": "What We Stand For",
+    "standForItems": [
+      {
+        "title": "Zero overprice",
+        "text": "The price is the exact amount paid, backed by receipts, never a number inflated for bargaining."
+      },
+      {
+        "title": "Verified numbers",
+        "text": "The contract, paid amounts, and remaining balance are all checked against official documents before a unit is published."
+      },
+      {
+        "title": "Real support",
+        "text": "We don't just introduce you and walk away. We stay with you until the transfer is signed and the payment is complete."
+      },
+      {
+        "title": "Honest fees",
+        "text": "Selling is 100% free. Buyers pay a 3% fee, and only after the transfer is completed."
+      }
+    ]
   },
   "systemPages": {
     "metaTitle": "DualDealz | Property Transfers",
-    "metaDesc": "An integrated platform for buying, selling, and investing in real estate with zero overprice.",
+    "metaDesc": "DualDealz helps you transfer installment property in Georgia with zero overprice. Sellers recover their paid cash, buyers get the original contract price, and we guide every step until completion.",
     "errorEyebrow": "Something Went Wrong",
     "errorTitle": "Let's Try Again",
     "errorDesc": "A temporary error occurred. Click the button below to try again.",
@@ -3222,7 +3255,7 @@
       "staffBannerText": "Maintenance mode is active for visitors — Site is accessible to you as staff",
       "staffManageBtn": "Manage Maintenance Mode"
     },
-    "manifestDesc": "Installment property assignment platform in Georgia — zero overprice, original contract price."
+    "manifestDesc": "DualDealz helps you transfer installment property in Georgia with zero overprice. Sellers recover their paid cash, buyers get the original contract price, and we guide every step until completion."
   },
   "serverActions": {
     "auth": {
@@ -3478,6 +3511,22 @@
       "unitLockedByDeal": "Cannot modify unit details after accepting an offer and starting transfer procedures with Admin.",
       "unauthorized": "Unauthorized to perform this action.",
       "onlyAdminCanVerifyPhone": "Only staff members can mark a phone number as verified."
+    },
+    "contact": {
+      "rateLimited": "Too many messages sent recently. Please try again in a few minutes.",
+      "invalidName": "Please enter your full name (at least 2 characters).",
+      "invalidPhone": "Please enter a valid mobile number.",
+      "invalidEmail": "Please enter a valid email address.",
+      "invalidMessage": "Please write your message (at least 5 characters).",
+      "sendFailed": "Could not send your message right now. Please try again or contact us on WhatsApp.",
+      "adminEmailHeader": "New Contact Message",
+      "adminEmailSubjectPrefix": "[Contact Form]",
+      "adminNotifTitle": "New contact message",
+      "autoReplySubject": "We received your message — DualDealz",
+      "autoReplyGreeting": "Hello",
+      "autoReplyBody": "Thank you for reaching out to DualDealz. Our team in Georgia has received your message and will get back to you shortly.",
+      "autoReplySummaryLabel": "Subject",
+      "autoReplyFooter": "You can reply directly to this email if you would like to add any extra details."
     }
   },
   "admin": {

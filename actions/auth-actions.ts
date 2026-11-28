@@ -11,6 +11,10 @@ import { getServerI18n } from "@/lib/get-server-dictionary"
 import { validateInternationalE164Phone } from "@/lib/phone-validation"
 import { upsertUserVerificationMeta } from "@/lib/form-action-helpers"
 import {
+  parseStoredLocale,
+  saveUserPreferredLocale,
+} from "@/lib/user-locale"
+import {
   DEFAULT_SITE_URL,
   formatPrimaryPhone,
   getAuthActionsDict,
@@ -124,10 +128,7 @@ function signResetFlowTicket(email: string, expiresAt: number): string {
   return `${expiresAt}.${sig}`
 }
 
-function verifyResetFlowTicket(
-  email: string,
-  cookieVal?: string
-): boolean {
+function verifyResetFlowTicket(email: string, cookieVal?: string): boolean {
   if (!cookieVal || !cookieVal.includes(".")) return false
   const [expStr, sig] = cookieVal.split(".")
   const exp = Number(expStr)
@@ -166,7 +167,7 @@ export type AuthResult = {
 }
 
 export async function loginAction(formData: FormData): Promise<AuthResult> {
-  const { t: msg, dir } = await getAuthActionsDict()
+  const { t: msg, dir, locale } = await getAuthActionsDict()
   const turnstileToken = formData.get("cf_turnstile_response") as string | null
   const isHuman = await verifyTurnstileOnServer(turnstileToken)
   if (!isHuman) {
@@ -277,6 +278,9 @@ export async function loginAction(formData: FormData): Promise<AuthResult> {
 
   clearLoginFailures(loginAttemptKey)
   await setUserSessionCookie(matchedUser.id, matchedUser.password_hash)
+  await saveUserPreferredLocale(supabase, matchedUser.id, locale, {
+    onlyIfEmpty: true,
+  })
 
   if (matchedUser.email) {
     sendSystemEmail({
@@ -424,6 +428,7 @@ export async function registerAction(formData: FormData): Promise<AuthResult> {
   } catch {}
 
   await setUserSessionCookie(newUser.id, hash)
+  await saveUserPreferredLocale(supabase, newUser.id, locale)
 
   const verifyLink = `${DEFAULT_SITE_URL}/login?verified=1&email=${encodeURIComponent(email)}&token=${verifyToken}`
 
@@ -1218,5 +1223,23 @@ export async function getSessionUserAction() {
     }
   } catch {
     return { isLoggedIn: false, isAdmin: false, name: null, role: null }
+  }
+}
+
+export async function syncUserPreferredLocaleAction(
+  nextLocale: string
+): Promise<{ success: boolean; synced?: boolean }> {
+  try {
+    const cleanLocale = parseStoredLocale(nextLocale)
+    if (!cleanLocale) return { success: false }
+
+    const supabase = await getSupabase()
+    const user = await getVerifiedAuthSessionUser(supabase)
+    if (!user) return { success: true, synced: false }
+
+    await saveUserPreferredLocale(supabase, String(user.id), cleanLocale)
+    return { success: true, synced: true }
+  } catch {
+    return { success: false }
   }
 }

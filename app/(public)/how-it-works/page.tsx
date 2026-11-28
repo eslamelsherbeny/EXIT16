@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { Check, Plus, ShieldCheck } from 'lucide-react'
+import { Check, Plus, ShieldCheck, X } from 'lucide-react'
 import { getServerI18n } from '@/lib/get-server-dictionary'
 
 export const dynamic = 'force-dynamic'
@@ -63,6 +63,7 @@ export default async function HowItWorksPage() {
   const t = dict.publicPages.howItWorks
   const h = dict.home
   const fairStandards = h?.standards?.items || []
+  const comparisonRows = h?.comparison?.rows || []
   const USD = '$'
 
   return (
@@ -81,7 +82,7 @@ export default async function HowItWorksPage() {
           </p>
         </header>
 
-        {/* 2. في أول الصفحة: طرف محتاج يبيع، وطرف مستني الفرصة — وإحنا بنوصّلهم */}
+        {/* 2. طرف محتاج يبيع، وطرف مستني الفرصة — وإحنا بنوصّلهم */}
         <section className="mt-12">
           <div className="max-w-2xl text-start">
             <h2 className="heading-section">{h?.audience?.title}</h2>
@@ -191,7 +192,68 @@ export default async function HowItWorksPage() {
           />
         </div>
 
-        {/* 4. قسم مثال بالأرقام (منقول من الصفحة الرئيسية) */}
+        {/* 4. جدول المقارنة: لماذا DualDealz أفضل من الريسيل التقليدي */}
+        {comparisonRows.length > 0 && (
+          <section className="mt-14 rounded-[26px] border border-slate-200/80 bg-white p-6 text-start shadow-xs sm:p-10">
+            <div className="max-w-2xl">
+              <h2 className="heading-section">{h?.comparison?.title}</h2>
+              {h?.comparison?.subtitle && (
+                <p className="mt-2 text-sm text-gray-500 sm:text-base">
+                  {h?.comparison?.subtitle}
+                </p>
+              )}
+            </div>
+
+            <div className="mt-7 overflow-hidden rounded-2xl border border-slate-200">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[560px] border-collapse text-start text-sm">
+                  <thead>
+                    <tr className="bg-slate-50 text-xs font-extrabold text-slate-500">
+                      <th className="w-[22%] border-b border-slate-200 px-5 py-4 text-start">
+                        {h?.comparison?.colCriterion}
+                      </th>
+                      <th className="w-[37%] border-b border-slate-200 px-5 py-4 text-start text-rose-700">
+                        {h?.comparison?.colResale}
+                      </th>
+                      <th className="w-[41%] border-b border-emerald-200 bg-[#eaf8f2]/80 px-5 py-4 text-start text-[#007a5a]">
+                        {h?.comparison?.colExit}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {comparisonRows.map(
+                      (row: {
+                        criterion: string
+                        resale: string
+                        exit: string
+                      }) => (
+                        <tr key={row.criterion}>
+                          <td className="px-5 py-4 font-extrabold text-[#0f1d40]">
+                            {row.criterion}
+                          </td>
+                          <td className="px-5 py-4 text-slate-500">
+                            <div className="flex items-start gap-2">
+                              <X className="mt-0.5 size-4 shrink-0 text-rose-500" />
+                              <span>{row.resale}</span>
+                            </div>
+                          </td>
+                          <td className="bg-[#eaf8f2]/35 px-5 py-4 font-semibold text-[#0f1d40]">
+                            <div className="flex items-start gap-2">
+                              <Check className="mt-0.5 size-4 shrink-0 text-[#007a5a]" />
+                              <span>{row.exit}</span>
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* 5. قسم مثال بالأرقام */}
         <section className="mt-14 rounded-[26px] border border-slate-200/80 bg-white p-6 shadow-xs sm:p-10">
           <div className="text-start">
             <h2 className="heading-section">{h?.example?.title}</h2>
@@ -296,7 +358,7 @@ export default async function HowItWorksPage() {
           </p>
         </section>
 
-        {/* 5. قسم معايير الخروج العادل (منقول من الصفحة الرئيسية) */}
+        {/* 6. قسم معايير الخروج العادل */}
         <section className="mt-14 rounded-[26px] border border-slate-200/80 bg-white p-6 text-start shadow-xs sm:p-10">
           <h2 className="heading-section">{h?.standards?.title}</h2>
           <p className="mt-2 text-sm text-gray-500 sm:text-base">
@@ -322,7 +384,7 @@ export default async function HowItWorksPage() {
           </div>
         </section>
 
-        {/* 6. صندوق العمولة والشفافية */}
+        {/* 7. صندوق العمولة والشفافية */}
         <section className="mt-10 rounded-[24px] border border-slate-200 bg-white p-7 text-start shadow-xs md:p-9">
           <h2 className="text-xl font-extrabold text-[#0f1d40] sm:text-2xl">
             {t.commissionTitle}
@@ -335,7 +397,7 @@ export default async function HowItWorksPage() {
           </div>
         </section>
 
-        {/* 7. كارتا الختام ("مش قادر تكمّل أقساطك؟ / بتدور على فرصة حقيقية؟") */}
+        {/* 8. كارتا الختام */}
         <section className="mt-12">
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             <div className="sivrce-card flex h-full flex-col justify-between rounded-[22px] border border-gray-200/80 bg-white p-6 text-start shadow-xs sm:p-9">

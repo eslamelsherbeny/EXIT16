@@ -1,4 +1,9 @@
 import { sendEmail } from '@/lib/mail'
+import type { LocaleCode } from '@/lib/i18n-config'
+import {
+  DEFAULT_FALLBACK_LOCALE,
+  resolveUserPreferredLocale,
+} from '@/lib/user-locale'
 
 export const AUTO_PUBLISH_MATCH_THRESHOLD = 80
 export const MAX_ACTIVE_BUYER_OFFERS = 3
@@ -46,7 +51,8 @@ export async function sendOfferTransactionalEmail({
   bodyLines,
   ctaText,
   ctaUrl,
-  dir = 'rtl',
+  dir = 'ltr',
+  replyTo = 'contact@dualdealz.com',
 }: {
   to?: string | null
   subject: string
@@ -55,13 +61,14 @@ export async function sendOfferTransactionalEmail({
   ctaText: string
   ctaUrl: string
   dir?: 'rtl' | 'ltr'
+  replyTo?: string | null
 }) {
   const cleanTo = String(to || '').trim()
   if (!cleanTo || !cleanTo.includes('@') || cleanTo.endsWith('@aqarexit.ge')) {
     return false
   }
 
-  const safeDir = dir === 'ltr' ? 'ltr' : 'rtl'
+  const safeDir = dir === 'rtl' ? 'rtl' : 'ltr'
   const safeHeading = escapeEmailHtmlText(heading)
   const safeCtaText = escapeEmailHtmlText(ctaText)
   const safeCtaUrl = escapeEmailHtmlText(sanitizeCtaUrl(ctaUrl))
@@ -92,63 +99,95 @@ export async function sendOfferTransactionalEmail({
     subject,
     html: htmlBody,
     senderName: 'DualDealz',
+    replyTo,
   })
 }
 
 export async function resolveSellerEmail(
   supabase: any,
   unit: any
-): Promise<{ email: string | null; name: string }> {
+): Promise<{ email: string | null; name: string; locale: LocaleCode }> {
+  let resolvedEmail: string | null = unit?.email
+    ? String(unit.email).trim()
+    : null
+  let resolvedName: string = unit?.name || ''
+
   if (unit?.user_id) {
     const { data: sellerProfile } = await supabase
       .from('users')
       .select('email, name')
       .eq('id', unit.user_id)
       .maybeSingle()
+
     if (sellerProfile?.email) {
-      return {
-        email: sellerProfile.email,
-        name: sellerProfile.name || unit.name || '',
-      }
+      resolvedEmail = String(sellerProfile.email).trim()
+    }
+    if (sellerProfile?.name) {
+      resolvedName = sellerProfile.name
     }
   }
+
+  const locale = await resolveUserPreferredLocale(supabase, {
+    userId: unit?.user_id || null,
+    email: resolvedEmail,
+    fallbackLocale: DEFAULT_FALLBACK_LOCALE,
+  })
+
   return {
-    email: unit?.email ? String(unit.email).trim() : null,
-    name: unit?.name || '',
+    email: resolvedEmail,
+    name: resolvedName,
+    locale,
   }
 }
 
 export async function resolveBuyerEmail(
   supabase: any,
   offer: any
-): Promise<{ email: string | null; name: string }> {
+): Promise<{ email: string | null; name: string; locale: LocaleCode }> {
+  let resolvedEmail: string | null = null
+  let resolvedName: string = offer?.buyer_name || ''
+  let resolvedUserId: string | null = offer?.buyer_user_id || null
+
   if (offer?.buyer_user_id) {
     const { data: buyerProfile } = await supabase
       .from('users')
       .select('email, name')
       .eq('id', offer.buyer_user_id)
       .maybeSingle()
+
     if (buyerProfile?.email) {
-      return {
-        email: buyerProfile.email,
-        name: buyerProfile.name || offer.buyer_name || '',
-      }
+      resolvedEmail = String(buyerProfile.email).trim()
+      resolvedName = buyerProfile.name || resolvedName
     }
   }
-  if (offer?.lead_id) {
+
+  if (!resolvedEmail && offer?.lead_id) {
     const { data: leadRow } = await supabase
       .from('buy_requests')
-      .select('email, name')
+      .select('email, name, user_id')
       .eq('id', offer.lead_id)
       .maybeSingle()
+
     if (leadRow?.email) {
-      return {
-        email: leadRow.email,
-        name: leadRow.name || offer.buyer_name || '',
-      }
+      resolvedEmail = String(leadRow.email).trim()
+      resolvedName = leadRow.name || resolvedName
+    }
+    if (!resolvedUserId && leadRow?.user_id) {
+      resolvedUserId = String(leadRow.user_id)
     }
   }
-  return { email: null, name: offer?.buyer_name || '' }
+
+  const locale = await resolveUserPreferredLocale(supabase, {
+    userId: resolvedUserId,
+    email: resolvedEmail,
+    fallbackLocale: DEFAULT_FALLBACK_LOCALE,
+  })
+
+  return {
+    email: resolvedEmail,
+    name: resolvedName,
+    locale,
+  }
 }
 
 /**

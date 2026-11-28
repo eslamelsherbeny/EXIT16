@@ -5,6 +5,7 @@ import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto
 import { revalidatePath } from 'next/cache'
 import { getServerI18n } from '@/lib/get-server-dictionary'
 import { validateInternationalE164Phone } from '@/lib/phone-validation'
+import { saveUserPreferredLocale } from '@/lib/user-locale'
 import {
   ACTIVE_COUNTRY_CODE,
   createMagicToken,
@@ -797,6 +798,10 @@ export async function processSellerStep2Action(payload: {
         return { status: 'error', error: msg.sessionExpired }
       }
 
+      await saveUserPreferredLocale(supabase, currentUser.id, locale, {
+        onlyIfEmpty: true,
+      })
+
       let resolvedPhone = currentUser.phone || ''
       if (payload.phone && payload.phone.trim()) {
         const phoneCheck = validateInternationalE164Phone(
@@ -880,6 +885,10 @@ export async function processSellerStep2Action(payload: {
       }
 
       await setUserSession(matched.id, matched.password_hash)
+      await saveUserPreferredLocale(supabase, matched.id, locale, {
+        onlyIfEmpty: true,
+      })
+
       const unitId = await upsertDraftUnit(matched.id, {
         name: matched.name || msg.unitOwnerFallback,
         phone: matched.phone || '',
@@ -959,6 +968,9 @@ export async function processSellerStep2Action(payload: {
       }
       if (verifyPassword(password, emailUser.password_hash)) {
         await setUserSession(emailUser.id, emailUser.password_hash)
+        await saveUserPreferredLocale(supabase, emailUser.id, locale, {
+          onlyIfEmpty: true,
+        })
         const unitId = await upsertDraftUnit(emailUser.id, {
           name: emailUser.name || cleanName,
           phone: emailUser.phone || formattedPhone,
@@ -993,6 +1005,9 @@ export async function processSellerStep2Action(payload: {
       }
       if (verifyPassword(password, phoneUser.password_hash)) {
         await setUserSession(phoneUser.id, phoneUser.password_hash)
+        await saveUserPreferredLocale(supabase, phoneUser.id, locale, {
+          onlyIfEmpty: true,
+        })
         const unitId = await upsertDraftUnit(phoneUser.id, {
           name: phoneUser.name || cleanName,
           phone: phoneUser.phone,
@@ -1055,6 +1070,8 @@ export async function processSellerStep2Action(payload: {
     }
 
     await setUserSession(createdUser.id, hash)
+    await saveUserPreferredLocale(supabase, createdUser.id, locale)
+
     const unitId = await upsertDraftUnit(createdUser.id, {
       name: cleanName,
       phone: formattedPhone,
@@ -1090,7 +1107,7 @@ export async function verifyExistingEmailPasswordAction(payload: {
   email: string
   password: string
 }) {
-  const { t: msg } = await getFormsDict()
+  const { t: msg, locale } = await getFormsDict()
   try {
     const supabase = await getSupabase()
     const cleanEmail = normalizeEmail(payload.email)
@@ -1112,6 +1129,10 @@ export async function verifyExistingEmailPasswordAction(payload: {
     }
 
     await setUserSession(matched.id, matched.password_hash)
+    await saveUserPreferredLocale(supabase, matched.id, locale, {
+      onlyIfEmpty: true,
+    })
+
     return {
       success: true,
       user: {

@@ -2,9 +2,17 @@
 
 import { headers } from 'next/headers'
 import { randomBytes } from 'node:crypto'
-import { getServerI18n } from '@/lib/get-server-dictionary'
+import {
+  getI18nForLocale,
+  getServerI18n,
+} from '@/lib/get-server-dictionary'
 import { verifyTurnstileOnServer } from '@/lib/admin-auth-helpers'
 import { validateInternationalE164Phone } from '@/lib/phone-validation'
+import {
+  DEFAULT_FALLBACK_LOCALE,
+  resolveUserPreferredLocale,
+  saveUserPreferredLocale,
+} from '@/lib/user-locale'
 import {
   calculateSmartMatch,
   getUnitPricingGuardrails,
@@ -78,6 +86,24 @@ function cleanPlainInput(val: unknown, maxLen = 180): string {
 function isAdvanceableToMatched(status?: string | null): boolean {
   const st = String(status || '').trim().toLowerCase()
   return !st || st === 'new' || st === 'contacted'
+}
+
+function formatTpl(
+  template: string | undefined,
+  vars: Record<string, string | number>
+): string {
+  let out = String(template || '')
+  for (const [k, v] of Object.entries(vars)) {
+    out = out.replaceAll(`{${k}}`, String(v ?? ''))
+  }
+  return out
+}
+
+function getOffersI18nForLocale(targetLocale?: string | null) {
+  const { dict, locale, dir } = getI18nForLocale(targetLocale)
+  const oDict = ((dict.accountPages as Record<string, any>)?.offers ||
+    {}) as Record<string, string>
+  return { oDict, dict, locale, dir }
 }
 
 export async function getAccountOffersDataAction() {
@@ -361,7 +387,8 @@ export async function submitBuyerOfferAction(payload: {
   accountCreated?: boolean
 }> {
   const { dict, locale, dir } = await getServerI18n()
-  const oDict = (dict.accountPages as Record<string, any>)?.offers || {}
+  const oDict = ((dict.accountPages as Record<string, any>)?.offers ||
+    {}) as Record<string, string>
   const accCommon = (dict.accountPages as Record<string, any>)?.common || {}
   const formsDict = (dict.serverActions as Record<string, any>)?.forms || {}
   const authDict = (dict.serverActions as Record<string, any>)?.auth || {}
@@ -394,7 +421,6 @@ export async function submitBuyerOfferAction(payload: {
         )
     )
 
-    // حماية من إغراق العروض والـ Bot Spam عبر Rate Limit و Cloudflare Turnstile
     if (!isStaffCaller) {
       const hdrs = await headers()
       const clientIp =
@@ -412,7 +438,6 @@ export async function submitBuyerOfferAction(payload: {
         }
       }
 
-      // إلزام Turnstile دائماً للضيوف ولكل طلب يحتوي على توكن من فورم تفاصيل الوحدة
       if (!authenticatedUser || payload.turnstileToken !== undefined) {
         const isHuman = await verifyTurnstileOnServer(
           payload.turnstileToken || null
@@ -493,17 +518,13 @@ export async function submitBuyerOfferAction(payload: {
       if (existingByEmail) {
         return {
           success: false,
-          error:
-            authDict.emailExists ||
-            'هذا البريد الإلكتروني مسجل لدينا بالفعل، يرجى تسجيل الدخول أولاً.',
+          error: authDict.emailExists,
         }
       }
       if (existingByPhone) {
         return {
           success: false,
-          error:
-            authDict.phoneExists ||
-            'رقم الموبايل مسجل لدينا بالفعل، يرجى تسجيل الدخول أولاً.',
+          error: authDict.phoneExists,
         }
       }
 
@@ -540,6 +561,7 @@ export async function submitBuyerOfferAction(payload: {
         sessionId = String(createdUser.id)
         accountCreatedNow = true
         await setBuyerSessionCookie(sessionId, passHash)
+        await saveUserPreferredLocale(supabase, sessionId, locale)
       }
     }
 
@@ -627,13 +649,10 @@ export async function submitBuyerOfferAction(payload: {
     if (existingOfferRow?.status === 'rejected') {
       return {
         success: false,
-        error:
-          oDict.errOfferAlreadyClosedOnUnit ||
-          'تم إغلاق التفاوض على هذا العرض مسبقاً. إذا كنت ترغب في تقديم عرض جديد بالسعر الكامل، يرجى التواصل مع مستشار الصفقات عبر واتساب.',
+        error: oDict.errOfferAlreadyClosedOnUnit,
       }
     }
 
-    // منع إعادة الكتابة على عرض أُرسل للمالك بالفعل أو به عرض مضاد لتجنب مسح رد المالك
     if (
       existingOfferRow &&
       ['pending_seller', 'counter_offered', 'accepted'].includes(
@@ -642,9 +661,7 @@ export async function submitBuyerOfferAction(payload: {
     ) {
       return {
         success: false,
-        error:
-          oDict.errCannotEditSentOffer ||
-          'لديك عرض نشط بالفعل على هذه الوحدة قيد المراجعة لدى المالك.',
+        error: oDict.errCannotEditSentOffer,
       }
     }
 
@@ -658,9 +675,7 @@ export async function submitBuyerOfferAction(payload: {
       if ((myActiveOffers || []).length >= MAX_ACTIVE_BUYER_OFFERS) {
         return {
           success: false,
-          error:
-            oDict.errMaxActiveOffersReached ||
-            'لديك 3 عروض شراء نشطة حالياً قيد المراجعة أو التفاوض. يرجى انتظار رد الملاك أو إلغاء أحد عروضك الحالية لتتمكن من تقديم عرض جديد.',
+          error: oDict.errMaxActiveOffersReached,
         }
       }
     }
@@ -684,18 +699,14 @@ export async function submitBuyerOfferAction(payload: {
       if (cleanOfferedCash > requiredPaidCash) {
         return {
           success: false,
-          error:
-            oDict.errOfferExceedsPaid ||
-            `الرقم المدخل يتجاوز إجمالي المبلغ المدفوع المطلوب (${requiredPaidCash.toLocaleString('en-US')}).`,
+          error: `${oDict.errOfferExceedsPaid} ($${requiredPaidCash.toLocaleString('en-US')})`,
         }
       }
       const sanityFloor = Math.round(requiredPaidCash * 0.5)
       if (cleanOfferedCash < sanityFloor) {
         return {
           success: false,
-          error:
-            oDict.errOfferSanityIncomplete ||
-            'يرجى التأكد من كتابة مبلغ العرض بالكامل وبشكل منطقي.',
+          error: oDict.errOfferSanityIncomplete,
         }
       }
     }
@@ -852,33 +863,32 @@ export async function submitBuyerOfferAction(payload: {
 
     if (accountCreatedNow && cleanGuestEmail && setupPasswordToken) {
       const setPassUrl = `${DEFAULT_SITE_URL}/set-password?token_hash=${encodeURIComponent(setupPasswordToken)}&next=${encodeURIComponent('/account/offers?role=buyer')}`
+      const offerTypeLabel = isUnitCurrentlyInClosing
+        ? oDict.guestOfferTypeWaitlist
+        : oDict.guestOfferTypePurchase
+      const amountFormatted = `$${finalOfferedCash.toLocaleString('en-US')}`
+
       sendOfferTransactionalEmail({
         to: cleanGuestEmail,
         dir,
-        subject:
-          locale === 'en'
-            ? `Offer Received (${offerRef}) — ${projectTitle} | DualDealz`
-            : `تم استلام عرضك (${offerRef}) على ${projectTitle} — DualDealz`,
-        heading:
-          locale === 'en'
-            ? `Thank you, ${buyerNameFinal}! Your offer has been received.`
-            : `أهلاً بك يا ${buyerNameFinal} — تم استلام عرضك بنجاح!`,
-        bodyLines:
-          locale === 'en'
-            ? [
-                `We received your ${isUnitCurrentlyInClosing ? 'waitlist request' : 'purchase offer'} of <strong>$${finalOfferedCash.toLocaleString('en-US')}</strong> for <strong>${projectTitle}</strong> (Ref: #${offerRef}).`,
-                `Expect a call or message from our sales advisor shortly to confirm your offer and coordinate the next steps with you.`,
-                `We also created your personal account automatically so you can track your offers and view matching units. Click below to confirm your email and set a password whenever you like:`,
-              ]
-            : [
-                `تم استلام ${isUnitCurrentlyInClosing ? 'طلب انضمامك لقائمة الانتظار' : 'عرض الشراء الخاص بك'} بمبلغ <strong>$${finalOfferedCash.toLocaleString('en-US')}</strong> على وحدة <strong>${projectTitle}</strong> (رقم المرجع: #${offerRef}).`,
-                `انتظر مكالمة أو رسالة من مسؤول المبيعات قريباً لتأكيد العرض والتنسيق معك في كل خطوة.`,
-                `كما أنشأنا لك حساباً شخصياً تلقائياً لمتابعة عروضك والوحدات المطابقة لميزانيتك؛ يمكنك الضغط بالأسفل لتأكيد بريدك الإلكتروني وتعيين كلمة مرور لحسابك وقتما تشاء:`,
-              ],
-        ctaText:
-          locale === 'en'
-            ? 'Confirm Email & Set Password'
-            : 'تأكيد الإيميل وتعيين كلمة المرور',
+        subject: formatTpl(oDict.guestOfferEmailSubject, {
+          ref: offerRef,
+          project: projectTitle,
+        }),
+        heading: formatTpl(oDict.guestOfferEmailHeading, {
+          name: buyerNameFinal,
+        }),
+        bodyLines: [
+          formatTpl(oDict.guestOfferEmailLine1, {
+            offerType: offerTypeLabel,
+            amount: amountFormatted,
+            project: projectTitle,
+            ref: offerRef,
+          }),
+          oDict.guestOfferEmailLine2,
+          oDict.guestOfferEmailLine3,
+        ],
+        ctaText: oDict.guestOfferEmailCta,
         ctaUrl: setPassUrl,
       }).catch(() => {})
     }
@@ -888,7 +898,7 @@ export async function submitBuyerOfferAction(payload: {
         user_id: null,
         role: 'admin',
         title: isUnitCurrentlyInClosing
-          ? `⏳ ${oDict.waitlistAdminNotifTitle || 'تسجيل اهتمام احتياطي'} (${offerRef}): ${projectTitle}`
+          ? `⏳ ${oDict.waitlistAdminNotifTitle} (${offerRef}): ${projectTitle}`
           : `🎯 ${oDict.adminNewOfferNotifTitle} (${offerRef}): ${projectTitle}`,
         message: `${buyerNameFinal} (${buyerPhoneFinal}) — $${finalOfferedCash.toLocaleString('en-US')}`,
         type: 'lead',
@@ -912,10 +922,18 @@ export async function submitBuyerOfferAction(payload: {
           .update({ status: 'matched' })
           .eq('id', activeLead.id)
       }
+
+      const sellerLocale = await resolveUserPreferredLocale(supabase, {
+        userId: unit.user_id,
+        email: unit.email,
+        fallbackLocale: DEFAULT_FALLBACK_LOCALE,
+      })
+      const sellerI18n = getOffersI18nForLocale(sellerLocale)
+
       notifsToInsert.push({
         user_id: unit.user_id,
         role: 'client',
-        title: `💰 ${oDict.sellerNewOfferNotifTitle} (${projectTitle})`,
+        title: `💰 ${sellerI18n.oDict.sellerNewOfferNotifTitle} (${projectTitle})`,
         message: `$${finalOfferedCash.toLocaleString('en-US')}`,
         type: 'new_offer',
         link: `/account/offers?role=seller&unitId=${unit.id}&offerId=${savedOfferId}`,
@@ -950,7 +968,8 @@ export async function manageBuyerOwnOfferAction(payload: {
   newOfferedCash?: number
 }) {
   const { dict } = await getServerI18n()
-  const oDict = (dict.accountPages as Record<string, any>)?.offers || {}
+  const oDict = ((dict.accountPages as Record<string, any>)?.offers ||
+    {}) as Record<string, string>
 
   try {
     if (!UUID_REGEX.test(String(payload.offerId || '').trim())) {
@@ -1002,9 +1021,7 @@ export async function manageBuyerOwnOfferAction(payload: {
       if (offer.status === 'accepted') {
         return {
           success: false,
-          error:
-            oDict.errCannotCancelAcceptedDeal ||
-            'العرض في مرحلة إتمام التعاقد حالياً، يرجى التواصل مع مستشار الصفقة عبر واتساب.',
+          error: oDict.errCannotCancelAcceptedDeal,
         }
       }
       const nextDiffs = Array.from(
@@ -1057,9 +1074,7 @@ export async function manageBuyerOwnOfferAction(payload: {
       if (offer.status !== 'pending_admin' && offer.status !== 'unit_locked') {
         return {
           success: false,
-          error:
-            oDict.errCannotEditSentOffer ||
-            'تم إرسال العرض للمالك بالفعل ولا يمكن تعديله إلا بعد رد المالك.',
+          error: oDict.errCannotEditSentOffer,
         }
       }
       const cleanNewCash = Math.round(Number(payload.newOfferedCash) || 0)
@@ -1072,9 +1087,7 @@ export async function manageBuyerOwnOfferAction(payload: {
       ) {
         return {
           success: false,
-          error:
-            oDict.errOfferExceedsPaid ||
-            'يرجى إدخال مبلغ صحيح لا يتجاوز المبلغ المدفوع المطلوب.',
+          error: oDict.errOfferExceedsPaid,
         }
       }
 
@@ -1126,9 +1139,7 @@ export async function manageBuyerOwnOfferAction(payload: {
         revalidateAllOfferPaths()
         return {
           success: false,
-          error:
-            oDict.errUnitLockedAgainKeepWaitlist ||
-            'تم حجز الوحدة لمشترٍ آخر للتو، ويظل عرضك محفوظاً في قائمة الانتظار.',
+          error: oDict.errUnitLockedAgainKeepWaitlist,
         }
       }
 
@@ -1189,7 +1200,7 @@ export async function manageBuyerOwnOfferAction(payload: {
         await supabase.from('notifications').insert({
           user_id: null,
           role: 'admin',
-          title: `⭐ ${oDict.priorityBuyerReturnedAdminTitle || 'عميل أولوية عائد من الاحتياطي'} (${offerRef}): ${sanitizeGeorgiaProjectTitle(unit.project_name)}`,
+          title: `⭐ ${oDict.priorityBuyerReturnedAdminTitle} (${offerRef}): ${sanitizeGeorgiaProjectTitle(unit.project_name)}`,
           message: `${user.name || offer.buyer_name || ''} — $${nextCash.toLocaleString('en-US')}`,
           type: 'lead',
           link: `/admin/offers?offerId=${offer.id}`,
@@ -1212,8 +1223,9 @@ export async function respondToOfferBySellerAction(payload: {
   decision: 'accept' | 'counter' | 'reject'
   counterCash?: number
 }) {
-  const { dict, dir } = await getServerI18n()
-  const oDict = (dict.accountPages as Record<string, any>)?.offers || {}
+  const { dict } = await getServerI18n()
+  const oDict = ((dict.accountPages as Record<string, any>)?.offers ||
+    {}) as Record<string, string>
 
   try {
     if (!UUID_REGEX.test(String(payload.offerId || '').trim())) {
@@ -1234,7 +1246,6 @@ export async function respondToOfferBySellerAction(payload: {
 
     const normalizedCurrent = normalizeOfferRecord(offer)
 
-    // منع البائع من التلاعب بعروض لم تُرسل له (pending_admin / recommended / unit_locked / rejected)
     if (
       payload.decision === 'reject'
         ? !['pending_seller', 'counter_offered', 'accepted'].includes(
@@ -1245,9 +1256,7 @@ export async function respondToOfferBySellerAction(payload: {
       revalidateAllOfferPaths()
       return {
         success: false,
-        error:
-          oDict.errStaleOfferState ||
-          'تم تحديث حالة هذا العرض للتو، يرجى مراجعة أحدث حالة في صفحتك.',
+        error: oDict.errStaleOfferState,
       }
     }
 
@@ -1265,6 +1274,8 @@ export async function respondToOfferBySellerAction(payload: {
     if (unitSt === 'sold' || unitSt === 'deleted_by_seller') {
       return { success: false, error: oDict.errUnitAlreadyLocked }
     }
+
+    const projectTitle = sanitizeGeorgiaProjectTitle(unit.project_name)
 
     if (payload.decision === 'accept') {
       const { data: alreadyAccepted } = await supabase
@@ -1284,7 +1295,6 @@ export async function respondToOfferBySellerAction(payload: {
         }
       }
 
-      // منع سباق القبول المزدوج لنفس المشتري على وحدتين في نفس الوقت
       if (offer.buyer_user_id) {
         const { data: buyerExistingDeal } = await supabase
           .from('property_offers')
@@ -1330,12 +1340,15 @@ export async function respondToOfferBySellerAction(payload: {
           .neq('status', 'closed')
       }
 
+      const buyerContact = await resolveBuyerEmail(supabase, offer)
+      const buyerI18n = getOffersI18nForLocale(buyerContact.locale)
+
       const offerRef = makeOfferRefCode(offer.id)
       const notifs: any[] = [
         {
           user_id: null,
           role: 'admin',
-          title: `🔥 ${oDict.adminDealAcceptedNotifTitle} (${offerRef}): ${sanitizeGeorgiaProjectTitle(unit.project_name)}`,
+          title: `🔥 ${oDict.adminDealAcceptedNotifTitle} (${offerRef}): ${projectTitle}`,
           message: `${unit.name} 🤝 ${offer.buyer_name || ''} ($${Number(offer.offered_cash).toLocaleString('en-US')})`,
           type: 'property',
           link: `/admin/deals?offerId=${offer.id}`,
@@ -1347,25 +1360,24 @@ export async function respondToOfferBySellerAction(payload: {
         notifs.push({
           user_id: offer.buyer_user_id,
           role: 'client',
-          title: `🎉 ${oDict.buyerOfferAcceptedNotifTitle} (${sanitizeGeorgiaProjectTitle(unit.project_name)})`,
-          message: oDict.buyerOfferAcceptedNotifMsg,
+          title: `🎉 ${buyerI18n.oDict.buyerOfferAcceptedNotifTitle} (${projectTitle})`,
+          message: buyerI18n.oDict.buyerOfferAcceptedNotifMsg,
           type: 'status_update',
           link: '/account/offers?role=buyer',
           is_read: false,
         })
       }
 
-      const buyerContact = await resolveBuyerEmail(supabase, offer)
       if (buyerContact.email) {
         sendOfferTransactionalEmail({
           to: buyerContact.email,
-          dir,
-          subject: `🎉 ${oDict.buyerOfferAcceptedNotifTitle} (${sanitizeGeorgiaProjectTitle(unit.project_name)})`,
-          heading: oDict.buyerOfferAcceptedNotifTitle,
+          dir: buyerI18n.dir,
+          subject: `🎉 ${buyerI18n.oDict.buyerOfferAcceptedNotifTitle} (${projectTitle})`,
+          heading: buyerI18n.oDict.buyerOfferAcceptedNotifTitle,
           bodyLines: [
-            `${oDict.buyerOfferAcceptedNotifMsg} (${sanitizeGeorgiaProjectTitle(unit.project_name)}) — $${Number(offer.offered_cash).toLocaleString('en-US')}.`,
+            `${buyerI18n.oDict.buyerOfferAcceptedNotifMsg} (${projectTitle}) — $${Number(offer.offered_cash).toLocaleString('en-US')}.`,
           ],
-          ctaText: oDict.buyerTitle || 'My Offers',
+          ctaText: buyerI18n.oDict.buyerTitle,
           ctaUrl: `${DEFAULT_SITE_URL}/account/offers?role=buyer`,
         }).catch(() => {})
       }
@@ -1390,12 +1402,15 @@ export async function respondToOfferBySellerAction(payload: {
         })
         .eq('id', offer.id)
 
+      const buyerContact = await resolveBuyerEmail(supabase, offer)
+      const buyerI18n = getOffersI18nForLocale(buyerContact.locale)
+
       if (offer.buyer_user_id) {
         try {
           await supabase.from('notifications').insert({
             user_id: offer.buyer_user_id,
             role: 'client',
-            title: `🔄 ${oDict.buyerCounterNotifTitle} (${sanitizeGeorgiaProjectTitle(unit.project_name)})`,
+            title: `🔄 ${buyerI18n.oDict.buyerCounterNotifTitle} (${projectTitle})`,
             message: `$${cleanCounter.toLocaleString('en-US')}`,
             type: 'new_offer',
             link: '/account/offers?role=buyer',
@@ -1404,17 +1419,16 @@ export async function respondToOfferBySellerAction(payload: {
         } catch {}
       }
 
-      const buyerContact = await resolveBuyerEmail(supabase, offer)
       if (buyerContact.email) {
         sendOfferTransactionalEmail({
           to: buyerContact.email,
-          dir,
-          subject: `🔄 ${oDict.buyerCounterNotifTitle} (${sanitizeGeorgiaProjectTitle(unit.project_name)})`,
-          heading: `${oDict.buyerCounterNotifTitle} (${sanitizeGeorgiaProjectTitle(unit.project_name)})`,
+          dir: buyerI18n.dir,
+          subject: `🔄 ${buyerI18n.oDict.buyerCounterNotifTitle} (${projectTitle})`,
+          heading: `${buyerI18n.oDict.buyerCounterNotifTitle} (${projectTitle})`,
           bodyLines: [
-            `${oDict.sellerCounterReceivedText}: $${cleanCounter.toLocaleString('en-US')}.`,
+            `${buyerI18n.oDict.sellerCounterReceivedText}: $${cleanCounter.toLocaleString('en-US')}.`,
           ],
-          ctaText: oDict.acceptCounterBtn || 'Review Offer',
+          ctaText: buyerI18n.oDict.acceptCounterBtn,
           ctaUrl: `${DEFAULT_SITE_URL}/account/offers?role=buyer`,
         }).catch(() => {})
       }
@@ -1468,8 +1482,9 @@ export async function respondToCounterOfferByBuyerAction(payload: {
   offerId: string
   decision: 'accept' | 'reject'
 }) {
-  const { dict, dir } = await getServerI18n()
-  const oDict = (dict.accountPages as Record<string, any>)?.offers || {}
+  const { dict } = await getServerI18n()
+  const oDict = ((dict.accountPages as Record<string, any>)?.offers ||
+    {}) as Record<string, string>
 
   try {
     if (!UUID_REGEX.test(String(payload.offerId || '').trim())) {
@@ -1490,14 +1505,11 @@ export async function respondToCounterOfferByBuyerAction(payload: {
 
     const normalizedOffer = normalizeOfferRecord(offer)
 
-    // إغلاق الثغرة الحرجة: لا يُسمح للمشتري بالرد إلا على عرض مضاد فعلي (counter_offered) صادر من المالك
     if (normalizedOffer.status !== 'counter_offered') {
       revalidateAllOfferPaths()
       return {
         success: false,
-        error:
-          oDict.errStaleOfferState ||
-          'لا يوجد عرض مضاد نشط من المالك للرد عليه حالياً.',
+        error: oDict.errStaleOfferState,
       }
     }
 
@@ -1527,6 +1539,8 @@ export async function respondToCounterOfferByBuyerAction(payload: {
       return { success: false, error: oDict.errUnitAlreadyLocked }
     }
 
+    const projectTitle = sanitizeGeorgiaProjectTitle(unit.project_name)
+
     if (payload.decision === 'accept') {
       const agreedAmount = Math.round(Number(offer.counter_cash) || 0)
       if (!Number.isFinite(agreedAmount) || agreedAmount <= 0) {
@@ -1548,9 +1562,7 @@ export async function respondToCounterOfferByBuyerAction(payload: {
         if (buyerExistingAccepted && buyerExistingAccepted.length > 0) {
           return {
             success: false,
-            error:
-              oDict.errBuyerDoubleAcceptance ||
-              'لديك وحدة أخرى في مرحلة إتمام التعاقد حالياً.',
+            error: oDict.errBuyerDoubleAcceptance,
           }
         }
       }
@@ -1598,12 +1610,15 @@ export async function respondToCounterOfferByBuyerAction(payload: {
           .neq('status', 'closed')
       }
 
+      const sellerContact = await resolveSellerEmail(supabase, unit)
+      const sellerI18n = getOffersI18nForLocale(sellerContact.locale)
+
       const offerRef = makeOfferRefCode(offer.id)
       const notifs: any[] = [
         {
           user_id: null,
           role: 'admin',
-          title: `🔥 ${oDict.adminDealAcceptedNotifTitle} (${offerRef}): ${sanitizeGeorgiaProjectTitle(unit.project_name)}`,
+          title: `🔥 ${oDict.adminDealAcceptedNotifTitle} (${offerRef}): ${projectTitle}`,
           message: `${unit.name} 🤝 ${offer.buyer_name || ''} ($${agreedAmount.toLocaleString('en-US')})`,
           type: 'property',
           link: `/admin/deals?offerId=${offer.id}`,
@@ -1615,7 +1630,7 @@ export async function respondToCounterOfferByBuyerAction(payload: {
         notifs.push({
           user_id: unit.user_id,
           role: 'client',
-          title: `🎉 ${oDict.sellerCounterAcceptedNotifTitle} (${sanitizeGeorgiaProjectTitle(unit.project_name)})`,
+          title: `🎉 ${sellerI18n.oDict.sellerCounterAcceptedNotifTitle} (${projectTitle})`,
           message: `$${agreedAmount.toLocaleString('en-US')}`,
           type: 'status_update',
           link: `/account/offers?role=seller&unitId=${unit.id}`,
@@ -1623,18 +1638,17 @@ export async function respondToCounterOfferByBuyerAction(payload: {
         })
       }
 
-      const sellerContact = await resolveSellerEmail(supabase, unit)
       if (sellerContact.email) {
         sendOfferTransactionalEmail({
           to: sellerContact.email,
-          dir,
-          subject: `🎉 ${oDict.sellerCounterAcceptedNotifTitle} (${sanitizeGeorgiaProjectTitle(unit.project_name)})`,
-          heading: oDict.sellerCounterAcceptedNotifTitle,
+          dir: sellerI18n.dir,
+          subject: `🎉 ${sellerI18n.oDict.sellerCounterAcceptedNotifTitle} (${projectTitle})`,
+          heading: sellerI18n.oDict.sellerCounterAcceptedNotifTitle,
           bodyLines: [
-            `${sanitizeGeorgiaProjectTitle(unit.project_name)} — $${agreedAmount.toLocaleString('en-US')}.`,
-            oDict.dealLockedBannerForSeller || '',
+            `${projectTitle} — $${agreedAmount.toLocaleString('en-US')}.`,
+            sellerI18n.oDict.dealLockedBannerForSeller || '',
           ],
-          ctaText: oDict.sellerTitle || 'View Deal',
+          ctaText: sellerI18n.oDict.sellerTitle,
           ctaUrl: `${DEFAULT_SITE_URL}/account/offers?role=seller&unitId=${unit.id}`,
         }).catch(() => {})
       }
@@ -1759,8 +1773,9 @@ export async function adminManageOfferLifecycleAction(payload: {
     | 'seller_unresponsive_cancel'
   negotiatedCash?: number
 }) {
-  const { dict, dir } = await getServerI18n()
-  const oDict = (dict.accountPages as Record<string, any>)?.offers || {}
+  const { dict } = await getServerI18n()
+  const oDict = ((dict.accountPages as Record<string, any>)?.offers ||
+    {}) as Record<string, string>
 
   try {
     if (!UUID_REGEX.test(String(payload.offerId || '').trim())) {
@@ -1786,6 +1801,8 @@ export async function adminManageOfferLifecycleAction(payload: {
       .maybeSingle()
 
     if (!unit) return { success: false, error: oDict.errUnitNotFound }
+
+    const projectTitle = sanitizeGeorgiaProjectTitle(unit.project_name)
 
     const cleanDiffs = Array.isArray(offer.diff_reasons)
       ? offer.diff_reasons.filter(
@@ -1837,12 +1854,19 @@ export async function adminManageOfferLifecycleAction(payload: {
           .in('status', ['new', 'contacted'])
       }
 
+      const [sellerContact, buyerContact] = await Promise.all([
+        resolveSellerEmail(supabase, unit),
+        resolveBuyerEmail(supabase, offer),
+      ])
+      const sellerI18n = getOffersI18nForLocale(sellerContact.locale)
+      const buyerI18n = getOffersI18nForLocale(buyerContact.locale)
+
       if (unit.user_id) {
         try {
           await supabase.from('notifications').insert({
             user_id: unit.user_id,
             role: 'client',
-            title: `💰 ${oDict.sellerNewOfferNotifTitle} (${sanitizeGeorgiaProjectTitle(unit.project_name)})`,
+            title: `💰 ${sellerI18n.oDict.sellerNewOfferNotifTitle} (${projectTitle})`,
             message: `$${nextCash.toLocaleString('en-US')}`,
             type: 'new_offer',
             link: `/account/offers?role=seller&unitId=${unit.id}&offerId=${offer.id}`,
@@ -1851,18 +1875,17 @@ export async function adminManageOfferLifecycleAction(payload: {
         } catch {}
       }
 
-      const sellerContact = await resolveSellerEmail(supabase, unit)
       if (sellerContact.email) {
         sendOfferTransactionalEmail({
           to: sellerContact.email,
-          dir,
-          subject: `💰 ${oDict.sellerNewOfferNotifTitle} (${sanitizeGeorgiaProjectTitle(unit.project_name)})`,
-          heading: oDict.sellerNewOfferNotifTitle,
+          dir: sellerI18n.dir,
+          subject: `💰 ${sellerI18n.oDict.sellerNewOfferNotifTitle} (${projectTitle})`,
+          heading: sellerI18n.oDict.sellerNewOfferNotifTitle,
           bodyLines: [
-            `${sanitizeGeorgiaProjectTitle(unit.project_name)} — $${nextCash.toLocaleString('en-US')}.`,
-            oDict.sellerSubtitle || '',
+            `${projectTitle} — $${nextCash.toLocaleString('en-US')}.`,
+            sellerI18n.oDict.sellerSubtitle || '',
           ],
-          ctaText: oDict.sellerTitle || 'Review Offer',
+          ctaText: sellerI18n.oDict.sellerTitle,
           ctaUrl: `${DEFAULT_SITE_URL}/account/offers?role=seller&unitId=${unit.id}`,
         }).catch(() => {})
       }
@@ -1872,7 +1895,7 @@ export async function adminManageOfferLifecycleAction(payload: {
           await supabase.from('notifications').insert({
             user_id: offer.buyer_user_id,
             role: 'client',
-            title: `⏳ ${oDict.statusWaitingSellerBadge} (${sanitizeGeorgiaProjectTitle(unit.project_name)})`,
+            title: `⏳ ${buyerI18n.oDict.statusWaitingSellerBadge} (${projectTitle})`,
             message: `$${nextCash.toLocaleString('en-US')}`,
             type: 'status_update',
             link: `/account/offers?role=buyer&offerId=${offer.id}`,
@@ -1920,14 +1943,20 @@ export async function adminManageOfferLifecycleAction(payload: {
           .neq('status', 'closed')
       }
 
-      const projectTitle = sanitizeGeorgiaProjectTitle(unit.project_name)
+      const [buyerContact, sellerContact] = await Promise.all([
+        resolveBuyerEmail(supabase, offer),
+        resolveSellerEmail(supabase, unit),
+      ])
+      const buyerI18n = getOffersI18nForLocale(buyerContact.locale)
+      const sellerI18n = getOffersI18nForLocale(sellerContact.locale)
+
       const notifs: any[] = []
       if (offer.buyer_user_id) {
         notifs.push({
           user_id: offer.buyer_user_id,
           role: 'client',
-          title: `🎉 ${oDict.buyerOfferAcceptedNotifTitle} (${projectTitle})`,
-          message: `$${agreedCash.toLocaleString('en-US')} — ${oDict.buyerOfferAcceptedNotifMsg}`,
+          title: `🎉 ${buyerI18n.oDict.buyerOfferAcceptedNotifTitle} (${projectTitle})`,
+          message: `$${agreedCash.toLocaleString('en-US')} — ${buyerI18n.oDict.buyerOfferAcceptedNotifMsg}`,
           type: 'status_update',
           link: '/account/offers?role=buyer',
           is_read: false,
@@ -1937,7 +1966,7 @@ export async function adminManageOfferLifecycleAction(payload: {
         notifs.push({
           user_id: unit.user_id,
           role: 'client',
-          title: `🎉 ${oDict.sellerCounterAcceptedNotifTitle} (${projectTitle})`,
+          title: `🎉 ${sellerI18n.oDict.sellerCounterAcceptedNotifTitle} (${projectTitle})`,
           message: `$${agreedCash.toLocaleString('en-US')}`,
           type: 'status_update',
           link: `/account/offers?role=seller&unitId=${unit.id}`,
@@ -1950,21 +1979,16 @@ export async function adminManageOfferLifecycleAction(payload: {
         } catch {}
       }
 
-      const [buyerContact, sellerContact] = await Promise.all([
-        resolveBuyerEmail(supabase, offer),
-        resolveSellerEmail(supabase, unit),
-      ])
-
       if (buyerContact.email) {
         sendOfferTransactionalEmail({
           to: buyerContact.email,
-          dir,
-          subject: `🎉 ${oDict.buyerOfferAcceptedNotifTitle} (${projectTitle})`,
-          heading: oDict.buyerOfferAcceptedNotifTitle,
+          dir: buyerI18n.dir,
+          subject: `🎉 ${buyerI18n.oDict.buyerOfferAcceptedNotifTitle} (${projectTitle})`,
+          heading: buyerI18n.oDict.buyerOfferAcceptedNotifTitle,
           bodyLines: [
-            `${oDict.buyerOfferAcceptedNotifMsg} (${projectTitle}) — $${agreedCash.toLocaleString('en-US')}.`,
+            `${buyerI18n.oDict.buyerOfferAcceptedNotifMsg} (${projectTitle}) — $${agreedCash.toLocaleString('en-US')}.`,
           ],
-          ctaText: oDict.buyerTitle || 'My Offers',
+          ctaText: buyerI18n.oDict.buyerTitle,
           ctaUrl: `${DEFAULT_SITE_URL}/account/offers?role=buyer`,
         }).catch(() => {})
       }
@@ -1972,14 +1996,14 @@ export async function adminManageOfferLifecycleAction(payload: {
       if (sellerContact.email) {
         sendOfferTransactionalEmail({
           to: sellerContact.email,
-          dir,
-          subject: `🎉 ${oDict.sellerCounterAcceptedNotifTitle} (${projectTitle})`,
-          heading: oDict.sellerCounterAcceptedNotifTitle,
+          dir: sellerI18n.dir,
+          subject: `🎉 ${sellerI18n.oDict.sellerCounterAcceptedNotifTitle} (${projectTitle})`,
+          heading: sellerI18n.oDict.sellerCounterAcceptedNotifTitle,
           bodyLines: [
             `${projectTitle} — $${agreedAmountText(agreedCash)}.`,
-            oDict.dealLockedBannerForSeller || '',
+            sellerI18n.oDict.dealLockedBannerForSeller || '',
           ],
-          ctaText: oDict.sellerTitle || 'View Deal',
+          ctaText: sellerI18n.oDict.sellerTitle,
           ctaUrl: `${DEFAULT_SITE_URL}/account/offers?role=seller&unitId=${unit.id}`,
         }).catch(() => {})
       }
@@ -2019,15 +2043,16 @@ export async function adminManageOfferLifecycleAction(payload: {
             })
             .eq('id', bOffer.id)
 
+          const bContact = await resolveBuyerEmail(supabase, bOffer)
+          const bI18n = getOffersI18nForLocale(bContact.locale)
+
           if (bOffer.buyer_user_id) {
             try {
               await supabase.from('notifications').insert({
                 user_id: bOffer.buyer_user_id,
                 role: 'client',
-                title: `🔥 ${oDict.reopenedUnitBuyerNotifTitle || 'عادت الوحدة متاحة للسوق!'} (${sanitizeGeorgiaProjectTitle(unit.project_name)})`,
-                message:
-                  oDict.reopenedUnitBuyerNotifMsg ||
-                  'أنت في قائمة الأولوية الاحتياطية لهذه الوحدة. اضغط هنا لتأكيد اهتمامك إذا كنت لا تزال راغباً في شرائها.',
+                title: `🔥 ${bI18n.oDict.reopenedUnitBuyerNotifTitle} (${projectTitle})`,
+                message: bI18n.oDict.reopenedUnitBuyerNotifMsg,
                 type: 'status_update',
                 link: '/account/offers?role=buyer',
                 is_read: false,
@@ -2035,18 +2060,14 @@ export async function adminManageOfferLifecycleAction(payload: {
             } catch {}
           }
 
-          const bContact = await resolveBuyerEmail(supabase, bOffer)
           if (bContact.email) {
             sendOfferTransactionalEmail({
               to: bContact.email,
-              dir,
-              subject: `🔥 ${oDict.reopenedUnitBuyerNotifTitle || 'عادت الوحدة متاحة للسوق!'} (${sanitizeGeorgiaProjectTitle(unit.project_name)})`,
-              heading: `${sanitizeGeorgiaProjectTitle(unit.project_name)}`,
-              bodyLines: [
-                oDict.reopenedUnitBuyerNotifMsg ||
-                  'لم تكتمل إجراءات التعاقد السابقة وعادت الوحدة متاحة الآن. يمكنك الدخول لتأكيد اهتمامك فوراً.',
-              ],
-              ctaText: oDict.confirmReopenedBtn || 'Confirm My Offer',
+              dir: bI18n.dir,
+              subject: `🔥 ${bI18n.oDict.reopenedUnitBuyerNotifTitle} (${projectTitle})`,
+              heading: projectTitle,
+              bodyLines: [bI18n.oDict.reopenedUnitBuyerNotifMsg],
+              ctaText: bI18n.oDict.confirmReopenedBtn,
               ctaUrl: `${DEFAULT_SITE_URL}/account/offers?role=buyer`,
             }).catch(() => {})
           }
@@ -2090,19 +2111,25 @@ export async function adminManageOfferLifecycleAction(payload: {
         ) as string[]
         if (buyerIds.length > 0) {
           try {
-            await supabase.from('notifications').insert(
-              buyerIds.map((bId) => ({
-                user_id: bId,
-                role: 'client',
-                title: `ℹ️ ${oDict.unitSoldToOtherNotifTitle || 'تم بيع الوحدة نهائياً'} (${sanitizeGeorgiaProjectTitle(unit.project_name)})`,
-                message:
-                  oDict.unitSoldToOtherNotifMsg ||
-                  'تم إتمام بيع هذه الوحدة لمشترٍ آخر. استكشف الفرص المشابهة المطابقة لميزانيتك في حسابك.',
-                type: 'status_update',
-                link: '/account/offers?role=buyer',
-                is_read: false,
-              }))
+            const notifsPayload = await Promise.all(
+              buyerIds.map(async (bId) => {
+                const bLocale = await resolveUserPreferredLocale(supabase, {
+                  userId: bId,
+                  fallbackLocale: DEFAULT_FALLBACK_LOCALE,
+                })
+                const bI18n = getOffersI18nForLocale(bLocale)
+                return {
+                  user_id: bId,
+                  role: 'client',
+                  title: `ℹ️ ${bI18n.oDict.unitSoldToOtherNotifTitle} (${projectTitle})`,
+                  message: bI18n.oDict.unitSoldToOtherNotifMsg,
+                  type: 'status_update',
+                  link: '/account/offers?role=buyer',
+                  is_read: false,
+                }
+              })
             )
+            await supabase.from('notifications').insert(notifsPayload)
           } catch {}
         }
       }
@@ -2137,13 +2164,16 @@ export async function adminManageOfferLifecycleAction(payload: {
 
         if (tOffer.buyer_user_id) {
           try {
+            const bLocale = await resolveUserPreferredLocale(supabase, {
+              userId: tOffer.buyer_user_id,
+              fallbackLocale: DEFAULT_FALLBACK_LOCALE,
+            })
+            const bI18n = getOffersI18nForLocale(bLocale)
             await supabase.from('notifications').insert({
               user_id: tOffer.buyer_user_id,
               role: 'client',
-              title: `ℹ️ ${oDict.sellerDelayedNotifTitle || 'تحديث بخصوص عرضك على وحدة'} (${sanitizeGeorgiaProjectTitle(unit.project_name)})`,
-              message:
-                oDict.sellerDelayedNotifMsg ||
-                'المالك غير متاح للرد وإتمام الإجراءات في الوقت الحالي.',
+              title: `ℹ️ ${bI18n.oDict.sellerDelayedNotifTitle} (${projectTitle})`,
+              message: bI18n.oDict.sellerDelayedNotifMsg,
               type: 'status_update',
               link: '/account/offers?role=buyer',
               is_read: false,
@@ -2208,8 +2238,9 @@ export async function adminSendRecommendationAction(payload: {
   propertyId: string
   leadId: string
 }) {
-  const { dict, locale, dir } = await getServerI18n()
-  const oDict = (dict.accountPages as Record<string, any>)?.offers || {}
+  const { dict, locale } = await getServerI18n()
+  const oDict = ((dict.accountPages as Record<string, any>)?.offers ||
+    {}) as Record<string, string>
 
   try {
     if (
@@ -2242,7 +2273,7 @@ export async function adminSendRecommendationAction(payload: {
     if (leadSt === 'closed' || leadSt === 'archived') {
       return {
         success: false,
-        error: 'لا يمكن إرسال ترشيح لطلب شراء مغلق أو مؤرشف.',
+        error: oDict.errClosedLeadAction || oDict.errSubmitFailed,
       }
     }
 
@@ -2309,12 +2340,20 @@ export async function adminSendRecommendationAction(payload: {
     }
 
     const projectTitle = sanitizeGeorgiaProjectTitle(unit.project_name)
+    const buyerEmail = lead.email ? String(lead.email).trim() : null
+    const buyerLocale = await resolveUserPreferredLocale(supabase, {
+      userId: buyerUserId,
+      email: buyerEmail,
+      fallbackLocale: DEFAULT_FALLBACK_LOCALE,
+    })
+    const buyerI18n = getOffersI18nForLocale(buyerLocale)
+
     if (buyerUserId) {
       try {
         await supabase.from('notifications').insert({
           user_id: buyerUserId,
           role: 'client',
-          title: `⭐ ${oDict.buyerAdminRecNotifTitle} (${match.score}%)`,
+          title: `⭐ ${buyerI18n.oDict.buyerAdminRecNotifTitle} (${match.score}%)`,
           message: `${projectTitle} — ${unit.area || ''}`,
           type: 'property_match',
           link: `/opportunities/${unit.id}`,
@@ -2323,17 +2362,18 @@ export async function adminSendRecommendationAction(payload: {
       } catch {}
     }
 
-    const buyerEmail = lead.email ? String(lead.email).trim() : null
     if (buyerEmail) {
       sendOfferTransactionalEmail({
         to: buyerEmail,
-        dir,
-        subject: `⭐ ${oDict.buyerAdminRecNotifTitle} — ${projectTitle}`,
-        heading: `${oDict.adminRecommendedBadge || oDict.buyerAdminRecNotifTitle}`,
+        dir: buyerI18n.dir,
+        subject: `⭐ ${buyerI18n.oDict.buyerAdminRecNotifTitle} — ${projectTitle}`,
+        heading:
+          buyerI18n.oDict.adminRecommendedBadge ||
+          buyerI18n.oDict.buyerAdminRecNotifTitle,
         bodyLines: [
           `${projectTitle} — ${unit.area || ''} ($${Number(unit.paid_amount || 0).toLocaleString('en-US')}).`,
         ],
-        ctaText: oDict.viewUnitPageBtn || 'View Unit',
+        ctaText: buyerI18n.oDict.viewUnitPageBtn,
         ctaUrl: `${DEFAULT_SITE_URL}/opportunities/${unit.id}`,
       }).catch(() => {})
     }
@@ -2350,7 +2390,8 @@ export async function adminSendBulkRecommendationsAction(payload: {
   minScore?: number
 }) {
   const { dict, locale } = await getServerI18n()
-  const oDict = (dict.accountPages as Record<string, any>)?.offers || {}
+  const oDict = ((dict.accountPages as Record<string, any>)?.offers ||
+    {}) as Record<string, string>
 
   try {
     if (!UUID_REGEX.test(String(payload.propertyId || '').trim())) {
@@ -2423,8 +2464,9 @@ export async function adminCreateOfficialOfferAction(payload: {
   offerId?: string
   isDirectDeal?: boolean
 }> {
-  const { dict, locale, dir } = await getServerI18n()
-  const oDict = (dict.accountPages as Record<string, any>)?.offers || {}
+  const { dict, locale } = await getServerI18n()
+  const oDict = ((dict.accountPages as Record<string, any>)?.offers ||
+    {}) as Record<string, string>
 
   try {
     if (
@@ -2464,7 +2506,7 @@ export async function adminCreateOfficialOfferAction(payload: {
     if (leadSt === 'closed' || leadSt === 'archived') {
       return {
         success: false,
-        error: 'لا يمكن تسجيل عرض لطلب شراء مغلق أو مؤرشف.',
+        error: oDict.errClosedLeadAction || oDict.errSubmitFailed,
       }
     }
 
@@ -2506,7 +2548,6 @@ export async function adminCreateOfficialOfferAction(payload: {
       if (matchedUser?.id) buyerUserId = String(matchedUser.id)
     }
 
-    // منع بدء صفقتين متزامنتين لنفس المشتري
     if (isDirectDeal && (buyerUserId || lead.id)) {
       let activeDealQuery = supabase
         .from('property_offers')
@@ -2523,9 +2564,7 @@ export async function adminCreateOfficialOfferAction(payload: {
       if (buyerAlreadyInDeal && buyerAlreadyInDeal.length > 0) {
         return {
           success: false,
-          error:
-            oDict.errBuyerDoubleAcceptance ||
-            'هذا المشتري لديه صفقة قيد التعاقد بالفعل على وحدة أخرى.',
+          error: oDict.errBuyerDoubleAcceptance,
         }
       }
     }
@@ -2590,6 +2629,16 @@ export async function adminCreateOfficialOfferAction(payload: {
     }
 
     const projectTitle = sanitizeGeorgiaProjectTitle(unit.project_name)
+    const [sellerContact, buyerContact] = await Promise.all([
+      resolveSellerEmail(supabase, unit),
+      resolveBuyerEmail(supabase, {
+        buyer_user_id: buyerUserId,
+        lead_id: lead.id,
+        buyer_name: lead.name,
+      }),
+    ])
+    const sellerI18n = getOffersI18nForLocale(sellerContact.locale)
+    const buyerI18n = getOffersI18nForLocale(buyerContact.locale)
 
     if (isDirectDeal) {
       await supabase
@@ -2622,7 +2671,7 @@ export async function adminCreateOfficialOfferAction(payload: {
         notifs.push({
           user_id: unit.user_id,
           role: 'client',
-          title: `🎉 ${oDict.sellerCounterAcceptedNotifTitle} (${projectTitle})`,
+          title: `🎉 ${sellerI18n.oDict.sellerCounterAcceptedNotifTitle} (${projectTitle})`,
           message: `$${cleanCash.toLocaleString('en-US')}`,
           type: 'status_update',
           link: `/account/offers?role=seller&unitId=${unit.id}`,
@@ -2633,8 +2682,8 @@ export async function adminCreateOfficialOfferAction(payload: {
         notifs.push({
           user_id: buyerUserId,
           role: 'client',
-          title: `🎉 ${oDict.buyerOfferAcceptedNotifTitle} (${projectTitle})`,
-          message: `$${cleanCash.toLocaleString('en-US')} — ${oDict.buyerOfferAcceptedNotifMsg}`,
+          title: `🎉 ${buyerI18n.oDict.buyerOfferAcceptedNotifTitle} (${projectTitle})`,
+          message: `$${cleanCash.toLocaleString('en-US')} — ${buyerI18n.oDict.buyerOfferAcceptedNotifMsg}`,
           type: 'status_update',
           link: `/account/offers?role=buyer`,
           is_read: false,
@@ -2646,38 +2695,30 @@ export async function adminCreateOfficialOfferAction(payload: {
         } catch {}
       }
 
-      const [sellerContact, buyerContact] = await Promise.all([
-        resolveSellerEmail(supabase, unit),
-        resolveBuyerEmail(supabase, {
-          buyer_user_id: buyerUserId,
-          lead_id: lead.id,
-          buyer_name: lead.name,
-        }),
-      ])
       if (sellerContact.email) {
         sendOfferTransactionalEmail({
           to: sellerContact.email,
-          dir,
-          subject: `🎉 ${oDict.sellerCounterAcceptedNotifTitle} (${projectTitle})`,
-          heading: oDict.sellerCounterAcceptedNotifTitle,
+          dir: sellerI18n.dir,
+          subject: `🎉 ${sellerI18n.oDict.sellerCounterAcceptedNotifTitle} (${projectTitle})`,
+          heading: sellerI18n.oDict.sellerCounterAcceptedNotifTitle,
           bodyLines: [
             `${projectTitle} — $${cleanCash.toLocaleString('en-US')}.`,
-            oDict.dealLockedBannerForSeller || '',
+            sellerI18n.oDict.dealLockedBannerForSeller || '',
           ],
-          ctaText: oDict.sellerTitle || 'View Deal',
+          ctaText: sellerI18n.oDict.sellerTitle,
           ctaUrl: `${DEFAULT_SITE_URL}/account/offers?role=seller&unitId=${unit.id}`,
         }).catch(() => {})
       }
       if (buyerContact.email) {
         sendOfferTransactionalEmail({
           to: buyerContact.email,
-          dir,
-          subject: `🎉 ${oDict.buyerOfferAcceptedNotifTitle} (${projectTitle})`,
-          heading: oDict.buyerOfferAcceptedNotifTitle,
+          dir: buyerI18n.dir,
+          subject: `🎉 ${buyerI18n.oDict.buyerOfferAcceptedNotifTitle} (${projectTitle})`,
+          heading: buyerI18n.oDict.buyerOfferAcceptedNotifTitle,
           bodyLines: [
-            `${oDict.buyerOfferAcceptedNotifMsg} (${projectTitle}) — $${cleanCash.toLocaleString('en-US')}.`,
+            `${buyerI18n.oDict.buyerOfferAcceptedNotifMsg} (${projectTitle}) — $${cleanCash.toLocaleString('en-US')}.`,
           ],
-          ctaText: oDict.buyerTitle || 'My Offers',
+          ctaText: buyerI18n.oDict.buyerTitle,
           ctaUrl: `${DEFAULT_SITE_URL}/account/offers?role=buyer`,
         }).catch(() => {})
       }
@@ -2702,7 +2743,7 @@ export async function adminCreateOfficialOfferAction(payload: {
         notifs.push({
           user_id: unit.user_id,
           role: 'client',
-          title: `💰 ${oDict.sellerNewOfferNotifTitle} (${projectTitle})`,
+          title: `💰 ${sellerI18n.oDict.sellerNewOfferNotifTitle} (${projectTitle})`,
           message: `$${cleanCash.toLocaleString('en-US')}`,
           type: 'new_offer',
           link: `/account/offers?role=seller&unitId=${unit.id}${offerIdQuery}`,
@@ -2713,7 +2754,7 @@ export async function adminCreateOfficialOfferAction(payload: {
         notifs.push({
           user_id: buyerUserId,
           role: 'client',
-          title: `✅ ${oDict.offerSubmittedSuccess}`,
+          title: `✅ ${buyerI18n.oDict.offerSubmittedSuccess}`,
           message: `${projectTitle} — $${cleanCash.toLocaleString('en-US')}`,
           type: 'new_offer',
           link: `/account/offers?role=buyer${offerIdQuery}`,
@@ -2727,18 +2768,17 @@ export async function adminCreateOfficialOfferAction(payload: {
         } catch {}
       }
 
-      const sellerContact = await resolveSellerEmail(supabase, unit)
       if (sellerContact.email) {
         sendOfferTransactionalEmail({
           to: sellerContact.email,
-          dir,
-          subject: `💰 ${oDict.sellerNewOfferNotifTitle} (${projectTitle})`,
-          heading: oDict.sellerNewOfferNotifTitle,
+          dir: sellerI18n.dir,
+          subject: `💰 ${sellerI18n.oDict.sellerNewOfferNotifTitle} (${projectTitle})`,
+          heading: sellerI18n.oDict.sellerNewOfferNotifTitle,
           bodyLines: [
             `${projectTitle} — $${cleanCash.toLocaleString('en-US')}.`,
-            oDict.sellerSubtitle || '',
+            sellerI18n.oDict.sellerSubtitle || '',
           ],
-          ctaText: oDict.sellerTitle || 'Review Offer',
+          ctaText: sellerI18n.oDict.sellerTitle,
           ctaUrl: `${DEFAULT_SITE_URL}/account/offers?role=seller&unitId=${unit.id}`,
         }).catch(() => {})
       }
@@ -2757,7 +2797,8 @@ export async function adminCreateOfficialOfferAction(payload: {
 
 export async function adminWithdrawPendingOfferAction(offerId: string) {
   const { dict } = await getServerI18n()
-  const oDict = (dict.accountPages as Record<string, any>)?.offers || {}
+  const oDict = ((dict.accountPages as Record<string, any>)?.offers ||
+    {}) as Record<string, string>
 
   try {
     if (!UUID_REGEX.test(String(offerId || '').trim())) {
@@ -2766,7 +2807,7 @@ export async function adminWithdrawPendingOfferAction(offerId: string) {
 
     const auth = await verifyStaffSession()
     if (!auth) {
-      return { success: false, error: oDict.errLoginRequired || 'Unauthorized' }
+      return { success: false, error: oDict.errLoginRequired }
     }
     const { supabase } = auth
 
@@ -2783,8 +2824,7 @@ export async function adminWithdrawPendingOfferAction(offerId: string) {
     if (offer.status === 'accepted' || offer.status === 'counter_offered') {
       return {
         success: false,
-        error:
-          'لا يمكن سحب هذا العرض مباشرة لأن المالك قد ردّ عليه بالفعل؛ يرجى متابعته من قسم العروض والصفقات.',
+        error: oDict.errCannotWithdrawRepliedOffer || oDict.errSubmitFailed,
       }
     }
 
@@ -2823,7 +2863,7 @@ export async function adminWithdrawPendingOfferAction(offerId: string) {
   } catch (err: any) {
     return {
       success: false,
-      error: err?.message || oDict.errSubmitFailed || 'Unexpected error',
+      error: err?.message || oDict.errSubmitFailed,
     }
   }
 }

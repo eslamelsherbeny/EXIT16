@@ -303,7 +303,6 @@ export function Logo({ inverse = false }: { inverse?: boolean }) {
             <stop offset="100%" stopColor={sheenColor} stopOpacity="0" />
           </linearGradient>
 
-          {/* قناع يضمن مرور اللمعة على حروف اللوجو فقط بدون الخلفية */}
           <mask id={maskId}>
             <path
               fillRule="evenodd"
@@ -354,8 +353,6 @@ export function Logo({ inverse = false }: { inverse?: boolean }) {
           </mask>
         </defs>
 
-        {/* السطر العلوي: Dual — حروف هندسية مرسومة بالكامل */}
-        {/* حرف D الخارجي */}
         <path
           fillRule="evenodd"
           clipRule="evenodd"
@@ -363,21 +360,18 @@ export function Logo({ inverse = false }: { inverse?: boolean }) {
           fill={primaryFill}
         />
 
-        {/* بصمة Dual: القوس الزمردي المتداخل داخل حرف D */}
         <path
           d="M9 9.1H14A5.9 5.9 0 0 1 14 20.9H9V18.2H14A3.2 3.2 0 0 0 14 11.8H9V9.1Z"
           fill={accentFill}
           className="transition-transform duration-300 ease-out group-hover:translate-x-[1.5px]"
         />
 
-        {/* حرف u الهندسي */}
         <path
           d="M32.5 10H37.1V18.7A4.9 4.9 0 0 0 46.9 18.7V10H51.5V18.7A9.5 9.5 0 0 1 32.5 18.7V10Z"
           fill={primaryFill}
         />
         <rect x="46.9" y="18.5" width="4.6" height="9.5" fill={primaryFill} />
 
-        {/* حرف a الدائري الهندسي */}
         <path
           fillRule="evenodd"
           clipRule="evenodd"
@@ -386,39 +380,31 @@ export function Logo({ inverse = false }: { inverse?: boolean }) {
         />
         <rect x="70.9" y="10" width="4.5" height="18" fill={primaryFill} />
 
-        {/* حرف l المعماري */}
         <rect x="81.4" y="2" width="4.6" height="26" fill={primaryFill} />
 
-        {/* السطر السفلي: D E Λ L Z — محاذاة هندسية كاملة من 2.0 إلى 86.0 */}
-        {/* D */}
         <path
           fillRule="evenodd"
           clipRule="evenodd"
           d="M2 34.2H6.6A4.8 4.8 0 0 1 6.6 43.8H2V34.2ZM3.9 36.1V41.9H6.6A2.9 2.9 0 0 0 6.6 36.1H3.9Z"
           fill={accentFill}
         />
-        {/* E */}
         <path
           d="M20.6 34.2H28.6V36.05H22.5V38.05H27.5V39.9H22.5V41.95H28.6V43.8H20.6V34.2Z"
           fill={accentFill}
         />
-        {/* A — سقف معماري بدون عارضة */}
         <path
           d="M37.8 43.8L42.1 34.2H43.9L48.2 43.8H46.15L43 36.6L39.85 43.8H37.8Z"
           fill={accentFill}
         />
-        {/* L */}
         <path
           d="M57.8 34.2H59.7V41.95H65.4V43.8H57.8V34.2Z"
           fill={accentFill}
         />
-        {/* Z */}
         <path
           d="M76.4 34.2H86V35.95L79.05 41.95H86V43.8H76.2V42.05L83.15 36.05H76.4V34.2Z"
           fill={accentFill}
         />
 
-        {/* طبقة اللمعة الضوئية المعمارية */}
         <g mask={`url(#${maskId})`} className="pointer-events-none">
           <rect
             x="0"
@@ -1221,9 +1207,12 @@ export function Footer({ dictionary: _unused }: { dictionary?: Dictionary }) {
   const siteSettings = i18nCtx.siteSettings
 
   const activePhone =
-    siteSettings?.whatsappNumber || labels.footer?.phone || '+201018595959'
+    siteSettings?.whatsappNumber || labels.footer?.phone || '+995'
+  const rawSupportEmail = String(siteSettings?.supportEmail || '').trim()
   const activeEmail =
-    siteSettings?.supportEmail || labels.footer?.email || 'info@dualdealz.com'
+    rawSupportEmail && !rawSupportEmail.toLowerCase().includes('aqarexit')
+      ? rawSupportEmail
+      : labels.footer?.email || 'contact@dualdealz.com'
 
   const platformLinks = [
     {

@@ -34,15 +34,20 @@ export async function sendEmail({
   subject,
   html,
   senderName = 'DualDealz',
+  replyTo,
 }: {
   to: string
   subject: string
   html: string
   senderName?: string
+  replyTo?: string | null
 }) {
   const apiKey = process.env.RESEND_API_KEY?.trim()
   const cleanTo = sanitizeHeaderLine(to, 160).toLowerCase()
   const cleanSubject = sanitizeHeaderLine(subject, 240)
+  const cleanReplyTo = replyTo
+    ? sanitizeHeaderLine(replyTo, 160).toLowerCase()
+    : ''
 
   if (!apiKey || !cleanTo || !EMAIL_REGEX.test(cleanTo) || !cleanSubject) {
     console.error('Resend skipped: missing RESEND_API_KEY or invalid recipient')
@@ -56,6 +61,9 @@ export async function sendEmail({
       to: cleanTo,
       subject: cleanSubject,
       html,
+      ...(cleanReplyTo && EMAIL_REGEX.test(cleanReplyTo)
+        ? { replyTo: cleanReplyTo }
+        : {}),
     })
 
     if (error) {

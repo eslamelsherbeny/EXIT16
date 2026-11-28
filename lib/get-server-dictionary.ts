@@ -1,6 +1,7 @@
 import { cookies, headers } from 'next/headers'
 import { createServerClient } from '@supabase/ssr'
 import {
+  applyDynamicSiteSettingsToDict,
   DICTIONARIES,
   getCurrencySymbol,
   normalizeLocale,
@@ -12,6 +13,7 @@ import {
   extractUserIdFromCookie,
   parseAndVerifySessionCookie,
 } from './session-security'
+import { DEFAULT_FALLBACK_LOCALE, parseStoredLocale } from './user-locale'
 
 export type GlobalSiteSettings = {
   siteName: string
@@ -41,8 +43,8 @@ export type GlobalSiteSettings = {
 export const DEFAULT_SITE_SETTINGS: GlobalSiteSettings = {
   siteName: 'DualDealz',
   whatsappNumber: '+201018595959',
-  supportEmail: 'info@aqarexit.com',
-  buyerCommission: '1.25',
+  supportEmail: 'contact@dualdealz.com',
+  buyerCommission: '3',
   developerPenaltyMin: '10',
   developerPenaltyMax: '15',
   promo7Price: '29',
@@ -61,6 +63,26 @@ export const DEFAULT_SITE_SETTINGS: GlobalSiteSettings = {
   allowNewSells: true,
   allowNewBuys: true,
   emailNotifications: true,
+}
+
+export function getI18nForLocale(
+  targetLocale?: string | null,
+  siteSettings?: Partial<GlobalSiteSettings> | null
+) {
+  const locale: LocaleCode =
+    parseStoredLocale(targetLocale) || DEFAULT_FALLBACK_LOCALE
+  const dir = locale === 'ar' ? ('rtl' as const) : ('ltr' as const)
+  const baseDict = DICTIONARIES[locale] || DICTIONARIES.en
+  const dict = siteSettings
+    ? applyDynamicSiteSettingsToDict(baseDict, siteSettings)
+    : baseDict
+
+  return {
+    locale,
+    dir,
+    isRtl: dir === 'rtl',
+    dict,
+  }
 }
 
 async function resolveSmartServerLocale(): Promise<LocaleCode> {
@@ -109,7 +131,6 @@ export async function getServerI18n() {
   const dir = locale === 'ar' ? ('rtl' as const) : ('ltr' as const)
 
   const baseDict = DICTIONARIES[locale] || DICTIONARIES.en
-  const dict = structuredClone(baseDict) as Dictionary & Record<string, any>
   const currency = getCurrencySymbol(country, locale)
 
   let siteSettings: GlobalSiteSettings = { ...DEFAULT_SITE_SETTINGS }
@@ -219,21 +240,8 @@ export async function getServerI18n() {
     }
   } catch {}
 
-  if (siteSettings.whatsappNumber) {
-    const cleanWa = String(siteSettings.whatsappNumber).trim()
-    if (dict.footer) dict.footer.phone = cleanWa
-    if (dict.publicPages?.contact) {
-      dict.publicPages.contact.whatsappValue = cleanWa
-    }
-  }
-
-  if (siteSettings.supportEmail) {
-    const cleanEmail = String(siteSettings.supportEmail).trim()
-    if (dict.footer) dict.footer.email = cleanEmail
-    if (dict.publicPages?.contact) {
-      dict.publicPages.contact.emailValue = cleanEmail
-    }
-  }
+  const dict = applyDynamicSiteSettingsToDict(baseDict, siteSettings) as Dictionary &
+    Record<string, any>
 
   return {
     locale,

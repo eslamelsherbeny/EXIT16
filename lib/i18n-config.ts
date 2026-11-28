@@ -410,3 +410,77 @@ export function getCurrencySymbol(
       return '$'
   }
 }
+
+function replaceCommissionRecursively(
+  node: unknown,
+  commissionPercent: string
+): unknown {
+  if (typeof node === 'string') {
+    if (!node.includes('%')) return node
+    return node.replace(
+      /(^|[^\d.])(1\.25|3)%/g,
+      `$1${commissionPercent}%`
+    )
+  }
+  if (Array.isArray(node)) {
+    return node.map((item) =>
+      replaceCommissionRecursively(item, commissionPercent)
+    )
+  }
+  if (node && typeof node === 'object') {
+    const out: Record<string, unknown> = {}
+    for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
+      out[key] = replaceCommissionRecursively(value, commissionPercent)
+    }
+    return out
+  }
+  return node
+}
+
+/**
+ * تطبيق الإعدادات الديناميكية من لوحة التحكم (نسبة العمولة، واتساب، إيميل التواصل) على نصوص القاموس تلقائياً
+ */
+export function applyDynamicSiteSettingsToDict<T extends Record<string, any>>(
+  baseDict: T,
+  siteSettings?: {
+    whatsappNumber?: string
+    supportEmail?: string
+    buyerCommission?: string
+  } | null
+): T {
+  const cloned = structuredClone(baseDict) as T & Record<string, any>
+  if (!siteSettings) return cloned
+
+  const rawComm = Number(String(siteSettings.buyerCommission ?? '').trim())
+  const hasValidCommission =
+    Number.isFinite(rawComm) && rawComm >= 0 && rawComm <= 100
+  const cleanCommission = hasValidCommission
+    ? String(Math.round(rawComm * 100) / 100)
+    : null
+
+  const result = (
+    cleanCommission
+      ? replaceCommissionRecursively(cloned, cleanCommission)
+      : cloned
+  ) as T & Record<string, any>
+
+  if (siteSettings.whatsappNumber) {
+    const cleanWa = String(siteSettings.whatsappNumber).trim()
+    if (result.footer) result.footer.phone = cleanWa
+    if (result.publicPages?.contact) {
+      result.publicPages.contact.whatsappValue = cleanWa
+    }
+  }
+
+  if (siteSettings.supportEmail) {
+    const cleanEmail = String(siteSettings.supportEmail).trim()
+    if (cleanEmail && !cleanEmail.toLowerCase().includes('aqarexit')) {
+      if (result.footer) result.footer.email = cleanEmail
+      if (result.publicPages?.contact) {
+        result.publicPages.contact.emailValue = cleanEmail
+      }
+    }
+  }
+
+  return result
+}

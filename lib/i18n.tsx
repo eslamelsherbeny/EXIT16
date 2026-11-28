@@ -1,16 +1,25 @@
 "use client"
 
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { Globe, MessageCircle, ShieldCheck, Wrench } from 'lucide-react'
 import { getPublicSiteRuntimeConfigAction } from '@/actions/admin-actions'
+import { syncUserPreferredLocaleAction } from '@/actions/auth-actions'
 import {
   type LocaleCode,
   type CountryCode,
   type Dictionary,
   DICTIONARIES,
   SUPPORTED_LANGUAGES,
+  applyDynamicSiteSettingsToDict,
   normalizeLocale,
   normalizeCountry,
   getCurrencySymbol,
@@ -20,6 +29,7 @@ export type { LocaleCode, CountryCode, Dictionary }
 export {
   DICTIONARIES,
   SUPPORTED_LANGUAGES,
+  applyDynamicSiteSettingsToDict,
   normalizeLocale,
   normalizeCountry,
   getCurrencySymbol,
@@ -94,6 +104,7 @@ export function LanguageProvider({
   )
   const [hasSession, setHasSession] = useState<boolean>(initialHasSession)
   const [isStaff, setIsStaff] = useState<boolean>(initialIsStaff)
+  const hasSessionRef = useRef<boolean>(initialHasSession)
 
   useEffect(() => {
     setLocale(initialLocale)
@@ -105,6 +116,7 @@ export function LanguageProvider({
 
   useEffect(() => {
     setHasSession(initialHasSession)
+    hasSessionRef.current = initialHasSession
   }, [initialHasSession])
 
   useEffect(() => {
@@ -114,7 +126,8 @@ export function LanguageProvider({
   useEffect(() => {
     if (typeof document !== 'undefined') {
       document.cookie = 'darak_site_settings=; path=/; max-age=0'
-      document.cookie = 'darak_country=GE; path=/; max-age=31536000; SameSite=Lax'
+      document.cookie =
+        'darak_country=GE; path=/; max-age=31536000; SameSite=Lax'
     }
 
     let isMounted = true
@@ -122,6 +135,20 @@ export function LanguageProvider({
     const syncLocaleCookies = () => {
       const langVal = readCookieValue('locale')
       if (langVal) setLocale(normalizeLocale(langVal))
+    }
+
+    const handleLanguageChanged = () => {
+      const langVal = readCookieValue('locale')
+      if (!langVal) return
+      const nextLoc = normalizeLocale(langVal)
+      setLocale(nextLoc)
+      const isUserSignedIn =
+        hasSessionRef.current ||
+        (typeof document !== 'undefined' &&
+          document.cookie.includes('session_hint=1'))
+      if (isUserSignedIn) {
+        syncUserPreferredLocaleAction(nextLoc).catch(() => {})
+      }
     }
 
     const syncServerSettings = async () => {
@@ -137,13 +164,13 @@ export function LanguageProvider({
     syncLocaleCookies()
     syncServerSettings()
 
-    window.addEventListener('language-changed', syncLocaleCookies)
+    window.addEventListener('language-changed', handleLanguageChanged)
     window.addEventListener('site-settings-changed', syncServerSettings)
     window.addEventListener('focus', syncServerSettings)
 
     return () => {
       isMounted = false
-      window.removeEventListener('language-changed', syncLocaleCookies)
+      window.removeEventListener('language-changed', handleLanguageChanged)
       window.removeEventListener('site-settings-changed', syncServerSettings)
       window.removeEventListener('focus', syncServerSettings)
     }
@@ -154,25 +181,7 @@ export function LanguageProvider({
 
   const t = useMemo(() => {
     const base = DICTIONARIES[locale] || DICTIONARIES.ar
-    const cloned = structuredClone(base) as Dictionary & Record<string, any>
-
-    if (siteSettings.whatsappNumber) {
-      const cleanWa = String(siteSettings.whatsappNumber).trim()
-      if (cloned.footer) cloned.footer.phone = cleanWa
-      if (cloned.publicPages?.contact) {
-        cloned.publicPages.contact.whatsappValue = cleanWa
-      }
-    }
-
-    if (siteSettings.supportEmail) {
-      const cleanEmail = String(siteSettings.supportEmail).trim()
-      if (cloned.footer) cloned.footer.email = cleanEmail
-      if (cloned.publicPages?.contact) {
-        cloned.publicPages.contact.emailValue = cleanEmail
-      }
-    }
-
-    return cloned
+    return applyDynamicSiteSettingsToDict(base, siteSettings)
   }, [locale, siteSettings])
 
   useEffect(() => {
@@ -249,7 +258,7 @@ export function LanguageProvider({
   }
 
   const activeWaPhone = String(
-    siteSettings.whatsappNumber || t.footer?.phone || '+201018595959'
+    siteSettings.whatsappNumber || t.footer?.phone || '+995'
   ).trim()
 
   return (
@@ -319,7 +328,7 @@ export function LanguageProvider({
             </div>
 
             <div className="mx-auto mb-5 flex size-16 items-center justify-center rounded-2xl bg-[#105C50] text-2xl font-black text-white shadow-lg">
-              AE
+              DD
             </div>
 
             <h1 className="text-xl leading-snug font-black text-white sm:text-2xl">

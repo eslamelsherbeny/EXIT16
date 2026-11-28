@@ -1,13 +1,22 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import Link from 'next/link'
 import {
-  Clock3,
-  Mail,
-  MessageCircle,
-  ChevronDown,
-  Loader2,
   AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  ChevronDown,
+  Clock3,
+  HelpCircle,
+  Loader2,
+  Mail,
+  MapPin,
+  MessageCircle,
+  Send,
+  ShieldCheck,
+  Sparkles,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -20,7 +29,7 @@ import { submitContactFormAction } from '@/actions/contact-actions'
 const required = <span className="text-red-500">*</span>
 
 export default function ContactPage() {
-  const { t: dict, dir } = useTranslation()
+  const { t: dict, dir, isRtl, siteSettings } = useTranslation()
   const t = dict.publicPages.contact as Record<string, any>
 
   const [name, setName] = useState('')
@@ -36,9 +45,22 @@ export default function ContactPage() {
   const subjectsList: string[] = Array.isArray(t.subjects) ? t.subjects : []
   const selectedSubject = subject || subjectsList[0] || ''
 
-  const whatsappDigits = String(t.whatsappValue || '').replace(/\D/g, '')
-  const whatsappHref = whatsappDigits ? `https://wa.me/${whatsappDigits}` : undefined
-  const emailHref = t.emailValue ? `mailto:${String(t.emailValue).trim()}` : undefined
+  const activeWhatsapp = String(
+    siteSettings?.whatsappNumber || t.whatsappValue || dict.footer?.phone || ''
+  ).trim()
+  const rawSupportEmail = String(siteSettings?.supportEmail || '').trim()
+  const activeEmail =
+    rawSupportEmail && !rawSupportEmail.toLowerCase().includes('aqarexit')
+      ? rawSupportEmail
+      : String(t.emailValue || dict.footer?.email || 'contact@dualdealz.com').trim()
+
+  const whatsappDigits = activeWhatsapp.replace(/\D/g, '')
+  const whatsappHref = whatsappDigits
+    ? `https://wa.me/${whatsappDigits}`
+    : undefined
+  const emailHref = activeEmail ? `mailto:${activeEmail}` : undefined
+
+  const ArrowIcon = isRtl ? ArrowLeft : ArrowRight
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -67,64 +89,196 @@ export default function ContactPage() {
   }
 
   return (
-    <div dir={dir} className="min-h-screen bg-white">
-      <section className="mx-auto max-w-7xl px-5 pt-14 pb-12 text-center lg:px-8 lg:pt-16">
-        <p className="text-sm font-bold text-[var(--brand-primary,#007a5a)]">
-          {t.eyebrow}
-        </p>
-        <h1 className="mx-auto mt-4 max-w-3xl text-3xl font-extrabold leading-tight tracking-tight text-[var(--brand-navy,#0a1122)] sm:text-4xl md:text-5xl">
-          {t.title}
-        </h1>
-        <p className="mx-auto mt-4 max-w-2xl text-sm leading-8 text-slate-500 sm:text-base">
-          {t.subtitle}
-        </p>
+    <div
+      dir={dir}
+      className="min-h-screen bg-[var(--brand-surface,#f6f8fc)] text-[var(--brand-navy-text,#0f1d40)]"
+    >
+      {/* Hero Banner */}
+      <section className="relative overflow-hidden bg-gradient-to-b from-[#0a1128] to-[#132147] text-white">
+        <div className="mx-auto max-w-5xl px-5 pt-14 pb-20 text-center sm:px-6 lg:px-8 lg:pt-20 lg:pb-24">
+          <span className="inline-flex items-center gap-2 rounded-full border border-teal-400/30 bg-teal-400/10 px-4 py-1.5 text-xs font-extrabold text-teal-300">
+            <Sparkles className="size-3.5 shrink-0" />
+            <span>{t.eyebrow}</span>
+          </span>
+
+          <h1 className="mx-auto mt-5 max-w-3xl text-3xl font-extrabold leading-[1.3] tracking-tight sm:text-4xl md:text-5xl">
+            {t.title}
+          </h1>
+
+          <p className="mx-auto mt-4 max-w-2xl text-sm leading-8 text-slate-300 sm:text-base">
+            {t.subtitle}
+          </p>
+
+          <div className="mt-7 flex flex-wrap items-center justify-center gap-2.5 text-xs font-semibold text-slate-200">
+            {t.trustBadge1 && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 backdrop-blur-xs">
+                <ShieldCheck className="size-3.5 text-teal-300" />
+                <span>{t.trustBadge1}</span>
+              </span>
+            )}
+            {t.trustBadge2 && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 backdrop-blur-xs">
+                <MapPin className="size-3.5 text-teal-300" />
+                <span>{t.trustBadge2}</span>
+              </span>
+            )}
+            {t.trustBadge3 && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 backdrop-blur-xs">
+                <Clock3 className="size-3.5 text-teal-300" />
+                <span>{t.trustBadge3}</span>
+              </span>
+            )}
+          </div>
+        </div>
       </section>
 
-      <section className="bg-[var(--brand-surface,#f5f6f8)] py-14 sm:py-16">
-        <div className="mx-auto grid max-w-6xl gap-8 px-5 lg:grid-cols-12 lg:px-8">
-          <aside className="order-1 lg:col-span-4">
-            <h2 className="mb-4 text-center text-lg font-extrabold text-[var(--brand-navy,#0a1122)] lg:text-start">
-              {t.channelsTitle}
-            </h2>
-            <div className="flex flex-col gap-4">
-              <Info
-                icon={<MessageCircle />}
-                title={t.whatsappTitle}
-                value={t.whatsappValue}
-                detail={t.whatsappDetail}
-                href={whatsappHref}
-                external
-              />
-              <Info
-                icon={<Mail />}
-                title={t.emailTitle}
-                value={t.emailValue}
-                href={emailHref}
-              />
-              <Info
-                icon={<Clock3 />}
-                title={t.hoursTitle}
-                value={t.hoursValue}
-                detail={t.hoursDetail}
-              />
+      {/* Main Content */}
+      <section className="relative z-10 mx-auto -mt-10 max-w-6xl px-5 pb-16 sm:px-6 lg:px-8 lg:pb-20">
+        <div className="grid gap-7 lg:grid-cols-12">
+          {/* Contact Channels Sidebar */}
+          <aside className="order-2 flex flex-col gap-4 lg:order-1 lg:col-span-5">
+            <div className="rounded-[24px] border border-slate-200/80 bg-white p-6 shadow-sm sm:p-7">
+              <h2 className="text-start text-lg font-extrabold text-[#0f1d40]">
+                {t.channelsTitle}
+              </h2>
+
+              <div className="mt-5 flex flex-col gap-3.5">
+                {/* Featured WhatsApp Channel */}
+                <a
+                  href={whatsappHref}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="group flex items-start gap-4 rounded-2xl border border-emerald-200/90 bg-gradient-to-br from-[#eaf8f2] to-white p-4 text-start transition hover:border-[#007a5a] hover:shadow-md"
+                >
+                  <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#007a5a] text-white shadow-xs transition group-hover:scale-105">
+                    <MessageCircle className="size-5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-bold text-[#007a5a]">
+                      {t.whatsappTitle}
+                    </p>
+                    <p className="mt-1 truncate text-base font-extrabold text-[#0f1d40]">
+                      <span dir="ltr" className="inline-block">
+                        {activeWhatsapp}
+                      </span>
+                    </p>
+                    {t.whatsappDetail && (
+                      <p className="mt-1 text-xs text-slate-500">
+                        {t.whatsappDetail}
+                      </p>
+                    )}
+                    {t.whatsappCta && (
+                      <span className="mt-2.5 inline-flex items-center gap-1.5 text-xs font-extrabold text-[#007a5a] group-hover:underline">
+                        <span>{t.whatsappCta}</span>
+                        <ArrowIcon className="size-3.5" />
+                      </span>
+                    )}
+                  </div>
+                </a>
+
+                <InfoCard
+                  icon={<Mail className="size-5" />}
+                  title={t.emailTitle}
+                  value={activeEmail}
+                  detail={t.emailDetail}
+                  href={emailHref}
+                  ltrValue
+                />
+
+                <InfoCard
+                  icon={<Clock3 className="size-5" />}
+                  title={t.hoursTitle}
+                  value={t.hoursValue}
+                  detail={t.hoursDetail}
+                />
+
+                {t.locationValue && (
+                  <InfoCard
+                    icon={<MapPin className="size-5" />}
+                    title={t.locationTitle}
+                    value={t.locationValue}
+                    detail={t.locationDetail}
+                  />
+                )}
+              </div>
+
+              {t.channelsFooterNote && (
+                <p className="mt-5 rounded-xl border border-slate-100 bg-slate-50 px-4 py-3 text-start text-xs leading-6 text-slate-500">
+                  {t.channelsFooterNote}
+                </p>
+              )}
             </div>
-            <p className="mt-5 rounded-2xl bg-white px-5 py-4 text-center text-xs leading-7 text-slate-500 shadow-sm sm:text-sm">
-              {t.channelsFooterNote}
-            </p>
+
+            {/* Helpful Quick Links Card */}
+            <div className="rounded-[24px] border border-slate-200/80 bg-white p-6 text-start shadow-sm">
+              <div className="flex items-center gap-2 text-sm font-extrabold text-[#0f1d40]">
+                <HelpCircle className="size-4 text-[#007a5a]" />
+                <span>{t.quickLinksTitle}</span>
+              </div>
+              <div className="mt-4 grid grid-cols-2 gap-2.5">
+                <Link
+                  href="/faq"
+                  className="inline-flex h-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-xs font-bold text-[#0f1d40] transition hover:border-[#007a5a] hover:bg-[#eaf8f2]/60 hover:text-[#007a5a]"
+                >
+                  {t.faqLinkLabel}
+                </Link>
+                <Link
+                  href="/how-it-works"
+                  className="inline-flex h-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-xs font-bold text-[#0f1d40] transition hover:border-[#007a5a] hover:bg-[#eaf8f2]/60 hover:text-[#007a5a]"
+                >
+                  {t.howItWorksLinkLabel}
+                </Link>
+              </div>
+            </div>
           </aside>
 
-          <div className="order-2 rounded-2xl border border-slate-200 bg-white p-6 text-start shadow-sm sm:p-8 lg:col-span-8">
-            <h2 className="text-2xl font-extrabold text-[var(--brand-navy,#0a1122)]">
-              {t.formTitle}
-            </h2>
-            <p className="mt-2 text-sm text-slate-500">{t.formSubtitle}</p>
+          {/* Contact Form Card */}
+          <div className="order-1 rounded-[24px] border border-slate-200/80 bg-white p-6 text-start shadow-sm sm:p-9 lg:order-2 lg:col-span-7">
+            <div className="flex items-start gap-3.5 border-b border-slate-100 pb-6">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#eaf8f2] text-[#007a5a]">
+                <Send className="size-5" />
+              </span>
+              <div>
+                <h2 className="text-xl font-extrabold text-[#0f1d40] sm:text-2xl">
+                  {t.formTitle}
+                </h2>
+                <p className="mt-1.5 text-xs leading-6 text-slate-500 sm:text-sm">
+                  {t.formSubtitle}
+                </p>
+              </div>
+            </div>
 
             {sent ? (
-              <div className="mt-8 rounded-2xl bg-[var(--brand-primary-light,#eaf8f2)] p-6 text-center text-sm font-bold text-[var(--brand-primary,#007a5a)]">
-                {t.sentSuccessMsg}
+              <div className="mt-8 rounded-2xl border border-emerald-200 bg-[#eaf8f2]/80 p-7 text-center">
+                <span className="mx-auto flex size-14 items-center justify-center rounded-full bg-[#007a5a] text-white shadow-sm">
+                  <CheckCircle2 className="size-7" />
+                </span>
+                <h3 className="mt-4 text-lg font-extrabold text-[#0f1d40]">
+                  {t.sentSuccessTitle || t.sentSuccessMsg}
+                </h3>
+                <p className="mx-auto mt-2 max-w-md text-sm leading-7 text-slate-600">
+                  {t.sentSuccessMsg}
+                </p>
+                <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setSent(false)}
+                    className="h-10 rounded-xl border-slate-300 px-5 text-xs font-bold"
+                  >
+                    {t.sendAnotherBtn}
+                  </Button>
+                  <Link
+                    href="/opportunities"
+                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#007a5a] px-5 text-xs font-bold text-white transition hover:bg-[#006248]"
+                  >
+                    <span>{t.browseOppsBtn}</span>
+                    <ArrowIcon className="size-3.5" />
+                  </Link>
+                </div>
               </div>
             ) : (
-              <form onSubmit={handleSubmit} className="mt-7 flex flex-col gap-5">
+              <form onSubmit={handleSubmit} className="mt-6 flex flex-col gap-5">
                 {errorMsg && (
                   <div className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700 sm:text-sm">
                     <AlertCircle className="mt-0.5 size-4 shrink-0" />
@@ -132,86 +286,91 @@ export default function ContactPage() {
                   </div>
                 )}
 
-                <Field
-                  label={
-                    <>
-                      {t.nameLabel} {required}
-                    </>
-                  }
-                >
-                  <Input
-                    name="name"
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder={t.namePlaceholder}
-                    disabled={isPending}
-                  />
-                </Field>
-
-                <Field
-                  label={
-                    <>
-                      {t.phoneLabel} {required}
-                    </>
-                  }
-                >
-                  <div dir="ltr" className="flex gap-2">
-                    <CountrySelector
-                      value={countryCode}
-                      onChange={setCountryCode}
-                    />
+                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                  <Field
+                    label={
+                      <>
+                        {t.nameLabel} {required}
+                      </>
+                    }
+                  >
                     <Input
-                      name="phone"
+                      name="name"
                       required
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      className="flex-1 text-left"
-                      type="tel"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder={t.namePlaceholder}
+                      disabled={isPending}
+                      className="h-11 rounded-xl border-slate-200 bg-slate-50/40 focus:bg-white"
+                    />
+                  </Field>
+
+                  <Field label={t.emailLabel}>
+                    <Input
+                      name="email"
+                      type="email"
                       dir="ltr"
-                      placeholder={t.phonePlaceholder}
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className="h-11 rounded-xl border-slate-200 bg-slate-50/40 text-left focus:bg-white"
+                      placeholder="name@example.com"
                       disabled={isPending}
                     />
-                  </div>
-                </Field>
+                  </Field>
+                </div>
 
-                <Field label={t.emailLabel}>
-                  <Input
-                    name="email"
-                    type="email"
-                    dir="ltr"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="text-left"
-                    placeholder="name@example.com"
-                    disabled={isPending}
-                  />
-                </Field>
+                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                  <Field
+                    label={
+                      <>
+                        {t.phoneLabel} {required}
+                      </>
+                    }
+                  >
+                    <div dir="ltr" className="flex gap-2">
+                      <CountrySelector
+                        value={countryCode}
+                        onChange={setCountryCode}
+                      />
+                      <Input
+                        name="phone"
+                        required
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        className="h-11 flex-1 rounded-xl border-slate-200 bg-slate-50/40 text-left focus:bg-white"
+                        type="tel"
+                        dir="ltr"
+                        placeholder={t.phonePlaceholder}
+                        disabled={isPending}
+                      />
+                    </div>
+                  </Field>
 
-                <Field
-                  label={
-                    <>
-                      {t.subjectLabel} {required}
-                    </>
-                  }
-                >
-                  <div className="relative">
-                    <select
-                      name="subject"
-                      value={selectedSubject}
-                      onChange={(e) => setSubject(e.target.value)}
-                      disabled={isPending}
-                      className="h-11 w-full appearance-none rounded-lg border border-slate-200 bg-white px-4 text-sm text-slate-700 outline-none focus:border-[var(--brand-primary,#007a5a)]"
-                    >
-                      {subjectsList.map((sub: string) => (
-                        <option key={sub} value={sub}>
-                          {sub}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown className="pointer-events-none absolute top-3 end-4 size-4 text-slate-400" />
-                  </div>
-                </Field>
+                  <Field
+                    label={
+                      <>
+                        {t.subjectLabel} {required}
+                      </>
+                    }
+                  >
+                    <div className="relative">
+                      <select
+                        name="subject"
+                        value={selectedSubject}
+                        onChange={(e) => setSubject(e.target.value)}
+                        disabled={isPending}
+                        className="h-11 w-full appearance-none rounded-xl border border-slate-200 bg-slate-50/40 px-4 pe-10 text-sm text-slate-700 outline-none transition focus:border-[var(--brand-primary,#007a5a)] focus:bg-white"
+                      >
+                        {subjectsList.map((sub: string) => (
+                          <option key={sub} value={sub}>
+                            {sub}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown className="pointer-events-none absolute top-3.5 end-3.5 size-4 text-slate-400" />
+                    </div>
+                  </Field>
+                </div>
 
                 <Field
                   label={
@@ -229,6 +388,7 @@ export default function ContactPage() {
                     onChange={(event) => setMessage(event.target.value)}
                     placeholder={t.messagePlaceholder}
                     disabled={isPending}
+                    className="rounded-xl border-slate-200 bg-slate-50/40 focus:bg-white"
                   />
                   <div className="text-end text-xs text-slate-400">
                     {message.length} / 4000
@@ -240,7 +400,7 @@ export default function ContactPage() {
                 <Button
                   type="submit"
                   disabled={isPending}
-                  className="h-12 w-full rounded-xl bg-[var(--brand-primary,#007a5a)] font-bold text-white hover:bg-[var(--brand-primary-hover,#006248)]"
+                  className="h-12 w-full rounded-xl bg-[var(--brand-primary,#007a5a)] text-sm font-bold text-white shadow-xs transition hover:bg-[var(--brand-primary-hover,#006248)]"
                 >
                   {isPending ? (
                     <span className="inline-flex items-center gap-2">
@@ -248,12 +408,16 @@ export default function ContactPage() {
                       <span>{t.sendingBtn || t.sendBtn}</span>
                     </span>
                   ) : (
-                    t.sendBtn
+                    <span className="inline-flex items-center gap-2">
+                      <Send className="size-4" />
+                      <span>{t.sendBtn}</span>
+                    </span>
                   )}
                 </Button>
 
-                <p className="text-center text-xs text-slate-400">
-                  {t.privacyNote}
+                <p className="flex items-center justify-center gap-1.5 text-center text-xs text-slate-400">
+                  <ShieldCheck className="size-3.5 shrink-0 text-[#007a5a]" />
+                  <span>{t.privacyNote}</span>
                 </p>
               </form>
             )}
@@ -272,20 +436,21 @@ function Field({
   children: React.ReactNode
 }) {
   return (
-    <label className="grid gap-2 text-sm font-semibold text-[var(--brand-navy,#0a1122)]">
+    <label className="grid gap-2 text-sm font-semibold text-[#0f1d40]">
       <span>{label}</span>
       {children}
     </label>
   )
 }
 
-function Info({
+function InfoCard({
   icon,
   title,
   value,
   detail,
   href,
   external = false,
+  ltrValue = false,
 }: {
   icon: React.ReactNode
   title: string
@@ -293,21 +458,25 @@ function Info({
   detail?: string
   href?: string
   external?: boolean
+  ltrValue?: boolean
 }) {
   const content = (
-    <div className="flex items-center gap-4 rounded-2xl bg-white p-5 shadow-sm transition hover:shadow-md">
-      <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[var(--brand-primary-light,#eaf8f2)] text-[var(--brand-primary,#007a5a)]">
+    <div className="flex items-start gap-3.5 rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 text-start transition hover:border-slate-300 hover:bg-white hover:shadow-xs">
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#eaf8f2] text-[#007a5a]">
         {icon}
       </span>
-      <div className="min-w-0 flex-1 text-start">
-        <p className="text-xs text-slate-400">{title}</p>
-        <p
-          dir="ltr"
-          className="mt-1 truncate text-start font-bold text-[var(--brand-navy,#0a1122)]"
-        >
-          {value}
+      <div className="min-w-0 flex-1">
+        <p className="text-xs font-medium text-slate-400">{title}</p>
+        <p className="mt-1 truncate text-sm font-extrabold text-[#0f1d40]">
+          {ltrValue ? (
+            <span dir="ltr" className="inline-block">
+              {value}
+            </span>
+          ) : (
+            value
+          )}
         </p>
-        {detail && <p className="mt-1 text-xs text-slate-500">{detail}</p>}
+        {detail && <p className="mt-0.5 text-xs text-slate-500">{detail}</p>}
       </div>
     </div>
   )

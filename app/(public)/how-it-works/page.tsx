@@ -1,26 +1,65 @@
 import Link from 'next/link'
-import { Check, Plus, ShieldCheck, X } from 'lucide-react'
+import {
+  ArrowLeft,
+  ArrowRight,
+  BadgeCheck,
+  Building2,
+  Check,
+  FileCheck2,
+  Handshake,
+  MapPin,
+  Plus,
+  Scale,
+  ShieldCheck,
+  Sparkles,
+  X,
+} from 'lucide-react'
 import { getServerI18n } from '@/lib/get-server-dictionary'
 
 export const dynamic = 'force-dynamic'
 
+const PILLAR_ICONS = [Sparkles, FileCheck2, Handshake, ShieldCheck]
+
 function JourneyCard({
+  badge,
   title,
   steps,
   button,
   href,
+  tone,
 }: {
+  badge?: string
   title: string
   steps: string[][]
   button: string
   href: string
+  tone: 'emerald' | 'blue'
 }) {
+  const isEmerald = tone === 'emerald'
+  const badgeClasses = isEmerald
+    ? 'bg-[#eaf8f2] text-[#007a5a] border-emerald-200/80'
+    : 'bg-blue-50 text-[#2563eb] border-blue-200/80'
+  const numClasses = isEmerald
+    ? 'bg-[#007a5a] text-white shadow-emerald-900/10'
+    : 'bg-[#2563eb] text-white shadow-blue-900/10'
+  const btnClasses = isEmerald
+    ? 'bg-gradient-to-r from-[#ff6437] to-[#ff4f69] text-white hover:opacity-95'
+    : 'bg-[#0f1d40] text-white hover:bg-[#1a2d5c]'
+
   return (
-    <section className="sivrce-card flex flex-col justify-between rounded-[24px] border border-slate-200/90 bg-white p-7 text-start shadow-xs md:p-9">
+    <section className="flex flex-col justify-between rounded-[24px] border border-slate-200/90 bg-white p-7 text-start shadow-xs md:p-9">
       <div>
-        <h2 className="text-xl font-extrabold text-[var(--brand-navy,#0a1122)] sm:text-2xl">
+        {badge && (
+          <span
+            className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-extrabold ${badgeClasses}`}
+          >
+            {badge}
+          </span>
+        )}
+        <h3 className="mt-4 text-xl font-extrabold text-[#0f1d40] sm:text-2xl">
           {title}
-        </h2>
+        </h3>
+
         <div className="mt-7 flex flex-col gap-6">
           {steps.map(([stepTitle, description], index) => (
             <div key={stepTitle} className="relative flex gap-4 text-start">
@@ -30,14 +69,16 @@ function JourneyCard({
                   aria-hidden="true"
                 />
               )}
-              <span className="relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--brand-navy,#0a1122)] text-sm font-bold text-white">
+              <span
+                className={`relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-extrabold shadow-xs ${numClasses}`}
+              >
                 {index + 1}
               </span>
               <div className="min-w-0">
-                <h3 className="font-bold text-[var(--brand-navy,#0a1122)]">
+                <h4 className="text-sm font-extrabold text-[#0f1d40] sm:text-base">
                   {stepTitle}
-                </h3>
-                <p className="mt-1.5 text-sm leading-7 text-slate-500">
+                </h4>
+                <p className="mt-1.5 text-xs leading-7 text-slate-500 sm:text-sm">
                   {description}
                 </p>
               </div>
@@ -46,10 +87,10 @@ function JourneyCard({
         </div>
       </div>
 
-      <div className="mt-8">
+      <div className="mt-8 border-t border-slate-100 pt-6">
         <Link
           href={href}
-          className="inline-flex h-11 items-center justify-center rounded-full bg-[var(--brand-navy,#0a1122)] px-7 text-xs font-bold text-white transition hover:bg-[var(--brand-navy-hover,#16223f)] sm:text-sm"
+          className={`inline-flex h-11 w-full items-center justify-center rounded-full px-7 text-xs font-bold shadow-xs transition sm:w-auto sm:text-sm ${btnClasses}`}
         >
           {button}
         </Link>
@@ -59,11 +100,20 @@ function JourneyCard({
 }
 
 export default async function HowItWorksPage() {
-  const { dict, dir } = await getServerI18n()
-  const t = dict.publicPages.howItWorks
-  const h = dict.home
-  const fairStandards = h?.standards?.items || []
-  const comparisonRows = h?.comparison?.rows || []
+  const { dict, dir, isRtl } = await getServerI18n()
+  const t = (dict.publicPages?.howItWorks || {}) as Record<string, any>
+  const h = (dict.home || {}) as Record<string, any>
+
+  const fairStandards = Array.isArray(h?.standards?.items)
+    ? h.standards.items
+    : []
+  const comparisonRows = Array.isArray(h?.comparison?.rows)
+    ? h.comparison.rows
+    : []
+  const metrics: Array<{ value: string; label: string; sub: string }> =
+    Array.isArray(t.metrics) ? t.metrics : []
+
+  const ArrowIcon = isRtl ? ArrowLeft : ArrowRight
   const USD = '$'
 
   return (
@@ -71,37 +121,115 @@ export default async function HowItWorksPage() {
       dir={dir}
       className="min-h-screen bg-[var(--brand-surface,#f6f8fc)] text-[var(--brand-navy-text,#0f1d40)]"
     >
-      <div className="mx-auto w-full max-w-[1200px] px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
-        {/* 1. عنوان الصفحة الرئيسي */}
-        <header className="mx-auto max-w-3xl text-center">
-          <h1 className="text-3xl font-extrabold tracking-tight text-[#0f1d40] sm:text-4xl md:text-5xl">
+      {/* 1. Executive Dark Hero Banner */}
+      <section className="relative overflow-hidden bg-gradient-to-b from-[#0a1128] to-[#132147] text-white">
+        <div className="mx-auto max-w-5xl px-5 pt-14 pb-20 text-center sm:px-6 lg:px-8 lg:pt-20 lg:pb-24">
+          {t.eyebrow && (
+            <span className="inline-flex items-center gap-2 rounded-full border border-teal-400/30 bg-teal-400/10 px-4 py-1.5 text-xs font-extrabold text-teal-300">
+              <Building2 className="size-3.5 shrink-0" />
+              <span>{t.eyebrow}</span>
+            </span>
+          )}
+
+          <h1 className="mx-auto mt-5 max-w-3xl text-3xl font-extrabold leading-[1.3] tracking-tight sm:text-4xl md:text-5xl">
             {t.title}
           </h1>
-          <p className="mt-4 text-sm leading-8 text-slate-500 sm:text-base">
+
+          <p className="mx-auto mt-4 max-w-2xl text-sm leading-8 text-slate-300 sm:text-base">
             {t.subtitle}
           </p>
-        </header>
 
-        {/* 2. طرف محتاج يبيع، وطرف مستني الفرصة — وإحنا بنوصّلهم */}
-        <section className="mt-12">
+          <div className="mt-7 flex flex-wrap items-center justify-center gap-2.5 text-xs font-semibold text-slate-200">
+            {t.heroBadge1 && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 backdrop-blur-xs">
+                <BadgeCheck className="size-3.5 text-teal-300" />
+                <span>{t.heroBadge1}</span>
+              </span>
+            )}
+            {t.heroBadge2 && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 backdrop-blur-xs">
+                <MapPin className="size-3.5 text-teal-300" />
+                <span>{t.heroBadge2}</span>
+              </span>
+            )}
+            {t.heroBadge3 && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 backdrop-blur-xs">
+                <ShieldCheck className="size-3.5 text-teal-300" />
+                <span>{t.heroBadge3}</span>
+              </span>
+            )}
+          </div>
+
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+            <Link
+              href="/sell"
+              className="inline-flex h-11 items-center justify-center rounded-full bg-gradient-to-r from-[#ff6437] to-[#ff4f69] px-7 text-xs font-bold text-white shadow-md transition hover:opacity-95 sm:text-sm"
+            >
+              {t.heroSellCta || h?.audience?.sellerBtn}
+            </Link>
+            <Link
+              href="/opportunities"
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-white/25 bg-white/10 px-7 text-xs font-bold text-white backdrop-blur-xs transition hover:bg-white/20 sm:text-sm"
+            >
+              <span>{t.heroBuyCta || h?.audience?.buyerBtn}</span>
+              <ArrowIcon className="size-4 shrink-0" />
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      <div className="relative z-10 mx-auto w-full max-w-[1200px] px-4 pb-16 sm:px-6 lg:px-8 lg:pb-20">
+        {/* 2. Floating 3-Metric Strip */}
+        {metrics.length > 0 && (
+          <section className="-mt-10 grid grid-cols-1 gap-4 md:grid-cols-3">
+            {metrics.map((m, idx) => (
+              <div
+                key={m.label}
+                className="rounded-[22px] border border-slate-200/90 bg-white p-6 text-start shadow-md"
+              >
+                <p
+                  dir="ltr"
+                  className={`inline-block text-3xl font-black tracking-tight tabular-nums sm:text-4xl ${
+                    idx === 0
+                      ? 'text-[#007a5a]'
+                      : idx === 1
+                        ? 'text-[#2563eb]'
+                        : 'text-[#0f1d40]'
+                  }`}
+                >
+                  {m.value}
+                </p>
+                <h2 className="mt-2 text-sm font-extrabold text-[#0f1d40] sm:text-base">
+                  {m.label}
+                </h2>
+                <p className="mt-1 text-xs leading-6 text-slate-500">
+                  {m.sub}
+                </p>
+              </div>
+            ))}
+          </section>
+        )}
+
+        {/* 3. Seller vs Buyer Overview */}
+        <section className="mt-14">
           <div className="max-w-2xl text-start">
             <h2 className="heading-section">{h?.audience?.title}</h2>
-            <p className="mt-2.5 text-sm leading-relaxed text-gray-500 sm:text-base">
+            <p className="mt-2.5 text-sm leading-relaxed text-slate-500 sm:text-base">
               {h?.audience?.subtitle}
             </p>
           </div>
 
           <div className="mt-7 grid grid-cols-1 gap-6 lg:grid-cols-2">
-            {/* كارت البائع */}
-            <div className="sivrce-card flex h-full flex-col justify-between rounded-[24px] border border-emerald-200/80 bg-white p-6 text-start shadow-xs sm:p-9">
+            {/* Seller Card */}
+            <div className="flex h-full flex-col justify-between rounded-[24px] border border-emerald-200/80 bg-white p-6 text-start shadow-xs sm:p-9">
               <div>
-                <span className="inline-block rounded-full bg-[#e6f4f1] px-3.5 py-1 text-xs font-bold text-[#007a5a]">
+                <span className="inline-block rounded-full bg-[#e6f4f1] px-3.5 py-1 text-xs font-extrabold text-[#007a5a]">
                   {h?.audience?.sellerBadge}
                 </span>
-                <h3 className="mt-4 text-xl font-bold text-[#0f1d40] sm:text-2xl">
+                <h3 className="mt-4 text-xl font-extrabold text-[#0f1d40] sm:text-2xl">
                   {h?.audience?.sellerTitle}
                 </h3>
-                <p className="mt-3 text-xs leading-[1.9] text-gray-500 sm:text-sm">
+                <p className="mt-3 text-xs leading-[1.9] text-slate-600 sm:text-sm">
                   {h?.audience?.sellerDesc}
                 </p>
 
@@ -135,13 +263,13 @@ export default async function HowItWorksPage() {
               </div>
             </div>
 
-            {/* كارت المشتري */}
-            <div className="sivrce-card flex h-full flex-col justify-between rounded-[24px] border border-blue-200/80 bg-gradient-to-br from-white via-[#f4f8ff] to-[#eef6ff] p-6 text-start text-[#0f1d40] shadow-xs sm:p-9">
+            {/* Buyer Card */}
+            <div className="flex h-full flex-col justify-between rounded-[24px] border border-blue-200/80 bg-gradient-to-br from-white via-[#f4f8ff] to-[#eef6ff] p-6 text-start text-[#0f1d40] shadow-xs sm:p-9">
               <div>
-                <span className="inline-block rounded-full bg-blue-100 px-3.5 py-1 text-xs font-bold text-[#2563eb]">
+                <span className="inline-block rounded-full bg-blue-100 px-3.5 py-1 text-xs font-extrabold text-[#2563eb]">
                   {h?.audience?.buyerBadge}
                 </span>
-                <h3 className="mt-4 text-xl font-bold text-[#0f1d40] sm:text-2xl">
+                <h3 className="mt-4 text-xl font-extrabold text-[#0f1d40] sm:text-2xl">
                   {h?.audience?.buyerTitle}
                 </h3>
                 <p className="mt-3 text-xs leading-[1.9] text-slate-600 sm:text-sm">
@@ -176,29 +304,44 @@ export default async function HowItWorksPage() {
           </div>
         </section>
 
-        {/* 3. خطوات البائع وخطوات المشتري التفصيلية */}
-        <div className="mt-14 grid gap-8 md:grid-cols-2">
-          <JourneyCard
-            title={t.ownerTitle}
-            steps={t.ownerSteps}
-            button={t.ownerBtn}
-            href="/sell"
-          />
-          <JourneyCard
-            title={t.buyerTitle}
-            steps={t.buyerSteps}
-            button={t.buyerBtn}
-            href="/buy"
-          />
-        </div>
+        {/* 4. Detailed 5-Step Journeys */}
+        <section className="mt-16">
+          <div className="max-w-2xl text-start">
+            <h2 className="heading-section">{t.journeysTitle || t.title}</h2>
+            {t.journeysSubtitle && (
+              <p className="mt-2.5 text-sm leading-relaxed text-slate-500 sm:text-base">
+                {t.journeysSubtitle}
+              </p>
+            )}
+          </div>
 
-        {/* 4. جدول المقارنة: لماذا DualDealz أفضل من الريسيل التقليدي */}
+          <div className="mt-7 grid gap-7 md:grid-cols-2">
+            <JourneyCard
+              badge={t.ownerBadge}
+              title={t.ownerTitle}
+              steps={t.ownerSteps || []}
+              button={t.ownerBtn}
+              href="/sell"
+              tone="emerald"
+            />
+            <JourneyCard
+              badge={t.buyerBadge}
+              title={t.buyerTitle}
+              steps={t.buyerSteps || []}
+              button={t.buyerBtn}
+              href="/buy"
+              tone="blue"
+            />
+          </div>
+        </section>
+
+        {/* 5. Comparison Table: Why DualDealz Works Better Than Traditional Resale */}
         {comparisonRows.length > 0 && (
-          <section className="mt-14 rounded-[26px] border border-slate-200/80 bg-white p-6 text-start shadow-xs sm:p-10">
+          <section className="mt-16 rounded-[26px] border border-slate-200/80 bg-white p-6 text-start shadow-xs sm:p-10">
             <div className="max-w-2xl">
               <h2 className="heading-section">{h?.comparison?.title}</h2>
               {h?.comparison?.subtitle && (
-                <p className="mt-2 text-sm text-gray-500 sm:text-base">
+                <p className="mt-2 text-sm text-slate-500 sm:text-base">
                   {h?.comparison?.subtitle}
                 </p>
               )}
@@ -253,52 +396,57 @@ export default async function HowItWorksPage() {
           </section>
         )}
 
-        {/* 5. قسم مثال بالأرقام */}
-        <section className="mt-14 rounded-[26px] border border-slate-200/80 bg-white p-6 shadow-xs sm:p-10">
+        {/* 6. Georgia Example in Numbers ($100,000 / $20,000) */}
+        <section className="mt-16 rounded-[26px] border border-slate-200/80 bg-white p-6 shadow-xs sm:p-10">
           <div className="text-start">
             <h2 className="heading-section">{h?.example?.title}</h2>
-            <p className="mt-2 text-sm text-gray-500 sm:text-base">
+            <p className="mt-2 text-sm text-slate-500 sm:text-base">
               {h?.example?.subtitle}
             </p>
           </div>
 
           <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
-            <div className="sivrce-card flex h-full flex-col justify-between rounded-[22px] border border-gray-200/80 bg-[#f8fafc] p-6 text-start shadow-2xs sm:p-8">
+            {/* Cancellation Penalty Card */}
+            <div className="flex h-full flex-col justify-between rounded-[22px] border border-rose-200/70 bg-rose-50/30 p-6 text-start sm:p-8">
               <div>
                 <div className="flex items-center justify-start gap-3">
-                  <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#fdecee] text-xs font-bold text-[#d9383a]">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#fdecee] text-xs font-bold text-[#d9383a]">
                     ✕
                   </span>
-                  <h3 className="text-base font-bold text-[#0f1d40]">
+                  <h3 className="text-base font-extrabold text-[#0f1d40]">
                     {h?.example?.lossTitle}
                   </h3>
                 </div>
 
                 <div className="mt-6">
-                  <p className="text-xs text-gray-400">
+                  <p className="text-xs font-medium text-slate-500">
                     {h?.example?.lossDiscountLabel}
                   </p>
-                  <p className="mt-1.5 flex items-baseline gap-1.5 text-2xl font-bold text-[#d9383a] tabular-nums sm:text-3xl">
-                    <span dir="ltr">- {h?.example?.lossDiscountAmount}</span>
-                    <span>{USD}</span>
+                  <p className="mt-1.5 text-2xl font-black text-[#d9383a] tabular-nums sm:text-3xl">
+                    <span dir="ltr" className="inline-block">
+                      -{USD}
+                      {h?.example?.lossDiscountAmount}
+                    </span>
                   </p>
                 </div>
 
-                <div className="mt-6 flex items-center justify-between border-t border-gray-200/70 pt-5">
+                <div className="mt-6 flex items-center justify-between border-t border-rose-200/60 pt-5">
                   <div className="text-start">
-                    <p className="text-xs text-gray-400">
+                    <p className="text-xs text-slate-500">
                       {h?.example?.lossReturnLabel}
                     </p>
-                    <p className="mt-1 flex items-baseline gap-1 text-lg font-bold text-[#0f1d40] tabular-nums sm:text-xl">
-                      <span dir="ltr">{h?.example?.lossReturnAmount}</span>
-                      <span>{USD}</span>
+                    <p className="mt-1 text-lg font-extrabold text-[#0f1d40] tabular-nums sm:text-xl">
+                      <span dir="ltr" className="inline-block">
+                        {USD}
+                        {h?.example?.lossReturnAmount}
+                      </span>
                     </p>
                   </div>
                   <div className="text-end">
-                    <p className="text-xs text-gray-400">
+                    <p className="text-xs text-slate-500">
                       {h?.example?.lossDurationLabel}
                     </p>
-                    <p className="mt-1 text-lg font-bold text-[#b45309] sm:text-xl">
+                    <p className="mt-1 text-lg font-extrabold text-[#b45309] sm:text-xl">
                       {h?.example?.lossDurationValue}
                     </p>
                   </div>
@@ -310,35 +458,38 @@ export default async function HowItWorksPage() {
               </div>
             </div>
 
-            <div className="sivrce-card flex h-full flex-col justify-between rounded-[22px] border-2 border-[#a7e3cb] bg-white p-6 text-start shadow-2xs sm:p-8">
+            {/* DualDealz Transfer Card */}
+            <div className="flex h-full flex-col justify-between rounded-[22px] border-2 border-[#a7e3cb] bg-white p-6 text-start shadow-2xs sm:p-8">
               <div>
                 <div className="flex items-center justify-start gap-3">
-                  <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#e3f7ed] text-xs font-bold text-[#007a5a]">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#e3f7ed] text-xs font-bold text-[#007a5a]">
                     ✓
                   </span>
-                  <h3 className="text-base font-bold text-[#0f1d40]">
+                  <h3 className="text-base font-extrabold text-[#0f1d40]">
                     {h?.example?.winTitle}
                   </h3>
                 </div>
 
                 <div className="mt-6">
-                  <p className="text-xs text-gray-400">
+                  <p className="text-xs font-medium text-slate-500">
                     {h?.example?.winReturnLabel}
                   </p>
-                  <p className="mt-1.5 flex items-baseline gap-1.5 text-2xl font-bold text-[#007a5a] tabular-nums sm:text-3xl">
-                    <span dir="ltr">{h?.example?.winReturnAmount}</span>
-                    <span>{USD}</span>
+                  <p className="mt-1.5 text-2xl font-black text-[#007a5a] tabular-nums sm:text-3xl">
+                    <span dir="ltr" className="inline-block">
+                      {USD}
+                      {h?.example?.winReturnAmount}
+                    </span>
                   </p>
                   <p className="mt-1 text-xs font-bold text-[#0f1d40]">
                     {h?.example?.winReturnSub}
                   </p>
                 </div>
 
-                <div className="mt-5 border-t border-gray-100 pt-4">
-                  <p className="text-xs text-gray-400">
+                <div className="mt-5 border-t border-slate-100 pt-4">
+                  <p className="text-xs text-slate-500">
                     {h?.example?.winCommissionLabel}
                   </p>
-                  <p className="mt-1 text-2xl font-bold text-[#007a5a]">
+                  <p className="mt-1 text-2xl font-black text-[#007a5a]">
                     {h?.example?.winCommissionValue}
                   </p>
                   <p className="mt-1 text-xs font-bold text-[#0f1d40]">
@@ -353,59 +504,88 @@ export default async function HowItWorksPage() {
             </div>
           </div>
 
-          <p className="mt-5 text-start text-xs leading-relaxed text-gray-400">
+          <p className="mt-5 text-start text-xs leading-relaxed text-slate-400">
             {h?.example?.disclaimer}
           </p>
         </section>
 
-        {/* 6. قسم معايير الخروج العادل */}
-        <section className="mt-14 rounded-[26px] border border-slate-200/80 bg-white p-6 text-start shadow-xs sm:p-10">
-          <h2 className="heading-section">{h?.standards?.title}</h2>
-          <p className="mt-2 text-sm text-gray-500 sm:text-base">
-            {h?.standards?.subtitle}
-          </p>
+        {/* 7. What We Stand For (4 Core Principles) */}
+        <section className="mt-16 rounded-[26px] border border-slate-200/80 bg-white p-6 text-start shadow-xs sm:p-10">
+          <div className="max-w-2xl">
+            <h2 className="heading-section">{h?.standards?.title}</h2>
+            <p className="mt-2 text-sm text-slate-500 sm:text-base">
+              {h?.standards?.subtitle}
+            </p>
+          </div>
 
-          <div className="mt-9 grid grid-cols-1 gap-x-12 gap-y-8 md:grid-cols-2">
-            {fairStandards.map((item: any) => (
-              <div key={item.title} className="flex items-start gap-4 text-start">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#2563eb]">
-                  <ShieldCheck className="size-5" />
-                </span>
-                <div>
-                  <h3 className="text-base font-bold text-[#0f1d40]">
-                    {item.title}
-                  </h3>
-                  <p className="mt-1.5 text-xs leading-[1.85] text-gray-500 sm:text-sm">
-                    {item.text}
-                  </p>
+          <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2">
+            {fairStandards.map((item: any, idx: number) => {
+              const Icon = PILLAR_ICONS[idx % PILLAR_ICONS.length]
+              return (
+                <div
+                  key={item.title}
+                  className="flex items-start gap-4 rounded-2xl border border-slate-200/80 bg-slate-50/50 p-5 text-start transition hover:border-emerald-200 hover:bg-white"
+                >
+                  <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#eaf8f2] text-[#007a5a]">
+                    <Icon className="size-5" />
+                  </span>
+                  <div>
+                    <h3 className="text-base font-extrabold text-[#0f1d40]">
+                      {item.title}
+                    </h3>
+                    <p className="mt-1.5 text-xs leading-[1.85] text-slate-600 sm:text-sm">
+                      {item.text}
+                    </p>
+                  </div>
                 </div>
-              </div>
-            ))}
+              )
+            })}
           </div>
         </section>
 
-        {/* 7. صندوق العمولة والشفافية */}
-        <section className="mt-10 rounded-[24px] border border-slate-200 bg-white p-7 text-start shadow-xs md:p-9">
-          <h2 className="text-xl font-extrabold text-[#0f1d40] sm:text-2xl">
+        {/* 8. Transparent Fees & Georgia Legal Protection Box */}
+        <section className="mt-12 rounded-[26px] bg-gradient-to-br from-[#0f1d40] to-[#172b5c] p-7 text-start text-white shadow-sm md:p-10">
+          {t.commissionBadge && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-400/30 bg-teal-400/10 px-3.5 py-1 text-xs font-extrabold text-teal-300">
+              <Scale className="size-3.5" />
+              <span>{t.commissionBadge}</span>
+            </span>
+          )}
+          <h2 className="mt-4 text-xl font-extrabold sm:text-2xl">
             {t.commissionTitle}
           </h2>
-          <p className="mt-3 max-w-4xl text-sm leading-8 text-slate-600">
+          <p className="mt-3 max-w-4xl text-sm leading-8 text-slate-200">
             {t.commissionDesc}
           </p>
-          <div className="mt-6 rounded-xl bg-[var(--brand-primary-light,#eaf8f2)] px-5 py-4 text-xs font-semibold leading-7 text-[var(--brand-primary,#007a5a)] sm:text-sm">
+          <div className="mt-6 rounded-xl border border-white/15 bg-white/10 px-5 py-4 text-xs leading-7 text-slate-200 sm:text-sm">
             {t.disclaimerBox}
+          </div>
+
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            <Link
+              href="/contact"
+              className="inline-flex h-10 items-center justify-center rounded-full bg-white px-6 text-xs font-bold text-[#0f1d40] transition hover:bg-slate-100 sm:text-sm"
+            >
+              {t.contactLinkBtn || dict.navbar?.contact}
+            </Link>
+            <Link
+              href="/faq"
+              className="inline-flex h-10 items-center justify-center rounded-full border border-white/25 px-6 text-xs font-bold text-white transition hover:bg-white/10 sm:text-sm"
+            >
+              {t.faqLinkBtn || dict.footer?.faq}
+            </Link>
           </div>
         </section>
 
-        {/* 8. كارتا الختام */}
+        {/* 9. Bottom Dual CTA Cards */}
         <section className="mt-12">
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-            <div className="sivrce-card flex h-full flex-col justify-between rounded-[22px] border border-gray-200/80 bg-white p-6 text-start shadow-xs sm:p-9">
+            <div className="flex h-full flex-col justify-between rounded-[22px] border border-slate-200/80 bg-white p-6 text-start shadow-xs sm:p-9">
               <div>
-                <h3 className="text-xl font-bold text-[#0f1d40] sm:text-2xl">
+                <h3 className="text-xl font-extrabold text-[#0f1d40] sm:text-2xl">
                   {h?.bottomCta?.sellerTitle}
                 </h3>
-                <p className="mt-3 text-xs leading-relaxed text-gray-500 sm:text-sm">
+                <p className="mt-3 text-xs leading-relaxed text-slate-500 sm:text-sm">
                   {h?.bottomCta?.sellerDesc}
                 </p>
               </div>
@@ -420,21 +600,22 @@ export default async function HowItWorksPage() {
               </div>
             </div>
 
-            <div className="sivrce-card flex h-full flex-col justify-between rounded-[22px] border border-gray-200/80 bg-white p-6 text-start shadow-xs sm:p-9">
+            <div className="flex h-full flex-col justify-between rounded-[22px] border border-slate-200/80 bg-white p-6 text-start shadow-xs sm:p-9">
               <div>
-                <h3 className="text-xl font-bold text-[#0f1d40] sm:text-2xl">
+                <h3 className="text-xl font-extrabold text-[#0f1d40] sm:text-2xl">
                   {h?.bottomCta?.buyerTitle}
                 </h3>
-                <p className="mt-3 text-xs leading-relaxed text-gray-500 sm:text-sm">
+                <p className="mt-3 text-xs leading-relaxed text-slate-500 sm:text-sm">
                   {h?.bottomCta?.buyerDesc}
                 </p>
               </div>
               <div className="mt-7">
                 <Link
                   href="/buy"
-                  className="inline-flex h-11 items-center justify-center rounded-full border border-slate-300 bg-white px-7 text-xs font-bold text-[#0f1d40] transition hover:border-[#2563eb] hover:bg-blue-50/40 hover:text-[#2563eb] sm:text-sm"
+                  className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-slate-300 bg-white px-7 text-xs font-bold text-[#0f1d40] transition hover:border-[#2563eb] hover:bg-blue-50/40 hover:text-[#2563eb] sm:text-sm"
                 >
-                  {h?.bottomCta?.buyerBtn}
+                  <span>{h?.bottomCta?.buyerBtn}</span>
+                  <ArrowIcon className="size-4 shrink-0" />
                 </Link>
               </div>
             </div>

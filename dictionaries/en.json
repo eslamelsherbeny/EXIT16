@@ -76,7 +76,7 @@
       "buyerDesc": "Get the unit at its old contract price — significantly cheaper than the developer's price today — and continue regular installments. That difference is your day-one gain, with zero overprice.",
       "buyerPoint1": "Original contract price as is — overprice is strictly prohibited on the platform",
       "buyerPoint2": "Contract, payments, and remaining balance are verified before you view the opportunity",
-      "buyerPoint3": "Official developer-approved assignment — not informal powers of attorney",
+      "buyerPoint3": "Official developer-approved contract transfer & Public Registry (NAPR) registration",
       "buyerBtn": "View Available Opportunities"
     },
     "comparison": {
@@ -2619,10 +2619,10 @@
   },
   "publicPages": {
     "howItWorks": {
-      "title": "How We Work",
-      "subtitle": "A dedicated case manager guides you through five clear steps — from evaluating your contract until payment is complete",
-      "ownerTitle": "Unit Owner Journey",
-      "ownerBtn": "Start Contract Evaluation",
+      "title": "How We Work at DualDealz",
+      "subtitle": "Five clear, document-verified steps for installment property contract transfers in Georgia — zero overprice, guided by our team from evaluation until payment and official registration.",
+      "ownerTitle": "Unit Owner Journey (5 Steps)",
+      "ownerBtn": "Start Free Contract Evaluation",
       "ownerSteps": [
         [
           "Evaluate your contract",
@@ -2630,84 +2630,128 @@
         ],
         [
           "Upload your documents",
-          "Send us your contract and payment receipts. Our team reviews and verifies them."
+          "Send us your purchase contract, payment receipts, and account statement. Our team reviews and verifies them."
         ],
         [
           "We prepare your opportunity",
-          "We check every figure against your documents and prepare a trusted, professional listing for buyers."
+          "We verify every figure against official documents and publish a trusted listing while keeping your phone number private."
         ],
         [
           "We match you with a buyer",
-          "We connect your unit with qualified buyers who are ready and able to continue the installments."
+          "We connect your unit with qualified buyers who are ready and able to continue the installments with zero overprice."
         ],
         [
-          "Contract assignment",
-          "We guide you through the official transfer procedures step by step, until the transfer is completed and you receive your payment."
+          "Official contract transfer",
+          "We guide you step by step at the developer office and Georgian Public Registry (NAPR) until the transfer is signed and you receive your cash."
         ]
       ],
-      "buyerTitle": "Buyer Journey",
+      "buyerTitle": "Buyer Journey (5 Steps)",
       "buyerBtn": "Register as a Buyer",
       "buyerSteps": [
         [
-          "Evaluate Your Budget",
-          "Define your available cash and comfortable installment — your account is set up automatically."
+          "Set your budget & preferences",
+          "Define your available cash, comfortable installment, and target districts in Georgia to activate your Smart Radar."
         ],
         [
-          "View Matching Opportunities",
-          "Verified opportunities with complete, transparent numbers."
+          "Browse verified opportunities",
+          "Review document-verified units with full USD ($) numbers: paid cash, remaining developer balance, and payment schedule."
         ],
         [
-          "Submit Your Offer",
-          "An official offer with clear terms and full figures."
+          "Submit an official offer",
+          "Submit your offer clearly at full paid cash or with a negotiated amount on negotiable units."
         ],
         [
-          "Confirm Reservation",
-          "Every step is documented — payment takes place within the official transfer procedures."
+          "Confirm & lock the unit",
+          "Our team coordinates owner approval, locks the unit exclusively for you, and verifies the latest developer statement."
         ],
         [
-          "Receive Your Contract",
-          "Official developer-approved assignment and a complete file."
+          "Sign & take over the contract",
+          "Payment and official contract transfer take place at the developer office and/or Public Registry (NAPR) with our team present."
         ]
       ],
       "commissionTitle": "Honest Fees — 100% Free for Sellers",
-      "commissionDesc": "Selling is 100% free. Buyers pay a 3% fee of the total contract value, and only after the transfer is completed. If no transfer occurs, nobody pays any commission.",
-      "disclaimerBox": "We provide estimates based on real documents, but there is no promise of a specific sale duration or guaranteed recovery percentage — results depend on your contract, developer approval, and market demand."
+      "commissionDesc": "Selling is 100% free for unit owners (0% commission). Buyers pay a 3% fee of the total contract value, strictly after the official transfer is completed at the developer office and/or Georgian Public Registry (NAPR). If no transfer occurs, nobody pays any commission.",
+      "disclaimerBox": "Note: All estimates are based on official contract documents. Transfer terms, developer approval, and timelines depend on each contract and market demand in Georgia.",
+      "eyebrow": "How It Works · Georgia Real Estate Market",
+      "heroBadge1": "0% Commission for Sellers",
+      "heroBadge2": "Tbilisi · Batumi · Gudauri",
+      "heroBadge3": "Official Developer & NAPR Transfer",
+      "heroSellCta": "List Your Unit for Transfer",
+      "heroBuyCta": "Browse Opportunities",
+      "metrics": [
+        {
+          "value": "0%",
+          "label": "Seller Commission",
+          "sub": "Listing, verification, and contract transfer are 100% free for owners"
+        },
+        {
+          "value": "3%",
+          "label": "Buyer Fee on Completion Only",
+          "sub": "Paid strictly after official contract transfer is completed"
+        },
+        {
+          "value": "100%",
+          "label": "Document-Verified Figures",
+          "sub": "Contracts and payment receipts checked before any listing goes live"
+        }
+      ],
+      "journeysTitle": "Clear Step-by-Step Process for Both Sides",
+      "journeysSubtitle": "Whether you are an owner exiting an installment plan or a buyer securing an original contract price in Georgia, every stage is transparent.",
+      "ownerBadge": "For Sellers — Unit Owners",
+      "buyerBadge": "For Buyers",
+      "commissionBadge": "Transparency & Legal Process in Georgia",
+      "contactLinkBtn": "Contact Our Team",
+      "faqLinkBtn": "Read FAQ"
     },
     "contact": {
       "eyebrow": "Contact Us",
-      "title": "Want to Talk to a Real Person? We're Here.",
-      "subtitle": "Whether you have a question about assignment or want to know more before listing your unit, reach out on any channel below.",
-      "channelsTitle": "Contact Channels",
-      "whatsappTitle": "WhatsApp",
+      "title": "Get in Touch With the DualDealz Team",
+      "subtitle": "Whether you are an owner looking to recover your paid cash safely or a buyer searching for an original-price contract in Georgia, reach out on any channel below.",
+      "channelsTitle": "Direct Contact Channels",
+      "whatsappTitle": "WhatsApp (Fastest)",
       "whatsappValue": "+201018595959",
-      "whatsappDetail": "Fastest way to reach us",
-      "emailTitle": "Email",
+      "whatsappDetail": "Chat directly with our client support team",
+      "emailTitle": "Official Email",
       "emailValue": "contact@dualdealz.com",
-      "hoursTitle": "Working Hours",
-      "hoursValue": "Saturday to Thursday, 10 AM – 9 PM",
+      "hoursTitle": "Business Hours",
+      "hoursValue": "Saturday – Thursday, 10:00 AM – 9:00 PM",
       "hoursDetail": "Tbilisi Time (GMT+4)",
-      "channelsFooterNote": "We respond to messages during working hours. For urgent matters, WhatsApp is fastest.",
+      "channelsFooterNote": "We reply to all messages during business hours. For urgent inquiries, WhatsApp is the fastest way to reach us.",
       "formTitle": "Send Us a Message",
-      "formSubtitle": "No account or registration needed — fill out the message and we'll get back to you.",
-      "nameLabel": "Your Name",
-      "namePlaceholder": "Full Name",
-      "phoneLabel": "Mobile Number",
+      "formSubtitle": "No account required — share your question or unit details and our team will get back to you shortly.",
+      "nameLabel": "Full Name",
+      "namePlaceholder": "Enter your full name",
+      "phoneLabel": "Mobile / WhatsApp Number",
       "phonePlaceholder": "5xx xx xx xx",
-      "emailLabel": "Email",
+      "emailLabel": "Email Address (Optional)",
       "subjectLabel": "Subject",
       "subjects": [
         "General Inquiry",
-        "Selling a Unit",
-        "Buying a Unit",
-        "Investment"
+        "Selling a Unit / Contract Transfer",
+        "Buying at Original Contract Price",
+        "Support or Existing Request Follow-up"
       ],
       "messageLabel": "Your Message",
-      "messagePlaceholder": "Write your question or inquiry in detail...",
+      "messagePlaceholder": "Write your question or request details clearly...",
       "sendBtn": "Send Message",
-      "sentSuccessMsg": "Your message has been sent! Our team will contact you shortly.",
-      "privacyNote": "Your information reaches our team only and is never shared with third parties.",
+      "sentSuccessMsg": "Thank you for reaching out to DualDealz. Our team will contact you shortly.",
+      "privacyNote": "Your details remain strictly confidential and are never shared with third parties.",
       "sendingBtn": "Sending message...",
-      "errorSendMsg": "Could not send your message right now. Please try again."
+      "errorSendMsg": "Could not send your message right now. Please try again.",
+      "trustBadge1": "Direct Support in Georgia",
+      "trustBadge2": "Tbilisi · Batumi · Gudauri",
+      "trustBadge3": "Fast Response During Business Hours",
+      "whatsappCta": "Start Chat Now",
+      "emailDetail": "For official inquiries and document support",
+      "locationTitle": "Active Market",
+      "locationValue": "Georgia — Tbilisi & Batumi",
+      "locationDetail": "Official contract transfers with developers & Public Registry",
+      "quickLinksTitle": "Helpful Resources",
+      "faqLinkLabel": "Read FAQ",
+      "howItWorksLinkLabel": "How We Work",
+      "sentSuccessTitle": "Message Received Successfully",
+      "sendAnotherBtn": "Send Another Message",
+      "browseOppsBtn": "Browse Opportunities"
     },
     "privacy": {
       "backHome": "Home",

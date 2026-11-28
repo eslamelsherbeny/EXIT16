@@ -29,7 +29,8 @@ export default async function SettingsPage({
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
       cookies: { getAll: () => cookieStore.getAll(), setAll: () => {} },
     }
@@ -56,17 +57,16 @@ export default async function SettingsPage({
 
   const { dict, siteSettings: runtimeSettings } = await getServerI18n()
 
-  let savedSettings = {
+  const savedSettings = {
     siteName:
       runtimeSettings?.siteName || dict.admin?.shell?.brand || "DualDealz",
     whatsappNumber:
       runtimeSettings?.whatsappNumber || dict.footer?.phone || "+201018595959",
     supportEmail:
       runtimeSettings?.supportEmail ||
-      process.env.EMAIL_USER ||
       dict.footer?.email ||
-      "info@dualdealz.com",
-    buyerCommission: runtimeSettings?.buyerCommission || "1.25",
+      "contact@dualdealz.com",
+    buyerCommission: runtimeSettings?.buyerCommission || "3",
     developerPenaltyMin:
       (runtimeSettings as Record<string, any>)?.developerPenaltyMin || "10",
     developerPenaltyMax:
@@ -84,18 +84,6 @@ export default async function SettingsPage({
     allowNewBuys: runtimeSettings?.allowNewBuys ?? true,
     emailNotifications: runtimeSettings?.emailNotifications ?? true,
   }
-
-  try {
-    const { data: dbSettings } = await supabase
-      .from("site_settings")
-      .select("*")
-      .eq("id", "global")
-      .maybeSingle()
-
-    if (dbSettings) {
-      savedSettings = { ...savedSettings, ...dbSettings }
-    }
-  } catch {}
 
   const hasSupabase = Boolean(
     process.env.NEXT_PUBLIC_SUPABASE_URL &&

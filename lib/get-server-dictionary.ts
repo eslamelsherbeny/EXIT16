@@ -22,6 +22,11 @@ export type GlobalSiteSettings = {
   buyerCommission: string
   developerPenaltyMin?: string
   developerPenaltyMax?: string
+  vipPlusDailyGel?: string
+  superVipDailyGel?: string
+  fbPixelId?: string
+  gaMeasurementId?: string
+  gtmId?: string
   promo7Price: string
   promo14Price: string
   promo30Price: string
@@ -47,6 +52,8 @@ export const DEFAULT_SITE_SETTINGS: GlobalSiteSettings = {
   buyerCommission: '3',
   developerPenaltyMin: '10',
   developerPenaltyMax: '15',
+  vipPlusDailyGel: '5',
+  superVipDailyGel: '10',
   promo7Price: '29',
   promo14Price: '49',
   promo30Price: '69',
@@ -141,68 +148,85 @@ export async function getServerI18n() {
   let isStaff = false
 
   try {
-    if (
-      process.env.NEXT_PUBLIC_SUPABASE_URL &&
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+    const supabaseKey =
+      process.env.SUPABASE_SERVICE_ROLE_KEY ||
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-    ) {
-      const supabase = createServerClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL,
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-        {
-          cookies: { getAll: () => cookieStore.getAll(), setAll: () => {} },
-        }
-      )
 
-      let loadedFromDb = false
-      try {
-        const { data: dbRow } = await supabase
-          .from('site_settings')
-          .select('*')
-          .eq('id', 'global')
-          .maybeSingle()
+    if (supabaseUrl && supabaseKey) {
+      const supabase = createServerClient(supabaseUrl, supabaseKey, {
+        cookies: { getAll: () => cookieStore.getAll(), setAll: () => {} },
+      })
 
-        if (dbRow) {
-          siteSettings = {
-            ...siteSettings,
-            ...dbRow,
-            maintenanceMode: Boolean(dbRow.maintenanceMode),
-            allowNewSells:
-              dbRow.allowNewSells !== undefined
-                ? Boolean(dbRow.allowNewSells)
-                : true,
-            allowNewBuys:
-              dbRow.allowNewBuys !== undefined
-                ? Boolean(dbRow.allowNewBuys)
-                : true,
-            emailNotifications:
-              dbRow.emailNotifications !== undefined
-                ? Boolean(dbRow.emailNotifications)
-                : true,
+      const [dbRow, sysRow] = await Promise.all([
+        (async (): Promise<Record<string, any> | null> => {
+          try {
+            const { data } = await supabase
+              .from('site_settings')
+              .select('*')
+              .eq('id', 'global')
+              .maybeSingle()
+            return (data as Record<string, any>) || null
+          } catch {
+            return null
           }
-          loadedFromDb = true
-        }
-      } catch {}
+        })(),
+        (async (): Promise<{
+          message?: string | null
+          created_at?: string | null
+        } | null> => {
+          try {
+            const { data } = await supabase
+              .from('notifications')
+              .select('message, created_at')
+              .eq('type', 'system')
+              .eq('title', '__GLOBAL_SITE_CONFIG__')
+              .order('created_at', { ascending: false })
+              .limit(1)
+              .maybeSingle()
+            return data?.message ? data : null
+          } catch {
+            return null
+          }
+        })(),
+      ])
 
-      if (!loadedFromDb) {
+      let sysParsed: Record<string, any> | null = null
+      if (sysRow?.message) {
         try {
-          const { data: sysRow } = await supabase
-            .from('notifications')
-            .select('message')
-            .eq('type', 'system')
-            .eq('title', '__GLOBAL_SITE_CONFIG__')
-            .order('created_at', { ascending: false })
-            .limit(1)
-            .maybeSingle()
-
-          if (sysRow?.message) {
-            const parsed = JSON.parse(sysRow.message)
-            siteSettings = {
-              ...siteSettings,
-              ...parsed,
-              maintenanceMode: Boolean(parsed.maintenanceMode),
-            }
-          }
+          sysParsed = JSON.parse(sysRow.message)
         } catch {}
+      }
+
+      const dbTime = dbRow?.updated_at ? Date.parse(String(dbRow.updated_at)) || 0 : 0
+      const sysTime = sysRow?.created_at
+        ? Date.parse(String(sysRow.created_at)) || 0
+        : 0
+
+      // الدمج الذكي: يأخذ الأحدث بين site_settings و __GLOBAL_SITE_CONFIG__ مع الحفاظ على الحقول الإضافية
+      const mergedRaw: Record<string, any> =
+        sysParsed && (!dbRow || sysTime >= dbTime)
+          ? { ...(dbRow || {}), ...sysParsed }
+          : { ...(sysParsed || {}), ...(dbRow || {}) }
+
+      if (Object.keys(mergedRaw).length > 0) {
+        siteSettings = {
+          ...siteSettings,
+          ...mergedRaw,
+          maintenanceMode: Boolean(mergedRaw.maintenanceMode),
+          allowNewSells:
+            mergedRaw.allowNewSells !== undefined
+              ? Boolean(mergedRaw.allowNewSells)
+              : true,
+          allowNewBuys:
+            mergedRaw.allowNewBuys !== undefined
+              ? Boolean(mergedRaw.allowNewBuys)
+              : true,
+          emailNotifications:
+            mergedRaw.emailNotifications !== undefined
+              ? Boolean(mergedRaw.emailNotifications)
+              : true,
+        }
       }
 
       if (rawSession && candidateUserId) {
@@ -240,8 +264,10 @@ export async function getServerI18n() {
     }
   } catch {}
 
-  const dict = applyDynamicSiteSettingsToDict(baseDict, siteSettings) as Dictionary &
-    Record<string, any>
+  const dict = applyDynamicSiteSettingsToDict(
+    baseDict,
+    siteSettings
+  ) as Dictionary & Record<string, any>
 
   return {
     locale,

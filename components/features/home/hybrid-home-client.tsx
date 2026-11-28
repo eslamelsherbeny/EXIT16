@@ -413,7 +413,7 @@ export function HybridHomeClient({
               <div className="flex items-center bg-[#f4f5f7] px-3 py-3.5 text-[10px] font-bold text-gray-500 sm:p-4 sm:text-xs">
                 {t?.comparison?.colCriterion}
               </div>
-              <div className="flex items-center border-r border-gray-200/80 bg-[#f4f5f7] px-3 py-3.5 text-gray-600 sm:p-4">
+              <div className="flex items-center border-x border-gray-200/80 bg-[#f4f5f7] px-3 py-3.5 text-gray-600 sm:p-4">
                 {t?.comparison?.colResale}
               </div>
               <div className="flex items-center bg-[#2563eb] px-3 py-3.5 text-white sm:p-4">
@@ -430,7 +430,7 @@ export function HybridHomeClient({
                   {row.criterion}
                 </div>
 
-                <div className="flex items-start gap-1.5 border-r border-gray-200/80 bg-white px-3 py-3.5 text-gray-500 sm:items-center sm:gap-2.5 sm:p-4">
+                <div className="flex items-start gap-1.5 border-x border-gray-200/80 bg-white px-3 py-3.5 text-gray-500 sm:items-center sm:gap-2.5 sm:p-4">
                   <span className="mt-0.5 shrink-0 font-bold text-red-500 sm:mt-0">
                     ✕
                   </span>
@@ -556,7 +556,7 @@ export function HybridHomeClient({
       {/* 13. شريط الإحصائيات الموثقة بالدولار ($) */}
       <section className={`${CONTAINER_CLS} pt-4 pb-6`}>
         <ScrollReveal>
-          <div className="grid grid-cols-1 divide-y divide-gray-200/80 overflow-hidden rounded-[22px] border border-gray-200/70 border-t-[3px] border-t-[#007a5a] bg-white shadow-xs md:grid-cols-2 md:divide-x md:divide-y-0 md:divide-x-reverse">
+          <div className="grid grid-cols-1 divide-y divide-gray-200/80 overflow-hidden rounded-[22px] border border-gray-200/70 border-t-[3px] border-t-[#007a5a] bg-white shadow-xs md:grid-cols-2 md:divide-x md:divide-y-0 rtl:md:divide-x-reverse">
             <div className="p-7 text-start sm:p-9">
               <p className="text-xs font-bold text-gray-500">
                 {t?.stats?.unitsTitle}

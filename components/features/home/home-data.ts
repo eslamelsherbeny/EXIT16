@@ -7,9 +7,9 @@ import {
   Gem,
   Home,
   Hotel,
+  Landmark,
   MapPin,
   Mountain,
-  PawPrint,
   ShieldCheck,
   Sparkles,
   Store,
@@ -246,7 +246,7 @@ export function getHomeCategoriesGrid(localeOrIsAr: LocaleCode | boolean) {
     {
       id: 'Compounds',
       label: lbl('Compounds'),
-      icon: PawPrint,
+      icon: Landmark,
       href: buildUrl({
         feature: 'Security',
         label: lbl('Compounds'),

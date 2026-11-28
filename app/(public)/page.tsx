@@ -21,7 +21,8 @@ export default async function HomePage() {
   const t = dict.home
   const oppsDict = dict.opportunitiesPage as Record<string, any>
   const currencySymbol = '$'
-  const commRate = (Number(siteSettings?.buyerCommission) || 1.25) / 100
+  const rawComm = Number(siteSettings?.buyerCommission)
+  const commRate = (Number.isFinite(rawComm) ? rawComm : 3) / 100
 
   const readyWord =
     oppsDict?.filters?.deliveryStatuses?.[1] ||
@@ -40,7 +41,8 @@ export default async function HomePage() {
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
       cookies: { getAll: () => cookieStore.getAll(), setAll: () => {} },
     }

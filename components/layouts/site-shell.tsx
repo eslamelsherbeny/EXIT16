@@ -35,10 +35,6 @@ import {
   markAllNotificationsAsReadAction,
   markNotificationAsReadAction,
 } from '@/actions/notification-actions'
-import arDict from '@/dictionaries/ar.json'
-import enDict from '@/dictionaries/en.json'
-import kaDict from '@/dictionaries/ka.json'
-import ruDict from '@/dictionaries/ru.json'
 import {
   DICTIONARIES,
   useTranslation,
@@ -46,6 +42,11 @@ import {
   type LocaleCode,
   type Dictionary,
 } from '@/lib/i18n'
+
+const arDict = DICTIONARIES.ar
+const enDict = DICTIONARIES.en
+const kaDict = DICTIONARIES.ka
+const ruDict = DICTIONARIES.ru
 
 export type LanguageCode = LocaleCode
 
@@ -267,7 +268,13 @@ function getCountryName(c: CountryConfig, lang: LanguageCode) {
   return c.nameEn
 }
 
-export function Logo({ inverse = false }: { inverse?: boolean }) {
+export function Logo({
+  inverse = false,
+  compact = false,
+}: {
+  inverse?: boolean
+  compact?: boolean
+}) {
   const src = inverse
     ? '/brand/dualdealz-logo-dark-bg.svg'
     : '/brand/dualdealz-logo.svg'
@@ -284,8 +291,12 @@ export function Logo({ inverse = false }: { inverse?: boolean }) {
         alt="DualDealz"
         width={158}
         height={48}
-        className={`w-auto object-contain transition-transform duration-200 group-hover:scale-[1.02] ${
-          inverse ? 'h-[44px] sm:h-[50px]' : 'h-[40px] sm:h-[46px]'
+        className={`w-auto object-contain transition-all duration-300 group-hover:scale-[1.02] ${
+          inverse
+            ? 'h-[44px] sm:h-[50px]'
+            : compact
+              ? 'h-[28px] min-[390px]:h-[32px] sm:h-[42px]'
+              : 'h-[34px] min-[390px]:h-[38px] sm:h-[46px]'
         }`}
       />
     </Link>
@@ -723,7 +734,7 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
       dir={dir}
       className={`sticky top-0 z-[90] transition-all duration-500 ${
         scrolled
-          ? 'px-3 pt-2.5 sm:px-6 sm:pt-3.5 lg:px-10'
+          ? 'px-2.5 pt-2 sm:px-6 sm:pt-3.5 lg:px-10'
           : 'border-b border-slate-200/50 bg-white/85 px-0 pt-0 backdrop-blur-md'
       }`}
     >
@@ -743,14 +754,14 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
       )}
 
       <div
-        className={`mx-auto flex max-w-[1280px] items-center justify-between gap-4 transition-all duration-500 ${
+        className={`mx-auto flex max-w-[1280px] items-center justify-between gap-2 transition-all duration-500 sm:gap-4 ${
           scrolled
-            ? 'h-[62px] rounded-full border border-slate-200/80 bg-white/95 px-5 shadow-[0_14px_34px_rgba(30,58,138,0.1)] backdrop-blur-xl sm:h-[66px] sm:px-7'
-            : 'h-[68px] px-4 sm:h-[74px] sm:px-6 lg:px-8'
+            ? 'h-[54px] rounded-full border border-slate-200/80 bg-white/95 px-3 shadow-[0_14px_34px_rgba(30,58,138,0.1)] backdrop-blur-xl sm:h-[66px] sm:px-7'
+            : 'h-[62px] px-3.5 sm:h-[74px] sm:px-6 lg:px-8'
         }`}
       >
-        <div className="flex items-center gap-4 xl:gap-6">
-          <Logo />
+        <div className="flex min-w-0 items-center gap-4 xl:gap-6">
+          <Logo compact={scrolled} />
           <nav
             className="hidden items-center gap-1 lg:flex xl:gap-1.5"
             aria-label={labels.navbar?.menuTitle}
@@ -883,7 +894,7 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 lg:hidden">
+        <div className="flex shrink-0 items-center gap-1.5 lg:hidden">
           <div className="relative" ref={langRefMobile}>
             <button
               type="button"
@@ -893,7 +904,7 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
                 setLangMenuOpen(!langMenuOpen)
                 setNotificationsOpen(false)
               }}
-              className="inline-flex h-8 items-center justify-center gap-1 rounded-full border border-gray-200/90 bg-gray-50/90 px-2.5 text-[11px] font-bold text-[#1e3a8a]"
+              className="inline-flex h-8 items-center justify-center gap-1 rounded-full border border-gray-200/90 bg-gray-50/90 px-2 text-[11px] font-bold text-[#1e3a8a]"
             >
               <CountryFlag code={currentLangCfg.flagCode} className="h-3 w-4" />
               <span className="font-mono leading-none">
@@ -926,7 +937,7 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
           ) : (
             <Link
               href="/sell"
-              className="inline-flex h-8 items-center justify-center whitespace-nowrap rounded-full bg-gradient-to-r from-[#ff6437] to-[#ff4f69] px-3.5 text-[11px] font-bold text-white shadow-xs"
+              className="inline-flex h-8 items-center justify-center whitespace-nowrap rounded-full bg-gradient-to-r from-[#ff6437] to-[#ff4f69] px-3 text-[11px] font-bold text-white shadow-xs"
             >
               {sellUnitBtnLabel}
             </Link>

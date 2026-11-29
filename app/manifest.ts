@@ -34,20 +34,20 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
     categories: ['business', 'finance', 'lifestyle'],
     icons: [
       {
-        src: '/brand/dualdealz-icon-192.png',
+        src: '/icon-192.png',
         sizes: '192x192',
         type: 'image/png',
         purpose: 'any',
       },
       {
-        src: '/brand/dualdealz-icon-512.png',
+        src: '/icon-512.png',
         sizes: '512x512',
         type: 'image/png',
         purpose: 'any',
       },
       {
-        src: '/brand/dualdealz-icon-square-1024.png',
-        sizes: '1024x1024',
+        src: '/icon-maskable-512.png',
+        sizes: '512x512',
         type: 'image/png',
         purpose: 'maskable',
       },

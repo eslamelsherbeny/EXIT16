@@ -327,8 +327,14 @@ export function LanguageProvider({
               </div>
             </div>
 
-            <div className="mx-auto mb-5 flex size-16 items-center justify-center rounded-2xl bg-[#105C50] text-2xl font-black text-white shadow-lg">
-              DD
+            <div className="mx-auto mb-5 flex size-16 items-center justify-center">
+              <img
+                src="/brand/dualdealz-icon.svg"
+                alt="DualDealz"
+                width={64}
+                height={64}
+                className="size-16 rounded-full shadow-lg"
+              />
             </div>
 
             <h1 className="text-xl leading-snug font-black text-white sm:text-2xl">

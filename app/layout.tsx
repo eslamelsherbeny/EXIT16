@@ -77,6 +77,34 @@ export async function generateMetadata(): Promise<Metadata> {
         'max-snippet': -1,
       },
     },
+    icons: {
+      icon: [
+        { url: '/brand/dualdealz-favicon.svg', type: 'image/svg+xml' },
+        {
+          url: '/brand/dualdealz-favicon-32.png',
+          sizes: '32x32',
+          type: 'image/png',
+        },
+        {
+          url: '/brand/dualdealz-favicon-64.png',
+          sizes: '64x64',
+          type: 'image/png',
+        },
+        {
+          url: '/brand/dualdealz-favicon-192.png',
+          sizes: '192x192',
+          type: 'image/png',
+        },
+      ],
+      shortcut: ['/brand/dualdealz-favicon-64.png'],
+      apple: [
+        {
+          url: '/brand/dualdealz-icon-square-1024.png',
+          sizes: '1024x1024',
+          type: 'image/png',
+        },
+      ],
+    },
     manifest: '/manifest.webmanifest',
     appleWebApp: {
       capable: true,
@@ -92,18 +120,18 @@ export async function generateMetadata(): Promise<Metadata> {
       description,
       images: [
         {
-          url: '/og-image.png',
-          width: 1200,
-          height: 630,
-          alt: 'DualDealz — Real Estate in Georgia',
+          url: '/brand/dualdealz-icon-square-1024.png',
+          width: 1024,
+          height: 1024,
+          alt: 'DualDealz — Zero Overprice Real Estate in Georgia',
         },
       ],
     },
     twitter: {
-      card: 'summary_large_image',
+      card: 'summary',
       title,
       description,
-      images: ['/og-image.png'],
+      images: ['/brand/dualdealz-icon-square-1024.png'],
     },
   }
 }
@@ -120,9 +148,34 @@ export default async function RootLayout({
   const { locale, country, dir, siteSettings, isLoggedIn, isStaff } =
     await getServerI18n()
 
+  const organizationJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'Organization',
+    name: siteSettings?.siteName || 'DualDealz',
+    url: SITE_URL,
+    logo: {
+      '@type': 'ImageObject',
+      url: `${SITE_URL}/brand/dualdealz-icon-512.png`,
+      width: 512,
+      height: 512,
+    },
+    image: `${SITE_URL}/brand/dualdealz-icon-square-1024.png`,
+    email: siteSettings?.supportEmail || 'contact@dualdealz.com',
+    ...(siteSettings?.whatsappNumber
+      ? { telephone: siteSettings.whatsappNumber }
+      : {}),
+  }
+
   return (
     <html lang={locale} dir={dir}>
       <body className={`${cairo.variable} ${cairo.className} antialiased`}>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(organizationJsonLd),
+          }}
+        />
+
         <Script id="pwa-sw-init" strategy="afterInteractive">
           {`
             window.__deferredPwaPrompt = null;

@@ -56,63 +56,13 @@ function DualDealzSvgLogo({
   className?: string
 }) {
   return (
-    <svg
-      width="88"
-      height="46"
-      viewBox="0 0 88 46"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      className={className}
-      aria-label="DualDealz"
-    >
-      <path
-        fillRule="evenodd"
-        clipRule="evenodd"
-        d="M2 2H14A13 13 0 0 1 14 28H2V2ZM6.6 6.6V23.4H14A8.4 8.4 0 0 0 14 6.6H6.6Z"
-        fill="#0f1d40"
-      />
-      <path
-        d="M9 9.1H14A5.9 5.9 0 0 1 14 20.9H9V18.2H14A3.2 3.2 0 0 0 14 11.8H9V9.1Z"
-        fill="#007a5a"
-        className="transition-transform duration-300 ease-out group-hover:translate-x-[1.2px]"
-      />
-      <path
-        d="M32.5 10H37.1V18.7A4.9 4.9 0 0 0 46.9 18.7V10H51.5V18.7A9.5 9.5 0 0 1 32.5 18.7V10Z"
-        fill="#0f1d40"
-      />
-      <rect x="46.9" y="18.5" width="4.6" height="9.5" fill="#0f1d40" />
-      <path
-        fillRule="evenodd"
-        clipRule="evenodd"
-        d="M75.4 19A9.2 9.2 0 1 1 57 19A9.2 9.2 0 1 1 75.4 19ZM70.9 19A4.7 4.7 0 1 0 61.5 19A4.7 4.7 0 1 0 70.9 19Z"
-        fill="#0f1d40"
-      />
-      <rect x="70.9" y="10" width="4.5" height="18" fill="#0f1d40" />
-      <rect x="81.4" y="2" width="4.6" height="26" fill="#0f1d40" />
-
-      <path
-        fillRule="evenodd"
-        clipRule="evenodd"
-        d="M2 34.2H6.6A4.8 4.8 0 0 1 6.6 43.8H2V34.2ZM3.9 36.1V41.9H6.6A2.9 2.9 0 0 0 6.6 36.1H3.9Z"
-        fill="#007a5a"
-      />
-      <path
-        d="M20.6 34.2H28.6V36.05H22.5V38.05H27.5V39.9H22.5V41.95H28.6V43.8H20.6V34.2Z"
-        fill="#007a5a"
-      />
-      <path
-        d="M37.8 43.8L42.1 34.2H43.9L48.2 43.8H46.15L43 36.6L39.85 43.8H37.8Z"
-        fill="#007a5a"
-      />
-      <path
-        d="M57.8 34.2H59.7V41.95H65.4V43.8H57.8V34.2Z"
-        fill="#007a5a"
-      />
-      <path
-        d="M76.4 34.2H86V35.95L79.05 41.95H86V43.8H76.2V42.05L83.15 36.05H76.4V34.2Z"
-        fill="#007a5a"
-      />
-    </svg>
+    <img
+      src="/brand/dualdealz-logo.svg"
+      alt="DualDealz"
+      width={118}
+      height={36}
+      className={`${className} shrink-0 select-none object-contain transition-opacity duration-200 group-hover:opacity-90`}
+    />
   )
 }
 
@@ -476,14 +426,14 @@ export default function AdminShell({
         }`}
       >
         <div>
-          <div className="flex h-16 items-center justify-between border-b border-slate-100 px-5">
+          <div className="flex h-16 items-center justify-between border-b border-slate-100 px-4">
             <Link
               href="/admin"
-              className="group flex items-center gap-2.5 transition hover:opacity-95"
+              className="group flex min-w-0 items-center gap-2 transition hover:opacity-95"
             >
               <DualDealzSvgLogo className="h-[34px] w-auto shrink-0" />
-              <span className="h-6 w-px bg-slate-200" aria-hidden="true" />
-              <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-extrabold text-slate-600">
+              <span className="h-5 w-px shrink-0 bg-slate-200" aria-hidden="true" />
+              <span className="truncate rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-extrabold text-slate-600">
                 {t.adminPanel}
               </span>
             </Link>
@@ -596,11 +546,11 @@ export default function AdminShell({
                 <Link
                   href="/admin"
                   onClick={() => setDrawerOpen(false)}
-                  className="group flex items-center gap-2.5"
+                  className="group flex min-w-0 items-center gap-2"
                 >
                   <DualDealzSvgLogo className="h-[32px] w-auto shrink-0" />
-                  <span className="h-5 w-px bg-slate-200" aria-hidden="true" />
-                  <span className="rounded-md bg-[#eaf8f2] px-2 py-0.5 text-[10px] font-extrabold text-[#007a5a]">
+                  <span className="h-5 w-px shrink-0 bg-slate-200" aria-hidden="true" />
+                  <span className="truncate rounded-md bg-[#eaf8f2] px-2 py-0.5 text-[10px] font-extrabold text-[#007a5a]">
                     {roleBadgeLabel}
                   </span>
                 </Link>
@@ -608,7 +558,7 @@ export default function AdminShell({
                 <button
                   type="button"
                   onClick={() => setDrawerOpen(false)}
-                  className="flex size-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200"
                 >
                   <X className="size-4" />
                 </button>

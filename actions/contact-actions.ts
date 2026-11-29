@@ -1,9 +1,13 @@
 'use server'
 
-import { headers } from 'next/headers'
+import { cookies, headers } from 'next/headers'
 import { sendEmail } from '@/lib/mail'
 import { getServerI18n } from '@/lib/get-server-dictionary'
 import { validateInternationalE164Phone } from '@/lib/phone-validation'
+import {
+  extractUserIdFromCookie,
+  parseAndVerifySessionCookie,
+} from '@/lib/session-security'
 import {
   formatPrimaryPhone,
   getSupabase,
@@ -33,6 +37,55 @@ function escapeHtml(val: unknown): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;')
+}
+
+export type ContactPrefillProfile = {
+  isLoggedIn: boolean
+  name: string
+  email: string
+  phone: string
+}
+
+export async function getContactPrefillProfileAction(): Promise<ContactPrefillProfile> {
+  const empty: ContactPrefillProfile = {
+    isLoggedIn: false,
+    name: '',
+    email: '',
+    phone: '',
+  }
+
+  try {
+    const cookieStore = await cookies()
+    const rawSession = cookieStore.get('user_session')?.value
+    const candidateId = extractUserIdFromCookie(rawSession)
+
+    if (!rawSession || !candidateId) return empty
+
+    const supabase = await getSupabase()
+    const { data: user } = await supabase
+      .from('users')
+      .select('*')
+      .eq('id', candidateId)
+      .maybeSingle()
+
+    if (!user) return empty
+
+    const check = parseAndVerifySessionCookie(rawSession, user.password_hash)
+    const cleanStatus = String(user.status || 'active')
+      .trim()
+      .toLowerCase()
+
+    if (!check.valid || cleanStatus === 'suspended') return empty
+
+    return {
+      isLoggedIn: true,
+      name: String(user.full_name || user.name || '').trim(),
+      email: String(user.email || '').trim(),
+      phone: String(user.phone || user.whatsapp || user.mobile || '').trim(),
+    }
+  } catch {
+    return empty
+  }
 }
 
 export type ContactFormResult = {

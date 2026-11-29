@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useEffect, useState, useTransition } from 'react'
 import Link from 'next/link'
 import {
   AlertCircle,
@@ -24,12 +24,95 @@ import { Textarea } from '@/components/ui/textarea'
 import { CountrySelector } from '@/components/shared/country-selector'
 import { TurnstileBox } from '@/components/layouts/auth-layout'
 import { useTranslation } from '@/lib/i18n'
-import { submitContactFormAction } from '@/actions/contact-actions'
+import {
+  getContactPrefillProfileAction,
+  submitContactFormAction,
+} from '@/actions/contact-actions'
 
 const required = <span className="text-red-500">*</span>
 
+const KNOWN_DIAL_CODES = [
+  '995',
+  '971',
+  '966',
+  '965',
+  '974',
+  '973',
+  '968',
+  '962',
+  '961',
+  '964',
+  '970',
+  '972',
+  '994',
+  '374',
+  '380',
+  '375',
+  '212',
+  '213',
+  '216',
+  '218',
+  '249',
+  '967',
+  '963',
+  '20',
+  '90',
+  '44',
+  '49',
+  '33',
+  '39',
+  '34',
+  '31',
+  '41',
+  '43',
+  '48',
+  '91',
+  '7',
+  '1',
+]
+
+function splitPhoneWithDialCode(rawPhone: string): {
+  countryCode: string
+  localPhone: string
+} {
+  const trimmed = rawPhone.trim()
+  if (!trimmed) return { countryCode: '995', localPhone: '' }
+
+  let digits = trimmed.replace(/\D/g, '')
+  if (digits.startsWith('00')) digits = digits.slice(2)
+
+  if (trimmed.startsWith('+') || trimmed.startsWith('00')) {
+    for (const code of KNOWN_DIAL_CODES) {
+      if (digits.startsWith(code) && digits.length > code.length + 5) {
+        return {
+          countryCode: code,
+          localPhone: digits.slice(code.length),
+        }
+      }
+    }
+  }
+
+  for (const code of KNOWN_DIAL_CODES) {
+    if (
+      code.length >= 2 &&
+      digits.startsWith(code) &&
+      digits.length >= code.length + 8
+    ) {
+      return {
+        countryCode: code,
+        localPhone: digits.slice(code.length),
+      }
+    }
+  }
+
+  return {
+    countryCode: '995',
+    localPhone: digits.replace(/^0+/, ''),
+  }
+}
+
 export default function ContactPage() {
-  const { t: dict, dir, isRtl, siteSettings } = useTranslation()
+  const { t: dict, dir, isRtl, siteSettings, hasSession } = useTranslation()
   const t = dict.publicPages.contact as Record<string, any>
 
   const [name, setName] = useState('')
@@ -42,6 +125,35 @@ export default function ContactPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
 
+  useEffect(() => {
+    if (!hasSession) return
+    let active = true
+
+    getContactPrefillProfileAction()
+      .then((profile) => {
+        if (!active || !profile?.isLoggedIn) return
+        if (profile.name) {
+          setName((prev) => prev || profile.name)
+        }
+        if (profile.email) {
+          setEmail((prev) => prev || profile.email)
+        }
+        if (profile.phone) {
+          const parsed = splitPhoneWithDialCode(profile.phone)
+          setPhone((prev) => {
+            if (prev) return prev
+            setCountryCode(parsed.countryCode)
+            return parsed.localPhone
+          })
+        }
+      })
+      .catch(() => {})
+
+    return () => {
+      active = false
+    }
+  }, [hasSession])
+
   const subjectsList: string[] = Array.isArray(t.subjects) ? t.subjects : []
   const selectedSubject = subject || subjectsList[0] || ''
 
@@ -52,7 +164,9 @@ export default function ContactPage() {
   const activeEmail =
     rawSupportEmail && !rawSupportEmail.toLowerCase().includes('aqarexit')
       ? rawSupportEmail
-      : String(t.emailValue || dict.footer?.email || 'contact@dualdealz.com').trim()
+      : String(
+          t.emailValue || dict.footer?.email || 'contact@dualdealz.com'
+        ).trim()
 
   const whatsappDigits = activeWhatsapp.replace(/\D/g, '')
   const whatsappHref = whatsappDigits
@@ -74,10 +188,12 @@ export default function ContactPage() {
       const res = await submitContactFormAction(formData)
       if (res.success) {
         setSent(true)
-        setName('')
-        setPhone('')
-        setEmail('')
         setMessage('')
+        if (!hasSession) {
+          setName('')
+          setPhone('')
+          setEmail('')
+        }
       } else {
         setErrorMsg(
           res.error ||

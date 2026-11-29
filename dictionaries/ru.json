@@ -1485,7 +1485,15 @@
       "emptyTitle": "Уведомлений пока нет",
       "emptySubtitle": "Здесь будут появляться все обновления по вашим предложениям и объектам.",
       "loadingMore": "Загрузка следующих уведомлений...",
-      "loadMoreBtn": "Загрузить ещё"
+      "loadMoreBtn": "Загрузить ещё",
+      "allTab": "Все",
+      "replyWhatsapp": "Ответить в WhatsApp",
+      "replyEmail": "Ответить по Email",
+      "copyEmail": "Копировать Email",
+      "copied": "Скопировано",
+      "messageBodyTitle": "Текст сообщения",
+      "viewDetails": "Читать сообщение",
+      "hideDetails": "Скрыть"
     }
   },
   "accountComponents": {
@@ -3570,7 +3578,11 @@
       "autoReplyGreeting": "Здравствуйте,",
       "autoReplyBody": "Спасибо за обращение в DualDealz. Наша команда в Грузии получила ваше сообщение и свяжется с вами в ближайшее время.",
       "autoReplySummaryLabel": "Тема",
-      "autoReplyFooter": "Вы можете ответить прямо на это письмо, если хотите добавить детали."
+      "autoReplyFooter": "Вы можете ответить прямо на это письмо, если хотите добавить детали.",
+      "emailWhatsappBtn": "Написать в WhatsApp",
+      "emailReplyHint": "Вы можете ответить прямо на это письмо, чтобы связаться с клиентом.",
+      "emailMessageBoxLabel": "Сообщение",
+      "emailRightsText": "Переуступка недвижимости в рассрочку в Грузии"
     }
   },
   "admin": {

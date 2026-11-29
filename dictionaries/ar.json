@@ -1478,14 +1478,22 @@
       "subtitle": "سجل كامل بجميع الإشعارات والتحديثات الخاصة بوحداتك وعروض الشراء",
       "adminSubtitle": "سجل التنبيهات الفورية لجميع عروض الشراء والوحدات وطلبات العملاء",
       "loading": "جاري تحميل التنبيهات...",
-      "markAllReadBtn": "علّم الكل كمقروء",
-      "viewAllBtn": "شوف الكل",
+      "markAllReadBtn": "تحديد الكل كمقروء",
+      "viewAllBtn": "عرض الكل",
       "newSectionHeader": "جديد",
       "olderSectionHeader": "أقدم",
       "emptyTitle": "لا توجد تنبيهات حتى الآن",
       "emptySubtitle": "ستظهر هنا جميع الإشعارات الخاصة بعروض الشراء وتحديثات وحداتك فور حدوثها.",
       "loadingMore": "جاري تحميل المزيد من الإشعارات...",
-      "loadMoreBtn": "تحميل المزيد"
+      "loadMoreBtn": "تحميل المزيد",
+      "allTab": "الكل",
+      "replyWhatsapp": "رد عبر واتساب",
+      "replyEmail": "رد بالإيميل",
+      "copyEmail": "نسخ الإيميل",
+      "copied": "تم النسخ",
+      "messageBodyTitle": "نص الرسالة",
+      "viewDetails": "عرض الرسالة",
+      "hideDetails": "إخفاء"
     }
   },
   "accountComponents": {
@@ -3381,7 +3389,11 @@
       "autoReplyGreeting": "أهلاً بك يا",
       "autoReplyBody": "شكراً لتواصلك مع فريق DualDealz في جورجيا. تم استلام رسالتك بنجاح وسيتواصل معك فريقنا في أقرب وقت.",
       "autoReplySummaryLabel": "الموضوع",
-      "autoReplyFooter": "يمكنك الرد مباشرة على هذه الرسالة إذا أردت إضافة أي تفاصيل أخرى."
+      "autoReplyFooter": "يمكنك الرد مباشرة على هذه الرسالة إذا أردت إضافة أي تفاصيل أخرى.",
+      "emailWhatsappBtn": "محادثة عبر واتساب",
+      "emailReplyHint": "يمكنك الرد مباشرة على هذا البريد للتواصل مع العميل.",
+      "emailMessageBoxLabel": "نص الرسالة",
+      "emailRightsText": "منصة نقل عقود التقسيط العقاري في جورجيا"
     }
   },
   "admin": {

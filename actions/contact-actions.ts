@@ -52,47 +52,42 @@ function cleanFieldLabel(raw: unknown): string {
 
 function buildBrandedEmailHeader(subtitle: string, dir: 'rtl' | 'ltr'): string {
   const align = dir === 'rtl' ? 'right' : 'left'
-  const iconPadding =
-    dir === 'rtl' ? 'padding-left: 12px;' : 'padding-right: 12px;'
 
   return `
-    <div style="background: #0a1122; padding: 20px 24px; border-bottom: 3px solid #f2a516;">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="${dir}">
-        <tr>
-          <td style="vertical-align: middle; text-align: ${align};">
-            <table role="presentation" cellpadding="0" cellspacing="0" border="0" dir="ltr" style="display: inline-table; vertical-align: middle;">
-              <tr>
-                <td style="vertical-align: middle; ${iconPadding}">
-                  <img
-                    src="${SITE_URL}/brand/dualdealz-icon-512.png"
-                    alt="DualDealz"
-                    width="38"
-                    height="38"
-                    style="display: block; width: 38px; height: 38px; border-radius: 50%;"
-                  />
-                </td>
-                <td style="vertical-align: middle; text-align: left;">
-                  <div style="font-size: 20px; font-weight: 800; letter-spacing: -0.3px; line-height: 1.1; color: #ffffff;">
-                    Dual<span style="color: #f2a516;">Dealz</span>
-                  </div>
-                  <div style="font-size: 9px; font-weight: 700; letter-spacing: 1.8px; color: #94a3b8; margin-top: 2px;">
-                    ZERO OVERPRICE
-                  </div>
-                </td>
-              </tr>
-            </table>
-          </td>
-        </tr>
-        ${
-          subtitle
-            ? `<tr>
-                <td style="padding-top: 12px; text-align: ${align}; font-size: 13px; font-weight: 600; color: #cbd5e1;">
-                  ${escapeHtml(subtitle)}
-                </td>
-              </tr>`
-            : ''
-        }
-      </table>
+    <div style="background-color: #0a1122; padding: 18px 20px; border-bottom: 3px solid #f2a516; text-align: ${align};">
+      <div dir="ltr" style="display: inline-block; text-align: ${align};">
+        <div style="font-size: 21px; font-weight: 800; letter-spacing: -0.3px; line-height: 1.15; color: #ffffff;">
+          Dual<span style="color: #f2a516;">Dealz</span>
+        </div>
+        <div style="font-size: 9px; font-weight: 700; letter-spacing: 1.8px; color: #94a3b8; margin-top: 3px;">
+          ZERO OVERPRICE
+        </div>
+      </div>
+      ${
+        subtitle
+          ? `<div style="margin-top: 10px; font-size: 12.5px; font-weight: 600; color: #cbd5e1; text-align: ${align}; word-break: break-word;">
+              ${escapeHtml(subtitle)}
+            </div>`
+          : ''
+      }
+    </div>
+  `
+}
+
+function buildStackedField(
+  label: string,
+  valueHtml: string,
+  align: 'right' | 'left',
+  isLast = false
+): string {
+  return `
+    <div style="padding: 9px 0; ${isLast ? '' : 'border-bottom: 1px solid #f1f5f9;'} text-align: ${align};">
+      <div style="font-size: 11px; font-weight: 700; color: #64748b; margin-bottom: 3px;">
+        ${escapeHtml(label)}
+      </div>
+      <div style="font-size: 13.5px; font-weight: 700; color: #0f1d40; word-break: break-word; overflow-wrap: anywhere;">
+        ${valueHtml}
+      </div>
     </div>
   `
 }
@@ -267,76 +262,45 @@ export async function submitContactFormAction(
     const phoneLbl = cleanFieldLabel(pageDict.phoneLabel)
     const emailLbl = cleanFieldLabel(pageDict.emailLabel)
     const subjectLbl = cleanFieldLabel(pageDict.subjectLabel)
+    const messageLbl =
+      cDict.emailMessageBoxLabel || cleanFieldLabel(pageDict.messageLabel)
     const escapedMessage = escapeHtml(message).replace(/\n/g, '<br />')
 
     const adminHtml = `
-      <div dir="${dir}" style="background-color: #f4f6fb; padding: 24px 12px; font-family: ${fontFamily}; color: #0f1d40;">
-        <div style="max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 18px rgba(15, 29, 64, 0.06);">
-          ${buildBrandedEmailHeader(cDict.adminEmailHeader || cleanSubject, dir)}
+      <div dir="${dir}" style="background-color: #f4f6fb; padding: 12px 6px; font-family: ${fontFamily}; color: #0f1d40; width: 100%; box-sizing: border-box;">
+        <div style="width: 100%; max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; overflow: hidden; box-sizing: border-box;">
+          ${buildBrandedEmailHeader(cleanSubject, dir)}
 
-          <div style="padding: 24px; text-align: ${align}; font-size: 14px; line-height: 1.75;">
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="${dir}" style="border-collapse: collapse; margin-bottom: 18px; border: 1px solid #edf2f7; border-radius: 12px;">
-              <tr>
-                <td style="padding: 10px 14px; border-bottom: 1px solid #f1f5f9; color: #64748b; font-weight: 700; width: 34%; vertical-align: top; text-align: ${align};">
-                  ${escapeHtml(nameLbl)}
-                </td>
-                <td style="padding: 10px 14px; border-bottom: 1px solid #f1f5f9; color: #0f1d40; font-weight: 700; vertical-align: top; text-align: ${align};">
-                  ${escapeHtml(name)}
-                </td>
-              </tr>
-              <tr>
-                <td style="padding: 10px 14px; border-bottom: 1px solid #f1f5f9; color: #64748b; font-weight: 700; vertical-align: top; text-align: ${align};">
-                  ${escapeHtml(phoneLbl)}
-                </td>
-                <td style="padding: 10px 14px; border-bottom: 1px solid #f1f5f9; vertical-align: top; text-align: ${align};">
-                  <a href="https://wa.me/${senderWaDigits}" style="color: #007a5a; font-weight: 700; text-decoration: none; direction: ltr; unicode-bidi: embed;">
-                    ${escapeHtml(phoneCheck.e164)}
-                  </a>
-                </td>
-              </tr>
+          <div style="padding: 16px 18px; text-align: ${align}; box-sizing: border-box;">
+            ${buildStackedField(nameLbl, escapeHtml(name), align)}
+            ${buildStackedField(
+              phoneLbl,
+              `<a href="https://wa.me/${senderWaDigits}" style="color: #007a5a; text-decoration: none; direction: ltr; unicode-bidi: embed;">${escapeHtml(phoneCheck.e164)}</a>`,
+              align
+            )}
+            ${
+              email
+                ? buildStackedField(
+                    emailLbl,
+                    `<a href="mailto:${escapeHtml(email)}" style="color: #2563eb; text-decoration: none; direction: ltr; unicode-bidi: embed; word-break: break-all;">${escapeHtml(email)}</a>`,
+                    align
+                  )
+                : ''
+            }
+            ${buildStackedField(subjectLbl, escapeHtml(cleanSubject), align, true)}
+
+            <div style="margin-top: 14px; padding-top: 12px; border-top: 1px solid #f1f5f9;">
               ${
-                email
-                  ? `<tr>
-                      <td style="padding: 10px 14px; border-bottom: 1px solid #f1f5f9; color: #64748b; font-weight: 700; vertical-align: top; text-align: ${align};">
-                        ${escapeHtml(emailLbl)}
-                      </td>
-                      <td style="padding: 10px 14px; border-bottom: 1px solid #f1f5f9; vertical-align: top; text-align: ${align};">
-                        <a href="mailto:${escapeHtml(email)}" style="color: #2563eb; text-decoration: none; direction: ltr; unicode-bidi: embed;">
-                          ${escapeHtml(email)}
-                        </a>
-                      </td>
-                    </tr>`
+                messageLbl
+                  ? `<div style="font-size: 11px; font-weight: 700; color: #64748b; margin-bottom: 6px; text-align: ${align};">
+                      ${escapeHtml(messageLbl)}
+                    </div>`
                   : ''
               }
-              <tr>
-                <td style="padding: 10px 14px; color: #64748b; font-weight: 700; vertical-align: top; text-align: ${align};">
-                  ${escapeHtml(subjectLbl)}
-                </td>
-                <td style="padding: 10px 14px; color: #0f1d40; font-weight: 600; vertical-align: top; text-align: ${align};">
-                  ${escapeHtml(cleanSubject)}
-                </td>
-              </tr>
-            </table>
-
-            <div style="margin-bottom: 8px; font-size: 12px; font-weight: 700; color: #64748b; text-align: ${align};">
-              ${escapeHtml(cDict.emailMessageBoxLabel)}
+              <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; color: #0f172a; font-size: 13.5px; line-height: 1.8; text-align: ${align}; word-break: break-word; overflow-wrap: anywhere;">
+                ${escapedMessage}
+              </div>
             </div>
-            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; color: #0f172a; font-size: 14px; line-height: 1.85; text-align: ${align};">
-              ${escapedMessage}
-            </div>
-
-            <div style="margin-top: 20px; text-align: ${align};">
-              <a
-                href="https://wa.me/${senderWaDigits}"
-                style="display: inline-block; background: #007a5a; color: #ffffff; text-decoration: none; font-size: 13px; font-weight: 700; padding: 10px 18px; border-radius: 10px;"
-              >
-                ${escapeHtml(cDict.emailWhatsappBtn)}
-              </a>
-            </div>
-          </div>
-
-          <div style="background: #f8fafc; border-top: 1px solid #e2e8f0; padding: 14px 24px; font-size: 12px; color: #64748b; text-align: ${align};">
-            ${escapeHtml(cDict.emailReplyHint)}
           </div>
         </div>
       </div>
@@ -346,7 +310,7 @@ export async function submitContactFormAction(
       to: targetInbox,
       replyTo: email || undefined,
       senderName: 'DualDealz',
-      subject: `${cDict.adminEmailSubjectPrefix} ${cleanSubject} — ${name}`,
+      subject: `DualDealz — ${cleanSubject} (${name})`,
       html: adminHtml,
     })
 
@@ -380,48 +344,55 @@ export async function submitContactFormAction(
           ? `${rawGreeting.replace(/,+\s*$/, '')}, ${name}!`
           : `${rawGreeting.replace(/[,،]+\s*$/, '')} ${name}${dir === 'rtl' ? '،' : ','}`
 
+      const whatsappBtnText =
+        cDict.emailWhatsappBtn || cleanFieldLabel(pageDict.whatsappTitle)
+
       const visitorHtml = `
-        <div dir="${dir}" style="background-color: #f4f6fb; padding: 24px 12px; font-family: ${fontFamily}; color: #0f1d40;">
-          <div style="max-width: 580px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 18px rgba(15, 29, 64, 0.06);">
+        <div dir="${dir}" style="background-color: #f4f6fb; padding: 12px 6px; font-family: ${fontFamily}; color: #0f1d40; width: 100%; box-sizing: border-box;">
+          <div style="width: 100%; max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; overflow: hidden; box-sizing: border-box;">
             ${buildBrandedEmailHeader('', dir)}
 
-            <div style="padding: 26px 24px; text-align: ${align}; font-size: 14px; line-height: 1.85;">
-              <h2 style="margin: 0 0 12px 0; color: #007a5a; font-size: 19px; font-weight: 800; text-align: ${align};">
+            <div style="padding: 18px 18px; text-align: ${align}; font-size: 13.5px; line-height: 1.8; box-sizing: border-box;">
+              <h2 style="margin: 0 0 10px 0; color: #007a5a; font-size: 17px; font-weight: 800; text-align: ${align}; word-break: break-word;">
                 ${escapeHtml(greetingLine)}
               </h2>
-              <p style="margin: 0 0 18px 0; color: #334155; text-align: ${align};">
+              <p style="margin: 0 0 14px 0; color: #334155; text-align: ${align}; word-break: break-word;">
                 ${escapeHtml(cDict.autoReplyBody)}
               </p>
 
-              <div style="margin: 18px 0; padding: 16px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; text-align: ${align};">
-                <p style="margin: 0 0 8px 0; font-size: 12px; color: #64748b;">
+              <div style="margin: 14px 0; padding: 12px 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; text-align: ${align}; word-break: break-word; overflow-wrap: anywhere;">
+                <p style="margin: 0 0 6px 0; font-size: 11.5px; color: #64748b;">
                   <strong>${escapeHtml(cDict.autoReplySummaryLabel || subjectLbl)}:</strong> ${escapeHtml(cleanSubject)}
                 </p>
-                <div style="margin: 0; color: #0f172a; font-size: 14px; line-height: 1.8;">
+                <div style="margin: 0; color: #0f172a; font-size: 13.5px; line-height: 1.8;">
                   ${escapedMessage}
                 </div>
               </div>
 
-              <p style="margin: 18px 0 0 0; font-size: 13px; color: #475569; text-align: ${align};">
+              <p style="margin: 14px 0 0 0; font-size: 12.5px; color: #475569; text-align: ${align}; word-break: break-word;">
                 ${escapeHtml(cDict.autoReplyFooter)}
               </p>
 
               ${
-                siteWaDigits
-                  ? `<div style="margin-top: 20px; text-align: ${align};">
+                siteWaDigits && whatsappBtnText
+                  ? `<div style="margin-top: 16px; text-align: ${align};">
                       <a
                         href="https://wa.me/${siteWaDigits}"
-                        style="display: inline-block; background: #007a5a; color: #ffffff; text-decoration: none; font-size: 13px; font-weight: 700; padding: 10px 18px; border-radius: 10px;"
+                        style="display: inline-block; background: #007a5a; color: #ffffff; text-decoration: none; font-size: 12.5px; font-weight: 700; padding: 10px 18px; border-radius: 8px;"
                       >
-                        ${escapeHtml(cDict.emailWhatsappBtn)}
+                        ${escapeHtml(whatsappBtnText)}
                       </a>
                     </div>`
                   : ''
               }
             </div>
 
-            <div style="background: #f8fafc; border-top: 1px solid #e2e8f0; padding: 14px 24px; font-size: 11.5px; color: #64748b; text-align: ${align};">
-              <div>${escapeHtml(cDict.emailRightsText)}</div>
+            <div style="background: #f8fafc; border-top: 1px solid #e2e8f0; padding: 12px 18px; font-size: 11px; color: #64748b; text-align: ${align}; word-break: break-word;">
+              ${
+                cDict.emailRightsText
+                  ? `<div>${escapeHtml(cDict.emailRightsText)}</div>`
+                  : ''
+              }
               <div style="margin-top: 4px; direction: ltr; unicode-bidi: embed;">
                 <a href="${SITE_URL}" style="color: #007a5a; text-decoration: none; font-weight: 700;">dualdealz.com</a>
                 &nbsp;·&nbsp;

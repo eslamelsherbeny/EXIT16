@@ -1485,7 +1485,15 @@
       "emptyTitle": "No notifications yet",
       "emptySubtitle": "All updates regarding your purchase offers and listed units will appear here.",
       "loadingMore": "Loading more notifications...",
-      "loadMoreBtn": "Load more"
+      "loadMoreBtn": "Load more",
+      "allTab": "All",
+      "replyWhatsapp": "Reply on WhatsApp",
+      "replyEmail": "Reply by Email",
+      "copyEmail": "Copy Email",
+      "copied": "Copied",
+      "messageBodyTitle": "Message",
+      "viewDetails": "Read message",
+      "hideDetails": "Hide"
     }
   },
   "accountComponents": {
@@ -3570,7 +3578,11 @@
       "autoReplyGreeting": "Hello",
       "autoReplyBody": "Thank you for reaching out to DualDealz. Our team in Georgia has received your message and will get back to you shortly.",
       "autoReplySummaryLabel": "Subject",
-      "autoReplyFooter": "You can reply directly to this email if you would like to add any extra details."
+      "autoReplyFooter": "You can reply directly to this email if you would like to add any extra details.",
+      "emailWhatsappBtn": "Chat on WhatsApp",
+      "emailReplyHint": "You can reply directly to this email to reach the sender.",
+      "emailMessageBoxLabel": "Message",
+      "emailRightsText": "Installment Property Transfers in Georgia"
     }
   },
   "admin": {

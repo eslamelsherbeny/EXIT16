@@ -25,8 +25,11 @@ import {
 import { getLocalizedGeorgiaAreaName } from '@/components/shared/georgia-areas'
 import { useTranslation, type LocaleCode } from '@/lib/i18n'
 
+// الصفحة الأولى 8 وحدات + كارت الإعلان = 9 كروت (3 صفوف متوازنة)، وباقي الصفحات 9 وحدات
+const FIRST_PAGE_SIZE = 8
 const PAGE_SIZE = 9
 const FAVORITES_STORAGE_KEY = 'darak_favorites'
+const SAVED_SEARCHES_KEY = 'dualdealz_saved_searches'
 
 export default function OpportunitiesPage() {
   const { t: dict, locale, dir, siteSettings } = useTranslation()
@@ -35,9 +38,17 @@ export default function OpportunitiesPage() {
   const t = dict.opportunitiesPage
   const uT = t.ui
 
-  const rawCommPct = Number(siteSettings?.buyerCommission)
+  // نسبة العمولة الافتراضية موحّدة (1.25%) مع دعم القيمة 0% بشكل صحيح
+  const rawCommVal = siteSettings?.buyerCommission
+  const parsedCommPct = Number(rawCommVal)
   const commissionRate =
-    Number.isFinite(rawCommPct) && rawCommPct >= 0 ? rawCommPct / 100 : 0.03
+    rawCommVal !== undefined &&
+    rawCommVal !== null &&
+    String(rawCommVal).trim() !== '' &&
+    Number.isFinite(parsedCommPct) &&
+    parsedCommPct >= 0
+      ? parsedCommPct / 100
+      : 0.0125
 
   const localizedTypes = useMemo(
     () => getLocalizedUnitTypes(dict, activeLocale),
@@ -51,7 +62,7 @@ export default function OpportunitiesPage() {
 
   const [viewMode, setViewMode] = useState<'list' | 'map2d' | 'map3d'>('list')
   const [openPanel, setOpenPanel] = useState<
-    null | 'type' | 'price' | 'rooms' | 'area' | 'commute' | 'more'
+    null | 'type' | 'price' | 'rooms' | 'area' | 'more'
   >(null)
   const [savedSearchToast, setSavedSearchToast] = useState(false)
 
@@ -81,9 +92,6 @@ export default function OpportunitiesPage() {
     rooms: '',
     minArea: '',
     maxArea: '',
-    commuteDest: '',
-    commuteMode: 'car',
-    commuteMinutes: '20',
     vipTier: '',
     bathrooms: '',
     minFloor: '',
@@ -196,11 +204,20 @@ export default function OpportunitiesPage() {
         else if (fLower.includes('panoramic'))
           updateSivrceFilter('quickTag', 'luxury')
       }
-      if (roomsParam) updateSivrceFilter('rooms', roomsParam)
-      if (minPriceParam) updateSivrceFilter('minPrice', minPriceParam)
+      if (roomsParam) {
+        const cleanRooms = toEnglishDigits(roomsParam).replace(/[^0-9]/g, '')
+        if (cleanRooms) updateSivrceFilter('rooms', cleanRooms)
+      }
+      if (minPriceParam) {
+        const cleanMin = toEnglishDigits(minPriceParam).replace(/[^0-9]/g, '')
+        if (cleanMin) updateSivrceFilter('minPrice', cleanMin)
+      }
       if (maxPriceParam) {
-        updateSivrceFilter('maxPrice', maxPriceParam)
-        setMaxCash(maxPriceParam)
+        const cleanMax = toEnglishDigits(maxPriceParam).replace(/[^0-9]/g, '')
+        if (cleanMax) {
+          updateSivrceFilter('maxPrice', cleanMax)
+          setMaxCash(cleanMax)
+        }
       }
       if (maxContractParam) {
         const cleanMaxContract = toEnglishDigits(maxContractParam).replace(
@@ -209,8 +226,20 @@ export default function OpportunitiesPage() {
         )
         if (cleanMaxContract) setMaxContractPrice(cleanMaxContract)
       }
-      if (minAreaParam) updateSivrceFilter('minArea', minAreaParam)
-      if (maxAreaParam) updateSivrceFilter('maxArea', maxAreaParam)
+      if (minAreaParam) {
+        const cleanMinArea = toEnglishDigits(minAreaParam).replace(
+          /[^0-9]/g,
+          ''
+        )
+        if (cleanMinArea) updateSivrceFilter('minArea', cleanMinArea)
+      }
+      if (maxAreaParam) {
+        const cleanMaxArea = toEnglishDigits(maxAreaParam).replace(
+          /[^0-9]/g,
+          ''
+        )
+        if (cleanMaxArea) updateSivrceFilter('maxArea', cleanMaxArea)
+      }
       if (delivParam === 'Under Construction') {
         setDeliveryStatusIdx(2)
         updateSivrceFilter('quickTag', 'under_const')
@@ -235,6 +264,56 @@ export default function OpportunitiesPage() {
       } catch {}
       return next
     })
+  }
+
+  const handleSaveSearch = () => {
+    try {
+      const params = new URLSearchParams()
+      if (search.trim()) params.set('q', search.trim())
+      if (areaQuery.trim()) params.set('area', areaQuery.trim())
+      if (sivrceFilters.propertyType)
+        params.set('type', sivrceFilters.propertyType)
+      if (sivrceFilters.vipTier === 'SUPER VIP') params.set('tier', 'super_vip')
+      else if (sivrceFilters.vipTier === '+VIP') params.set('tier', 'vip_plus')
+      if (selectedFeature) params.set('feature', selectedFeature)
+      if (sivrceFilters.rooms) params.set('rooms', sivrceFilters.rooms)
+      if (sivrceFilters.minPrice) params.set('minPrice', sivrceFilters.minPrice)
+      if (maxCash || sivrceFilters.maxPrice)
+        params.set('maxPrice', maxCash || sivrceFilters.maxPrice)
+      if (maxContractPrice) params.set('maxContract', maxContractPrice)
+      if (sivrceFilters.minArea) params.set('minArea', sivrceFilters.minArea)
+      if (sivrceFilters.maxArea) params.set('maxArea', sivrceFilters.maxArea)
+      if (deliveryStatusIdx === 1) params.set('delivery', 'Ready to Move')
+      else if (deliveryStatusIdx === 2)
+        params.set('delivery', 'Under Construction')
+      if (strictDateSort) params.set('sort', 'newest')
+
+      const qs = params.toString()
+      const relativeUrl = qs ? `/opportunities?${qs}` : '/opportunities'
+      const fullUrl =
+        typeof window !== 'undefined'
+          ? `${window.location.origin}${relativeUrl}`
+          : relativeUrl
+
+      if (typeof window !== 'undefined') {
+        window.history.replaceState({}, '', relativeUrl)
+        const existingRaw = localStorage.getItem(SAVED_SEARCHES_KEY)
+        const existing = existingRaw ? JSON.parse(existingRaw) : []
+        const list = Array.isArray(existing) ? existing : []
+        const updated = [
+          {
+            url: relativeUrl,
+            savedAt: new Date().toISOString(),
+          },
+          ...list.filter((item: any) => item?.url !== relativeUrl),
+        ].slice(0, 10)
+        localStorage.setItem(SAVED_SEARCHES_KEY, JSON.stringify(updated))
+        navigator.clipboard?.writeText(fullUrl).catch(() => {})
+      }
+    } catch {}
+
+    setSavedSearchToast(true)
+    setTimeout(() => setSavedSearchToast(false), 2500)
   }
 
   useEffect(() => {
@@ -343,9 +422,6 @@ export default function OpportunitiesPage() {
       rooms: '',
       minArea: '',
       maxArea: '',
-      commuteDest: '',
-      commuteMode: 'car',
-      commuteMinutes: '20',
       vipTier: '',
       bathrooms: '',
       minFloor: '',
@@ -364,30 +440,29 @@ export default function OpportunitiesPage() {
     }
   }
 
+  // عدّ الفلاتر النشطة بدون تكرار (السعر الأقصى والغرف بيتعدّوا مرة واحدة فقط)
   const activeFilterCount = useMemo(() => {
     let count = 0
     if (negotiable) count++
     if (areaQuery.trim()) count++
     if (selectedFeature.trim()) count++
-    if (maxCash.trim()) count++
+    if (maxCash.trim() || sivrceFilters.maxPrice.trim()) count++
+    if (sivrceFilters.minPrice.trim()) count++
     if (maxInstallment.trim()) count++
     if (maxContractPrice.trim()) count++
     if (selectedTypes.length > 0) count += selectedTypes.length
+    else if (sivrceFilters.propertyType) count++
     if (deliveryStatusIdx !== 0) count++
     if (deliveryYearIdx !== 0) count++
     if (contractYearIdx !== 0) count++
-    if (minRoomsIdx !== 0) count++
-    if (sivrceFilters.propertyType) count++
-    if (sivrceFilters.rooms) count++
-    if (sivrceFilters.minPrice) count++
-    if (sivrceFilters.maxPrice) count++
-    if (sivrceFilters.minArea) count++
-    if (sivrceFilters.maxArea) count++
+    if (sivrceFilters.rooms || minRoomsIdx !== 0) count++
+    if (sivrceFilters.minArea.trim()) count++
+    if (sivrceFilters.maxArea.trim()) count++
     if (sivrceFilters.vipTier) count++
     if (sivrceFilters.condition) count++
     if (sivrceFilters.bathrooms) count++
-    if (sivrceFilters.minFloor) count++
-    if (sivrceFilters.maxFloor) count++
+    if (sivrceFilters.minFloor.trim()) count++
+    if (sivrceFilters.maxFloor.trim()) count++
     return count
   }, [
     negotiable,
@@ -672,10 +747,17 @@ export default function OpportunitiesPage() {
   ])
 
   const availableUnitsCount = visibleProperties.length
-  const totalPages = Math.max(1, Math.ceil(visibleProperties.length / PAGE_SIZE))
+  const totalPages =
+    availableUnitsCount <= FIRST_PAGE_SIZE
+      ? 1
+      : 1 + Math.ceil((availableUnitsCount - FIRST_PAGE_SIZE) / PAGE_SIZE)
   const safeCurrentPage = Math.min(currentPage, totalPages)
-  const startIndex = (safeCurrentPage - 1) * PAGE_SIZE
-  const endIndex = Math.min(startIndex + PAGE_SIZE, visibleProperties.length)
+  const startIndex =
+    safeCurrentPage === 1
+      ? 0
+      : FIRST_PAGE_SIZE + (safeCurrentPage - 2) * PAGE_SIZE
+  const currentLimit = safeCurrentPage === 1 ? FIRST_PAGE_SIZE : PAGE_SIZE
+  const endIndex = Math.min(startIndex + currentLimit, availableUnitsCount)
 
   const displayedProperties = useMemo(() => {
     return visibleProperties.slice(startIndex, endIndex)
@@ -796,7 +878,7 @@ export default function OpportunitiesPage() {
           activeFilterCount={activeFilterCount}
           availableUnitsCount={availableUnitsCount}
           savedSearchToast={savedSearchToast}
-          setSavedSearchToast={setSavedSearchToast}
+          onSaveSearch={handleSaveSearch}
           setViewMode={setViewMode}
           clearAll={clearAll}
         />

@@ -220,7 +220,7 @@ export function UnitDetailsHeader({
 
       <header className="mt-4 flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
         <div className="text-start">
-          <h1 className="text-2xl font-extrabold tracking-tight text-[var(--brand-navy,#0a1122)] sm:text-3xl">
+          <h1 className="text-2xl font-extrabold tracking-tight text-[var(--brand-navy,#0f1d40)] sm:text-3xl">
             {computedUnit.projectName}
           </h1>
           <p className="mt-1 text-xs text-gray-500 sm:text-sm">
@@ -235,7 +235,7 @@ export function UnitDetailsHeader({
               type="button"
               onClick={onCopyCode}
               title={t.copyCodeTitle}
-              className="inline-flex items-center gap-1.5 rounded-md border border-gray-200 bg-white px-2.5 py-1 font-mono text-[11px] text-gray-500 transition hover:border-gray-300 hover:text-[var(--brand-navy,#0a1122)]"
+              className="inline-flex items-center gap-1.5 rounded-md border border-gray-200 bg-white px-2.5 py-1 font-mono text-[11px] text-gray-500 transition hover:border-gray-300 hover:text-[var(--brand-navy,#0f1d40)]"
             >
               <span dir="ltr">{computedUnit.code}</span>
               <Copy className="size-3 text-gray-400" />
@@ -254,8 +254,8 @@ export function UnitDetailsHeader({
             )}
 
             {allowOnlineViewing && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-[11px] font-extrabold text-[#2563eb]">
-                <Video className="size-3.5" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#0f1d40]/15 bg-[#0f1d40]/5 px-3 py-1 text-[11px] font-extrabold text-[#0f1d40]">
+                <Video className="size-3.5 text-[#e06d10]" />
                 <span>{uiL.onlineViewingBadge}</span>
               </span>
             )}
@@ -263,7 +263,7 @@ export function UnitDetailsHeader({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span className="rounded-full bg-[#e6f4f9] px-3 py-1 text-[11px] font-bold text-[var(--brand-primary,#007a5a)]">
+          <span className="rounded-full bg-[#eaf8f2] px-3 py-1 text-[11px] font-bold text-[var(--brand-primary,#007a5a)]">
             {t.verifiedBadge}
           </span>
           {computedUnit.isUnderContractDeal ? (
@@ -273,15 +273,15 @@ export function UnitDetailsHeader({
             </span>
           ) : (
             computedUnit.hasActiveOffer && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-orange-200 bg-orange-50 px-3 py-1 text-[11px] font-extrabold text-orange-800">
-                <Flame className="size-3.5 fill-orange-500 text-orange-600" />
+              <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-[11px] font-extrabold text-amber-800">
+                <Flame className="size-3.5 fill-[#f2a516] text-[#e06d10]" />
                 <span>{t.activeOfferBadge}</span>
               </span>
             )
           )}
           {computedUnit.featured && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-amber-200/60 bg-amber-50 px-3 py-1 text-[11px] font-bold text-amber-700">
-              <Star className="size-3 fill-amber-400 text-amber-500" />
+            <span className="inline-flex items-center gap-1 rounded-full border border-amber-200/70 bg-amber-50 px-3 py-1 text-[11px] font-bold text-amber-700">
+              <Star className="size-3 fill-[#f2a516] text-[#e06d10]" />
               <span>{t.featuredBadge}</span>
             </span>
           )}
@@ -475,9 +475,9 @@ export function UnitSpecsAndDescription({
               key={`${spec.label}-${idx}`}
               className="flex flex-col justify-between rounded-[18px] border border-gray-200/85 bg-white p-4 text-start shadow-2xs transition hover:border-[#007a5a]/40 hover:shadow-xs"
             >
-              <IconComponent className="size-4 text-[#2563eb]" />
+              <IconComponent className="size-4 text-[#007a5a]" />
               <div className="mt-3">
-                <strong className="block text-sm font-black text-[var(--brand-navy,#0a1122)] sm:text-base">
+                <strong className="block text-sm font-black text-[var(--brand-navy,#0f1d40)] sm:text-base">
                   {spec.value}
                 </strong>
                 <span className="mt-0.5 block text-[11px] font-medium text-gray-400">
@@ -491,7 +491,7 @@ export function UnitSpecsAndDescription({
 
       {(videoUrl || tour3dUrl) && (
         <section className="mt-4 rounded-[20px] border border-gray-200/85 bg-white p-5 text-start shadow-2xs sm:p-6">
-          <h2 className="text-sm font-black text-[var(--brand-navy,#0a1122)] sm:text-base">
+          <h2 className="text-sm font-black text-[var(--brand-navy,#0f1d40)] sm:text-base">
             {uiL.videoAnd3dTitle}
           </h2>
 
@@ -514,7 +514,7 @@ export function UnitSpecsAndDescription({
                 href={videoUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex h-10 items-center gap-2 rounded-xl bg-red-600 px-4 text-xs font-extrabold text-white shadow-2xs transition hover:bg-red-700"
+                className="inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-4 text-xs font-extrabold text-white shadow-2xs transition hover:brightness-105"
               >
                 <Play className="size-3.5 fill-current" />
                 <span>{uiL.watchVideoBtn}</span>
@@ -527,9 +527,9 @@ export function UnitSpecsAndDescription({
                 href={tour3dUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex h-10 items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 text-xs font-extrabold text-[#2563eb] transition hover:bg-blue-100"
+                className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#0f1d40]/15 bg-[#0f1d40]/5 px-4 text-xs font-extrabold text-[#0f1d40] transition hover:bg-[#0f1d40]/10"
               >
-                <Box className="size-4" />
+                <Box className="size-4 text-[#e06d10]" />
                 <span>{uiL.open3dTourBtn}</span>
                 <ExternalLink className="size-3" />
               </a>
@@ -539,7 +539,7 @@ export function UnitSpecsAndDescription({
       )}
 
       <section className="mt-4 rounded-[20px] border border-gray-200/85 bg-white p-5 text-start shadow-2xs sm:p-6">
-        <h2 className="text-sm font-black text-[var(--brand-navy,#0a1122)] sm:text-base">
+        <h2 className="text-sm font-black text-[var(--brand-navy,#0f1d40)] sm:text-base">
           {uiL.descriptionTitle}
         </h2>
         <p className="mt-2.5 whitespace-pre-line text-xs leading-[1.9] text-gray-600 sm:text-[13.5px]">
@@ -549,7 +549,7 @@ export function UnitSpecsAndDescription({
 
       {matchedGroups.length > 0 && (
         <section className="mt-4 rounded-[20px] border border-gray-200/85 bg-white p-5 text-start shadow-2xs sm:p-6">
-          <h2 className="text-base font-black text-[var(--brand-navy,#0a1122)] sm:text-lg">
+          <h2 className="text-base font-black text-[var(--brand-navy,#0f1d40)] sm:text-lg">
             {uiL.featuresTitle}
           </h2>
 
@@ -565,9 +565,9 @@ export function UnitSpecsAndDescription({
                     return (
                       <span
                         key={`${group.key}-${item.id}`}
-                        className="inline-flex items-center gap-2 rounded-full border border-slate-200/90 bg-white px-4 py-2 text-xs font-bold text-[#0f1d40] shadow-2xs transition hover:border-[#2563eb]/40 hover:bg-blue-50/20"
+                        className="inline-flex items-center gap-2 rounded-full border border-slate-200/90 bg-white px-4 py-2 text-xs font-bold text-[#0f1d40] shadow-2xs transition hover:border-[#007a5a]/40 hover:bg-[#eaf8f2]/40"
                       >
-                        <ItemIcon className="size-4 shrink-0 text-[#2563eb]" />
+                        <ItemIcon className="size-4 shrink-0 text-[#007a5a]" />
                         <span>{item.label}</span>
                       </span>
                     )
@@ -580,22 +580,22 @@ export function UnitSpecsAndDescription({
       )}
 
       <section className="mt-4 rounded-[20px] border border-gray-200/85 bg-white p-5 text-start shadow-2xs sm:p-6">
-        <div className="flex items-center gap-1.5 text-[11px] font-extrabold tracking-wider text-[#2563eb] uppercase">
+        <div className="flex items-center gap-1.5 text-[11px] font-extrabold tracking-wider text-[#e06d10] uppercase">
           <Sparkles className="size-3.5" />
           <span>{uiL.scoreHeader}</span>
         </div>
 
         <div className="mt-3 flex items-center gap-4">
-          <div className="relative flex size-16 shrink-0 items-center justify-center rounded-full border-[4px] border-[#2563eb] bg-blue-50/40">
+          <div className="relative flex size-16 shrink-0 items-center justify-center rounded-full border-[4px] border-[#007a5a] bg-[#eaf8f2]/60">
             <div className="text-center leading-none">
-              <strong className="block text-lg font-black text-[#0a1122]">
+              <strong className="block text-lg font-black text-[#0f1d40]">
                 {dealScore}
               </strong>
               <span className="text-[9px] font-bold text-gray-400">/100</span>
             </div>
           </div>
           <div>
-            <h3 className="text-sm font-black text-[#0a1122] sm:text-base">
+            <h3 className="text-sm font-black text-[#0f1d40] sm:text-base">
               {dealScore >= 85 ? uiL.excellentDeal : uiL.veryGoodDeal}
             </h3>
             <p className="mt-0.5 text-[11px] font-semibold text-gray-400 uppercase">
@@ -618,7 +618,7 @@ export function UnitSpecsAndDescription({
             </div>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-gray-100">
               <div
-                className="h-full rounded-full bg-[#2563eb]"
+                className="h-full rounded-full bg-[#007a5a]"
                 style={{ width: `${priceScoreBar}%` }}
               />
             </div>
@@ -629,13 +629,13 @@ export function UnitSpecsAndDescription({
               <span className="font-semibold text-gray-600">
                 {uiL.locationRating}
               </span>
-              <strong dir="ltr" className="font-extrabold text-[#0a1122]">
+              <strong dir="ltr" className="font-extrabold text-[#0f1d40]">
                 {locationScoreBar}/100
               </strong>
             </div>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-gray-100">
               <div
-                className="h-full rounded-full bg-[#2563eb]"
+                className="h-full rounded-full bg-[#0f1d40]"
                 style={{ width: `${locationScoreBar}%` }}
               />
             </div>
@@ -646,13 +646,13 @@ export function UnitSpecsAndDescription({
               <span className="font-semibold text-gray-600">
                 {uiL.conditionAndDelivery}
               </span>
-              <strong className="font-extrabold text-[#0a1122]">
+              <strong className="font-extrabold text-[#0f1d40]">
                 {computedUnit.deliveryYear}
               </strong>
             </div>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-gray-100">
               <div
-                className="h-full rounded-full bg-[#2563eb]"
+                className="h-full rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10]"
                 style={{ width: `${conditionScoreBar}%` }}
               />
             </div>
@@ -667,7 +667,18 @@ export function UnitFinancialsCard({ computedUnit, onMakeOffer }: any) {
   const { t: dict, siteSettings } = useTranslation()
   const uiL = dict.unitDetailsPage.uiLabels
   const oT = (dict.accountPages?.offers as Record<string, any>) || {}
-  const commPctDisplay = Number(siteSettings?.buyerCommission) || 1.25
+
+  // قراءة نسبة العمولة مع دعم القيمة 0% بشكل صحيح
+  const rawComm = siteSettings?.buyerCommission
+  const parsedComm = Number(rawComm)
+  const commPctDisplay =
+    rawComm !== undefined &&
+    rawComm !== null &&
+    String(rawComm).trim() !== '' &&
+    Number.isFinite(parsedComm) &&
+    parsedComm >= 0
+      ? parsedComm
+      : 1.25
 
   return (
     <>
@@ -677,7 +688,7 @@ export function UnitFinancialsCard({ computedUnit, onMakeOffer }: any) {
             <p className="text-xs font-bold text-gray-500">
               {uiL.finRequiredCashNow}
             </p>
-            <p className="mt-1 flex items-baseline gap-1.5 text-3xl font-extrabold tracking-tight text-[var(--brand-navy,#0a1122)] tabular-nums sm:text-[36px]">
+            <p className="mt-1 flex items-baseline gap-1.5 text-3xl font-extrabold tracking-tight text-[var(--brand-navy,#0f1d40)] tabular-nums sm:text-[36px]">
               <span dir="ltr">
                 {computedUnit.requiredCash.toLocaleString('en-US')}
               </span>
@@ -745,7 +756,7 @@ export function UnitFinancialsCard({ computedUnit, onMakeOffer }: any) {
             <span className="font-medium text-gray-500">
               {uiL.finRemainingToDev}
             </span>
-            <strong className="text-sm font-black text-[var(--brand-navy,#0a1122)] tabular-nums sm:text-base">
+            <strong className="text-sm font-black text-[var(--brand-navy,#0f1d40)] tabular-nums sm:text-base">
               <span dir="ltr">
                 {computedUnit.remainingToDeveloper.toLocaleString('en-US')}
               </span>{' '}
@@ -757,7 +768,7 @@ export function UnitFinancialsCard({ computedUnit, onMakeOffer }: any) {
             <span className="font-medium text-gray-500">
               {uiL.finInstallment}
             </span>
-            <strong className="text-sm font-black text-[var(--brand-navy,#0a1122)] tabular-nums sm:text-base">
+            <strong className="text-sm font-black text-[var(--brand-navy,#0f1d40)] tabular-nums sm:text-base">
               <span dir="ltr">
                 {computedUnit.installmentAmount.toLocaleString('en-US')}
               </span>{' '}
@@ -769,7 +780,7 @@ export function UnitFinancialsCard({ computedUnit, onMakeOffer }: any) {
             <span className="font-medium text-gray-500">
               {uiL.finRemainingMonthsLabel}
             </span>
-            <strong className="text-sm font-black text-[var(--brand-navy,#0a1122)]">
+            <strong className="text-sm font-black text-[var(--brand-navy,#0f1d40)]">
               {computedUnit.remainingInstallmentMonths > 0
                 ? `${computedUnit.remainingInstallmentMonths} ${uiL.finMonthsWord}`
                 : uiL.finFullyPaid}
@@ -778,7 +789,7 @@ export function UnitFinancialsCard({ computedUnit, onMakeOffer }: any) {
 
           <div className="flex items-center justify-between px-5 py-3.5">
             <span className="font-medium text-gray-500">{uiL.finDelivery}</span>
-            <strong className="text-sm font-black text-[var(--brand-navy,#0a1122)]">
+            <strong className="text-sm font-black text-[var(--brand-navy,#0f1d40)]">
               {computedUnit.deliveryYear}
             </strong>
           </div>
@@ -801,10 +812,10 @@ export function UnitFinancialsCard({ computedUnit, onMakeOffer }: any) {
           </div>
 
           <div className="flex items-center justify-between bg-[#f1f5f9] px-5 py-4">
-            <span className="font-extrabold text-[var(--brand-navy,#0a1122)]">
+            <span className="font-extrabold text-[var(--brand-navy,#0f1d40)]">
               {uiL.finTotalRequiredNow}
             </span>
-            <strong className="text-base font-black text-[var(--brand-navy,#0a1122)] tabular-nums sm:text-lg">
+            <strong className="text-base font-black text-[var(--brand-navy,#0f1d40)] tabular-nums sm:text-lg">
               <span dir="ltr">
                 {computedUnit.requiredCash.toLocaleString('en-US')}
               </span>{' '}
@@ -826,7 +837,7 @@ export function SimilarUnitsSection({ similarDbUnits, t }: any) {
   return (
     <section className="mt-8">
       <div className="flex flex-wrap items-baseline justify-between gap-2 text-start">
-        <h2 className="text-base font-extrabold text-[var(--brand-navy,#0a1122)] sm:text-lg">
+        <h2 className="text-base font-extrabold text-[var(--brand-navy,#0f1d40)] sm:text-lg">
           {uiL.similarTitle}
         </h2>
         <span className="text-[11px] text-gray-400">
@@ -850,7 +861,7 @@ export function SimilarUnitsSection({ similarDbUnits, t }: any) {
                 />
                 {item.featured && (
                   <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-white/95 px-2 py-0.5 text-[9px] font-bold text-amber-700 shadow-sm">
-                    <Star className="size-2.5 fill-amber-400 text-amber-500" />
+                    <Star className="size-2.5 fill-[#f2a516] text-[#e06d10]" />
                     <span>{t?.featuredBadge}</span>
                   </span>
                 )}
@@ -865,7 +876,7 @@ export function SimilarUnitsSection({ similarDbUnits, t }: any) {
               </div>
 
               <div className="p-3 text-start">
-                <h3 className="line-clamp-1 min-h-[18px] text-xs font-extrabold text-[var(--brand-navy,#0a1122)] group-hover:text-[var(--brand-primary,#007a5a)] sm:text-[13px]">
+                <h3 className="line-clamp-1 min-h-[18px] text-xs font-extrabold text-[var(--brand-navy,#0f1d40)] group-hover:text-[var(--brand-primary,#007a5a)] sm:text-[13px]">
                   {item.name}
                 </h3>
                 <p className="mt-0.5 line-clamp-1 text-[10px] text-gray-400">
@@ -874,7 +885,7 @@ export function SimilarUnitsSection({ similarDbUnits, t }: any) {
                 <p className="mt-1.5 line-clamp-1 text-[10px] text-gray-500">
                   {item.specs}
                 </p>
-                <p className="mt-2 text-[11px] font-extrabold text-[var(--brand-navy,#0a1122)] tabular-nums">
+                <p className="mt-2 text-[11px] font-extrabold text-[var(--brand-navy,#0f1d40)] tabular-nums">
                   {uiL.similarReqCashPrefix}{' '}
                   <span dir="ltr">{item.cash}</span> {item.currency}
                 </p>

@@ -13,7 +13,6 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Clock3,
   Crown,
   Flame,
   Gem,
@@ -39,7 +38,6 @@ import {
 import { SivrceLocationModalPicker } from '@/components/features/seller/seller-location-modal'
 import {
   AreaFilterPanel,
-  CommuteFilterPanel,
   MoreFiltersMegaPanel,
   PriceFilterPanel,
   RoomsFilterPanel,
@@ -113,36 +111,36 @@ export function InlineAdSlotCard({
   tierLabel?: string
 }) {
   return (
-    <div className="group relative flex h-full flex-col justify-between overflow-hidden rounded-[22px] border border-slate-200/90 bg-white shadow-xs transition-all duration-500 hover:-translate-y-1.5 hover:border-orange-300/80 hover:shadow-[0_20px_40px_rgba(15,23,42,0.12)]">
+    <div className="group relative flex h-full flex-col justify-between overflow-hidden rounded-[22px] border border-slate-200/90 bg-white shadow-xs transition-all duration-500 hover:-translate-y-1.5 hover:border-[#f2a516]/70 hover:shadow-[0_20px_40px_rgba(15,29,64,0.13)]">
       <div>
-        <div className="relative flex h-[200px] w-full items-center justify-center overflow-hidden bg-gradient-to-br from-[#0f172a] via-[#1e1b4b] to-[#31102f]">
+        <div className="relative flex h-[200px] w-full items-center justify-center overflow-hidden bg-gradient-to-br from-[#0f1d40] via-[#172554] to-[#0b132b]">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -top-10 -left-10 size-40 animate-pulse rounded-full bg-[#ff6437]/20 blur-2xl"
+            className="pointer-events-none absolute -top-10 -left-10 size-40 animate-pulse rounded-full bg-[#f2a516]/20 blur-2xl"
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -right-10 -bottom-10 size-40 animate-pulse rounded-full bg-blue-500/20 blur-2xl"
+            className="pointer-events-none absolute -right-10 -bottom-10 size-40 animate-pulse rounded-full bg-[#007a5a]/20 blur-2xl"
           />
 
           <div className="relative flex size-28 items-center justify-center">
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 animate-[ping_3.2s_cubic-bezier(0,0,0.2,1)_infinite] rounded-full border border-orange-400/30 bg-orange-500/5"
+              className="pointer-events-none absolute inset-0 animate-[ping_3.2s_cubic-bezier(0,0,0.2,1)_infinite] rounded-full border border-[#f2a516]/30 bg-[#f2a516]/5"
             />
             <span
               aria-hidden="true"
               className="pointer-events-none absolute inset-1.5 animate-[spin_14s_linear_infinite] rounded-full border border-dashed border-white/20"
             />
             <div className="relative flex size-22 items-center justify-center rounded-full border border-white/15 bg-white/5 backdrop-blur-xs transition-transform duration-500 group-hover:scale-110">
-              <div className="flex size-14 items-center justify-center rounded-full border border-orange-400/40 bg-gradient-to-br from-[#ff6437]/25 to-[#ff4f69]/20 shadow-[0_0_25px_rgba(255,100,55,0.45)]">
-                <Sparkles className="size-6 animate-pulse text-[#ff6437] transition-transform duration-500 group-hover:rotate-12 group-hover:scale-110" />
+              <div className="flex size-14 items-center justify-center rounded-full border border-[#f2a516]/45 bg-gradient-to-br from-[#f2a516]/25 to-[#e06d10]/20 shadow-[0_0_25px_rgba(242,165,22,0.4)]">
+                <Sparkles className="size-6 animate-pulse text-[#f2a516] transition-transform duration-500 group-hover:rotate-12 group-hover:scale-110" />
               </div>
             </div>
           </div>
 
           {tierLabel && (
-            <span className="absolute top-3 start-3 inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#ff6437] to-[#ff4f69] px-3 py-1 text-[10px] font-black text-white shadow-md">
+            <span className="absolute top-3 start-3 inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-3 py-1 text-[10px] font-black text-white shadow-md">
               <Crown className="size-3 animate-bounce" />
               <span>{tierLabel}</span>
             </span>
@@ -154,7 +152,7 @@ export function InlineAdSlotCard({
         </div>
 
         <div className="p-5 text-start">
-          <h3 className="text-base font-black text-[#0f1d40] transition-colors group-hover:text-[#ff6437] sm:text-lg">
+          <h3 className="text-base font-black text-[#0f1d40] transition-colors group-hover:text-[#e06d10] sm:text-lg">
             {uT.adCardTitle}
           </h3>
           <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
@@ -163,15 +161,15 @@ export function InlineAdSlotCard({
 
           <ul className="mt-4 space-y-2 text-xs font-semibold text-slate-600">
             <li className="flex items-center gap-2">
-              <span className="size-1.5 shrink-0 rounded-full bg-[#ff6437] shadow-[0_0_8px_#ff6437]" />
+              <span className="size-1.5 shrink-0 rounded-full bg-[#f2a516] shadow-[0_0_8px_#f2a516]" />
               <span>{uT.adBullet1}</span>
             </li>
             <li className="flex items-center gap-2">
-              <span className="size-1.5 shrink-0 rounded-full bg-[#ff6437] shadow-[0_0_8px_#ff6437]" />
+              <span className="size-1.5 shrink-0 rounded-full bg-[#f2a516] shadow-[0_0_8px_#f2a516]" />
               <span>{uT.adBullet2}</span>
             </li>
             <li className="flex items-center gap-2">
-              <span className="size-1.5 shrink-0 rounded-full bg-[#ff6437] shadow-[0_0_8px_#ff6437]" />
+              <span className="size-1.5 shrink-0 rounded-full bg-[#f2a516] shadow-[0_0_8px_#f2a516]" />
               <span>{uT.adBullet3}</span>
             </li>
           </ul>
@@ -181,7 +179,7 @@ export function InlineAdSlotCard({
       <div className="border-t border-slate-100 px-5 py-3.5 text-start">
         <Link
           href="/#boost-packages-section"
-          className="inline-flex h-10 items-center justify-center rounded-full bg-gradient-to-r from-[#ff6437] to-[#ff4f69] px-5 text-xs font-extrabold text-white shadow-[0_6px_18px_rgba(255,100,55,0.35)] transition-all duration-300 hover:scale-105 hover:shadow-[0_8px_24px_rgba(255,100,55,0.5)]"
+          className="inline-flex h-10 items-center justify-center rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-5 text-xs font-extrabold text-white shadow-[0_6px_18px_rgba(242,140,22,0.32)] transition-all duration-300 hover:scale-105 hover:brightness-105"
         >
           {uT.adCardBtn}
         </Link>
@@ -337,7 +335,7 @@ export function OpportunitiesFilterSection({
   activeFilterCount,
   availableUnitsCount,
   savedSearchToast,
-  setSavedSearchToast,
+  onSaveSearch,
   setViewMode,
   clearAll,
 }: {
@@ -382,14 +380,14 @@ export function OpportunitiesFilterSection({
     key: K,
     val: SearchFiltersState[K]
   ) => void
-  openPanel: null | 'type' | 'price' | 'rooms' | 'area' | 'commute' | 'more'
+  openPanel: null | 'type' | 'price' | 'rooms' | 'area' | 'more'
   setOpenPanel: (
-    p: null | 'type' | 'price' | 'rooms' | 'area' | 'commute' | 'more'
+    p: null | 'type' | 'price' | 'rooms' | 'area' | 'more'
   ) => void
   activeFilterCount: number
   availableUnitsCount: number
   savedSearchToast: boolean
-  setSavedSearchToast: (v: boolean) => void
+  onSaveSearch: () => void
   setViewMode: (m: 'list' | 'map2d' | 'map3d') => void
   clearAll: () => void
 }) {
@@ -422,6 +420,11 @@ export function OpportunitiesFilterSection({
     t.filters.unitTypeLabel,
   ])
 
+  const activeFilterBtnClass =
+    'border-[#0f1d40] bg-[#0f1d40]/5 text-[#0f1d40]'
+  const idleFilterBtnClass =
+    'border-slate-200 bg-slate-50/70 text-[#0f1d40] hover:bg-slate-100'
+
   return (
     <>
       <section className="mt-5 rounded-[22px] border border-slate-200/90 bg-white p-3 shadow-xs sm:p-4">
@@ -437,7 +440,8 @@ export function OpportunitiesFilterSection({
             />
             <button
               type="button"
-              className="inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-full bg-[#2563eb] px-4 text-xs font-bold text-white shadow-2xs transition hover:bg-blue-700"
+              onClick={() => setOpenPanel(null)}
+              className="inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-full bg-[#0f1d40] px-4 text-xs font-bold text-white shadow-2xs transition hover:bg-[#1e3a8a]"
             >
               <Search className="size-3" />
               <span>{uT.searchBtn}</span>
@@ -452,8 +456,8 @@ export function OpportunitiesFilterSection({
               }
               className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold transition ${
                 sivrceFilters.propertyType || selectedTypes.length > 0
-                  ? 'border-[#2563eb] bg-blue-50 text-[#2563eb]'
-                  : 'border-slate-200 bg-slate-50/70 text-[#0f1d40] hover:bg-slate-100'
+                  ? activeFilterBtnClass
+                  : idleFilterBtnClass
               }`}
             >
               <Layers className="size-3.5 text-slate-400" />
@@ -474,13 +478,13 @@ export function OpportunitiesFilterSection({
                     }}
                     className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold ${
                       sivrceFilters.propertyType === tp.id
-                        ? 'bg-blue-50 font-bold text-[#2563eb]'
+                        ? 'bg-[#eaf8f2] font-bold text-[#007a5a]'
                         : 'text-[#0f1d40] hover:bg-slate-50'
                     }`}
                   >
                     <span>{tp.label}</span>
                     {sivrceFilters.propertyType === tp.id && (
-                      <Check className="size-3.5 text-[#2563eb]" />
+                      <Check className="size-3.5 text-[#007a5a]" />
                     )}
                   </button>
                 ))}
@@ -506,9 +510,7 @@ export function OpportunitiesFilterSection({
                 type="button"
                 onClick={onClick}
                 className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold transition ${
-                  areaQuery
-                    ? 'border-[#2563eb] bg-blue-50 text-[#2563eb]'
-                    : 'border-slate-200 bg-slate-50/70 text-[#0f1d40] hover:bg-slate-100'
+                  areaQuery ? activeFilterBtnClass : idleFilterBtnClass
                 }`}
               >
                 <MapPin className="size-3.5 text-slate-400" />
@@ -527,9 +529,10 @@ export function OpportunitiesFilterSection({
               sivrceFilters.minPrice ||
               sivrceFilters.maxPrice ||
               maxCash ||
-              maxInstallment
-                ? 'border-[#2563eb] bg-blue-50 text-[#2563eb]'
-                : 'border-slate-200 bg-slate-50/70 text-[#0f1d40] hover:bg-slate-100'
+              maxInstallment ||
+              maxContractPrice
+                ? activeFilterBtnClass
+                : idleFilterBtnClass
             }`}
           >
             <span>{uT.cashAndInstallmentsBtn}</span>
@@ -543,8 +546,8 @@ export function OpportunitiesFilterSection({
             }
             className={`inline-flex h-9 items-center gap-1 rounded-full border px-3.5 text-xs font-bold transition ${
               openPanel === 'rooms' || sivrceFilters.rooms || minRoomsIdx > 0
-                ? 'border-[#2563eb] bg-blue-50 text-[#2563eb]'
-                : 'border-slate-200 bg-slate-50/70 text-[#0f1d40] hover:bg-slate-100'
+                ? activeFilterBtnClass
+                : idleFilterBtnClass
             }`}
           >
             <span>
@@ -562,8 +565,8 @@ export function OpportunitiesFilterSection({
               openPanel === 'area' ||
               sivrceFilters.minArea ||
               sivrceFilters.maxArea
-                ? 'border-[#2563eb] bg-blue-50 text-[#2563eb]'
-                : 'border-slate-200 bg-slate-50/70 text-[#0f1d40] hover:bg-slate-100'
+                ? activeFilterBtnClass
+                : idleFilterBtnClass
             }`}
           >
             <span>{uT.areaBtn}</span>
@@ -572,32 +575,17 @@ export function OpportunitiesFilterSection({
 
           <button
             type="button"
-            onClick={() =>
-              setOpenPanel(openPanel === 'commute' ? null : 'commute')
-            }
-            className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold transition ${
-              openPanel === 'commute' || sivrceFilters.commuteDest
-                ? 'border-[#2563eb] bg-blue-50 text-[#2563eb]'
-                : 'border-slate-200 bg-slate-50/70 text-[#0f1d40] hover:bg-slate-100'
-            }`}
-          >
-            <Clock3 className="size-3.5" />
-            <span>{uT.commuteBtn}</span>
-          </button>
-
-          <button
-            type="button"
             onClick={() => setOpenPanel(openPanel === 'more' ? null : 'more')}
             className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold transition ${
               openPanel === 'more' || activeFilterCount > 0
-                ? 'border-[#2563eb] bg-blue-50 text-[#2563eb]'
-                : 'border-slate-200 bg-slate-50/70 text-[#0f1d40] hover:bg-slate-100'
+                ? activeFilterBtnClass
+                : idleFilterBtnClass
             }`}
           >
             <SlidersHorizontal className="size-3.5" />
             <span>{t.filters.advancedFilterBtn}</span>
             {activeFilterCount > 0 && (
-              <span className="flex size-4.5 items-center justify-center rounded-full bg-[#2563eb] text-[10px] font-bold text-white">
+              <span className="flex size-4.5 items-center justify-center rounded-full bg-[#0f1d40] text-[10px] font-bold text-white">
                 {activeFilterCount}
               </span>
             )}
@@ -608,12 +596,12 @@ export function OpportunitiesFilterSection({
             onClick={() => setNegotiable(!negotiable)}
             className={`inline-flex h-9 items-center gap-1 rounded-full border px-3.5 text-xs font-bold transition ${
               negotiable
-                ? 'border-[#d97706] bg-amber-50/60 text-[#b45309]'
-                : 'border-slate-200 bg-slate-50/70 text-[#0f1d40] hover:bg-slate-100'
+                ? 'border-[#e06d10] bg-amber-50/70 text-[#b45309]'
+                : idleFilterBtnClass
             }`}
           >
             <span>{t.filters.negotiableBtn}</span>
-            <ArrowDown className="size-3 text-[#d97706]" />
+            <ArrowDown className="size-3 text-[#e06d10]" />
           </button>
 
           <button
@@ -654,14 +642,6 @@ export function OpportunitiesFilterSection({
             isAr={isAr}
           />
         )}
-        {openPanel === 'commute' && (
-          <CommuteFilterPanel
-            filters={sivrceFilters}
-            updateFilter={updateSivrceFilter}
-            onClose={() => setOpenPanel(null)}
-            isAr={isAr}
-          />
-        )}
         {openPanel === 'more' && (
           <MoreFiltersMegaPanel
             filters={sivrceFilters}
@@ -698,8 +678,8 @@ export function OpportunitiesFilterSection({
             }
             className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-extrabold transition ${
               sivrceFilters.vipTier === 'SUPER VIP'
-                ? 'border-[#ff6437] bg-gradient-to-r from-[#ff6437] to-[#ff4f69] text-white shadow-2xs'
-                : 'border-orange-200 bg-orange-50/70 text-[#ff6437] hover:bg-orange-100/70'
+                ? 'border-[#e06d10] bg-gradient-to-r from-[#f2a516] to-[#e06d10] text-white shadow-2xs'
+                : 'border-amber-200 bg-amber-50/75 text-[#b45309] hover:bg-amber-100/75'
             }`}
           >
             <Crown className="size-3.5" />
@@ -716,11 +696,11 @@ export function OpportunitiesFilterSection({
             }
             className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-extrabold transition ${
               sivrceFilters.vipTier === '+VIP'
-                ? 'border-[#4f46e5] bg-gradient-to-r from-[#4f46e5] to-[#7c3aed] text-white shadow-2xs'
-                : 'border-indigo-200 bg-indigo-50/70 text-[#4f46e5] hover:bg-indigo-100/70'
+                ? 'border-[#0f1d40] bg-[#0f1d40] text-white shadow-2xs'
+                : 'border-slate-300/90 bg-slate-100/80 text-[#0f1d40] hover:bg-slate-200/70'
             }`}
           >
-            <Flame className="size-3.5" />
+            <Flame className="size-3.5 text-[#f2a516]" />
             <span>+VIP</span>
           </button>
 
@@ -786,7 +766,7 @@ export function OpportunitiesFilterSection({
             <button
               type="button"
               onClick={() => updateSivrceFilter('vipTier', '')}
-              className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-extrabold text-[#2563eb] transition hover:bg-blue-100"
+              className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-extrabold text-[#b45309] transition hover:bg-amber-100"
             >
               <span>{sivrceFilters.vipTier}</span>
               <X className="size-3" />
@@ -826,7 +806,7 @@ export function OpportunitiesFilterSection({
                 setActiveCategoryLabel('')
                 updateSivrceFilter('quickTag', '')
               }}
-              className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-[11px] font-bold text-[#2563eb] sm:text-xs"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#0f1d40]/5 px-3 py-1 text-[11px] font-bold text-[#0f1d40] sm:text-xs"
             >
               <span>{activeCategoryLabel || selectedFeature}</span>
               <X className="size-3" />
@@ -849,13 +829,18 @@ export function OpportunitiesFilterSection({
 
           <button
             type="button"
-            onClick={() => {
-              setSavedSearchToast(true)
-              setTimeout(() => setSavedSearchToast(false), 2500)
-            }}
-            className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-bold text-[#0f1d40] shadow-2xs transition hover:border-[#2563eb] hover:text-[#2563eb]"
+            onClick={onSaveSearch}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold shadow-2xs transition ${
+              savedSearchToast
+                ? 'border-[#007a5a] bg-[#eaf8f2] text-[#007a5a]'
+                : 'border-slate-200 bg-white text-[#0f1d40] hover:border-[#0f1d40]'
+            }`}
           >
-            <Bookmark className="size-3.5" />
+            {savedSearchToast ? (
+              <Check className="size-3.5 text-[#007a5a]" />
+            ) : (
+              <Bookmark className="size-3.5" />
+            )}
             <span>
               {savedSearchToast ? uT.searchSavedToast : uT.saveSearchBtn}
             </span>
@@ -911,9 +896,9 @@ export function OpportunitiesFilterSection({
           <button
             type="button"
             onClick={() => setViewMode('map3d')}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-gradient-to-r from-[#ff6437] to-[#ff4f69] px-4 text-xs font-bold text-white shadow-[0_6px_18px_rgba(255,100,55,0.3)] transition hover:opacity-95"
+            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#0f1d40] px-4 text-xs font-bold text-white shadow-[0_6px_18px_rgba(15,29,64,0.22)] transition hover:bg-[#1e3a8a]"
           >
-            <Layers className="size-3.5" />
+            <Layers className="size-3.5 text-[#f2a516]" />
             <span>{uT.map3dBtn}</span>
           </button>
         </div>
@@ -948,7 +933,7 @@ export function OpportunitiesPagination({
         type="button"
         disabled={safeCurrentPage <= 1}
         onClick={() => handleGoToPage(safeCurrentPage - 1)}
-        className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-[#0f1d40] shadow-2xs transition hover:border-[#2563eb] hover:text-[#2563eb] disabled:cursor-not-allowed disabled:opacity-40"
+        className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-[#0f1d40] shadow-2xs transition hover:border-[#0f1d40] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
       >
         {dir === 'rtl' ? (
           <ChevronRight className="size-4" />
@@ -968,7 +953,7 @@ export function OpportunitiesPagination({
             className={`flex size-10 items-center justify-center rounded-xl border text-xs font-extrabold transition tabular-nums ${
               isActive
                 ? 'border-[#007a5a] bg-[#007a5a] text-white shadow-sm'
-                : 'border-slate-200 bg-white text-[#0f1d40] hover:border-[#2563eb] hover:text-[#2563eb]'
+                : 'border-slate-200 bg-white text-[#0f1d40] hover:border-[#0f1d40] hover:bg-slate-50'
             }`}
           >
             {pageNum}
@@ -980,7 +965,7 @@ export function OpportunitiesPagination({
         type="button"
         disabled={safeCurrentPage >= totalPages}
         onClick={() => handleGoToPage(safeCurrentPage + 1)}
-        className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-[#0f1d40] shadow-2xs transition hover:border-[#2563eb] hover:text-[#2563eb] disabled:cursor-not-allowed disabled:opacity-40"
+        className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-[#0f1d40] shadow-2xs transition hover:border-[#0f1d40] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
       >
         <span>{uT.nextPageBtn}</span>
         {dir === 'rtl' ? (

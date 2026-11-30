@@ -356,7 +356,7 @@ export function OpportunitiesBottomSections() {
       <div className="mt-5 grid grid-cols-1 gap-4 sm:mt-6 sm:gap-6 md:grid-cols-[1.35fr_1fr]">
         <div className="sivrce-card flex flex-col justify-between rounded-[20px] border border-gray-200/80 bg-white p-5 text-start shadow-xs sm:p-8">
           <div>
-            <span className="inline-flex size-9 items-center justify-center rounded-xl bg-blue-50 text-[#2563eb] sm:size-10">
+            <span className="inline-flex size-9 items-center justify-center rounded-xl bg-[#eaf8f2] text-[#007a5a] sm:size-10">
               <ShieldCheck className="size-4 sm:size-5" />
             </span>
             <h3 className="mt-3 text-sm font-bold text-[#0f1d40] sm:mt-4 sm:text-lg">
@@ -370,7 +370,7 @@ export function OpportunitiesBottomSections() {
           <div className="mt-5 sm:mt-6">
             <Link
               href="/buy"
-              className="inline-flex h-10 items-center justify-center rounded-full bg-gradient-to-r from-[#ff6437] to-[#ff4f69] px-6 text-xs font-bold text-white shadow-xs transition hover:opacity-95"
+              className="inline-flex h-10 items-center justify-center rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-6 text-xs font-bold text-white shadow-[0_6px_18px_rgba(242,140,22,0.28)] transition hover:brightness-105"
             >
               {sT.card1Btn}
             </Link>

@@ -19,6 +19,8 @@ export default function ResetPasswordPage() {
   const c = dict.authPages.common as Record<string, any>
 
   const [error, setError] = useState('')
+  const [turnstileToken, setTurnstileToken] = useState('')
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0)
   const [pending, startTransition] = useTransition()
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
@@ -26,27 +28,35 @@ export default function ResetPasswordPage() {
     setError('')
     const formData = new FormData(e.currentTarget)
 
-    const turnstileToken = String(
-      formData.get('cf_turnstile_response') || ''
-    ).trim()
+    const token =
+      turnstileToken ||
+      String(formData.get('cf_turnstile_response') || '').trim()
 
-    if (!turnstileToken) {
+    if (!token) {
       setError(c.turnstileWaitMessage || c.turnstileText || '')
       return
     }
+
+    formData.set('cf_turnstile_response', token)
 
     const rawEmail = (formData.get('email') as string) || ''
     const cleanEmail = rawEmail.trim().toLowerCase()
 
     startTransition(async () => {
-      const result = await forgotPasswordAction(formData)
-      if (result.success) {
-        try {
-          sessionStorage.setItem('dd_reset_email', cleanEmail)
-        } catch {}
-        router.push('/reset-password/verify')
-      } else {
-        setError(result.error || t.genericError)
+      try {
+        const result = await forgotPasswordAction(formData)
+        if (result.success) {
+          try {
+            sessionStorage.setItem('dd_reset_email', cleanEmail)
+          } catch {}
+          router.push('/reset-password/verify')
+        } else {
+          setError(result.error || t.genericError)
+          setTurnstileResetKey((k) => k + 1)
+        }
+      } catch {
+        setError(t.genericError)
+        setTurnstileResetKey((k) => k + 1)
       }
     })
   }
@@ -56,7 +66,7 @@ export default function ResetPasswordPage() {
       <AuthCard>
         <div dir={dir}>
           <div className="text-center">
-            <h1 className="text-2xl font-extrabold tracking-tight text-[var(--brand-navy,#0a1122)] sm:text-3xl">
+            <h1 className="text-2xl font-extrabold tracking-tight text-[#0f1d40] sm:text-3xl">
               {t.title}
             </h1>
             <p className="mt-3 text-xs leading-6 text-muted-foreground sm:text-sm">
@@ -65,7 +75,10 @@ export default function ResetPasswordPage() {
           </div>
 
           {error && (
-            <div className="mt-4 rounded-xl bg-red-50 p-3 text-center text-xs font-bold text-red-600">
+            <div
+              role="alert"
+              className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-center text-xs font-bold text-red-600"
+            >
               {error}
             </div>
           )}
@@ -74,7 +87,7 @@ export default function ResetPasswordPage() {
             <div>
               <label
                 htmlFor="email"
-                className="mb-2 block text-start text-xs font-bold text-foreground"
+                className="mb-2 block text-start text-xs font-bold text-[#0f1d40]"
               >
                 {t.emailLabel}
               </label>
@@ -85,17 +98,20 @@ export default function ResetPasswordPage() {
                 dir="ltr"
                 maxLength={160}
                 required
-                className="h-12 w-full rounded-xl border border-input bg-background px-4 text-left text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary,#007a5a)]"
+                className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/40 px-4 text-left text-sm font-medium text-[#0f1d40] transition focus:border-[#f2a516] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f2a516]/25"
                 placeholder="name@example.com"
               />
             </div>
 
-            <TurnstileBox />
+            <TurnstileBox
+              resetKey={turnstileResetKey}
+              onTokenChange={setTurnstileToken}
+            />
 
             <button
               type="submit"
               disabled={pending}
-              className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary,#007a5a)] px-5 text-sm font-bold text-white transition active:scale-[0.98] hover:bg-[var(--brand-primary-hover,#006248)] disabled:opacity-60"
+              className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-5 text-sm font-extrabold text-white shadow-[0_8px_20px_rgba(242,140,22,0.3)] transition hover:brightness-105 active:scale-[0.98] disabled:opacity-60"
             >
               {pending ? (
                 <>
@@ -111,7 +127,7 @@ export default function ResetPasswordPage() {
           <p className="mt-7 text-center text-sm text-muted-foreground">
             <Link
               href="/login"
-              className="font-bold text-[var(--brand-primary,#007a5a)] hover:underline"
+              className="font-bold text-[#2563eb] transition hover:text-[#1e3a8a] hover:underline"
             >
               {c.backToLogin}
             </Link>

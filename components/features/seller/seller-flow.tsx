@@ -324,6 +324,23 @@ export function SellerFlow() {
     const shouldOpenVerifyModal = params.get('verifyEmail') === '1'
     const isEditingExistingUnit = Boolean(magicToken || editUnitId)
 
+    // تعبئة أرقام الحاسبة تلقائياً عند القدوم من صفحة /calculator
+    const prefillContract = toEnglishDigits(
+      params.get('contract') || ''
+    ).replace(/\D/g, '')
+    const prefillPaid = toEnglishDigits(params.get('paid') || '').replace(
+      /\D/g,
+      ''
+    )
+
+    if (!isEditingExistingUnit && (prefillContract || prefillPaid)) {
+      setForm((prev) => ({
+        ...prev,
+        contractPrice: prev.contractPrice || prefillContract,
+        paidAmount: prev.paidAmount || prefillPaid,
+      }))
+    }
+
     if (isEditingExistingUnit) setInitialLoading(true)
     setInitLoadError('')
 
@@ -1339,13 +1356,13 @@ export function SellerFlow() {
     return (
       <main
         dir={dir}
-        className="flex min-h-[75vh] items-center justify-center bg-[#f4f6f9] px-4 py-12 text-[#0a1122]"
+        className="flex min-h-[75vh] items-center justify-center bg-[#f6f8fc] px-4 py-12 text-[#0f1d40]"
       >
         <div className="w-full max-w-md rounded-3xl border border-slate-200/90 bg-white p-8 text-center shadow-xs">
-          <div className="mx-auto mb-4 flex size-14 items-center justify-center rounded-2xl bg-emerald-50 text-[#007a5a]">
+          <div className="mx-auto mb-4 flex size-14 items-center justify-center rounded-2xl bg-amber-50 text-[#e06d10]">
             <Loader2 className="size-7 animate-spin" />
           </div>
-          <h2 className="text-base font-extrabold text-[#0a1122] sm:text-lg">
+          <h2 className="text-base font-extrabold text-[#0f1d40] sm:text-lg">
             {loadT.loadingUnitTitle}
           </h2>
           <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
@@ -1360,13 +1377,13 @@ export function SellerFlow() {
     return (
       <main
         dir={dir}
-        className="flex min-h-[75vh] items-center justify-center bg-[#f4f6f9] px-4 py-12 text-[#0a1122]"
+        className="flex min-h-[75vh] items-center justify-center bg-[#f6f8fc] px-4 py-12 text-[#0f1d40]"
       >
         <div className="w-full max-w-md rounded-3xl border border-red-200 bg-white p-8 text-center shadow-xs">
           <div className="mx-auto mb-4 flex size-14 items-center justify-center rounded-2xl bg-red-50 text-red-600">
             <AlertTriangle className="size-7" />
           </div>
-          <h2 className="text-base font-extrabold text-[#0a1122] sm:text-lg">
+          <h2 className="text-base font-extrabold text-[#0f1d40] sm:text-lg">
             {loadT.loadErrorTitle}
           </h2>
           <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
@@ -1376,7 +1393,7 @@ export function SellerFlow() {
             <button
               type="button"
               onClick={loadInitialData}
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#007a5a] px-5 text-xs font-extrabold text-white shadow-2xs transition hover:bg-[#006248]"
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-5 text-xs font-extrabold text-white shadow-xs transition hover:brightness-105"
             >
               <RefreshCw className="size-3.5" />
               <span>{loadT.retryBtn}</span>
@@ -1384,7 +1401,7 @@ export function SellerFlow() {
             <button
               type="button"
               onClick={() => router.push('/account?view=seller')}
-              className="inline-flex h-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 px-5 text-xs font-bold text-slate-700 hover:bg-slate-100"
+              className="inline-flex h-10 items-center justify-center rounded-full border border-slate-200 bg-slate-50 px-5 text-xs font-bold text-slate-700 hover:bg-slate-100"
             >
               {loadT.backToAccountBtn}
             </button>
@@ -1447,11 +1464,11 @@ export function SellerFlow() {
   return (
     <main
       dir={dir}
-      className="min-h-screen bg-[#f4f6f9] pb-16 pt-6 text-[#0a1122] sm:pt-8"
+      className="min-h-screen bg-[#f6f8fc] pb-16 pt-6 text-[#0f1d40] sm:pt-8"
     >
       <div className="mx-auto max-w-[1180px] px-4 sm:px-6">
         <header className="mb-4 text-start">
-          <h1 className="text-2xl font-bold tracking-tight text-[#0a1122] sm:text-3xl">
+          <h1 className="text-2xl font-bold tracking-tight text-[#0f1d40] sm:text-3xl">
             {fT.pageTitle}
           </h1>
           <p className="mt-1 text-xs font-medium text-slate-500 sm:text-sm">
@@ -1459,7 +1476,7 @@ export function SellerFlow() {
           </p>
         </header>
 
-        <div className="sticky top-16 z-30 -mx-4 mb-6 border-b border-slate-200/70 bg-[#f4f6f9]/95 px-4 py-3 backdrop-blur-md sm:mx-0 sm:px-0">
+        <div className="sticky top-16 z-30 -mx-4 mb-6 border-b border-slate-200/70 bg-[#f6f8fc]/95 px-4 py-3 backdrop-blur-md sm:mx-0 sm:px-0">
           <div className="flex items-center gap-2 overflow-x-auto scroll-smooth no-scrollbar">
             {navTabs.map((tab) => {
               const isDone =
@@ -1477,7 +1494,7 @@ export function SellerFlow() {
                     tab.hasError
                       ? 'border-2 border-red-500 bg-red-50 text-red-700 shadow-xs'
                       : isCurrent
-                        ? 'bg-gradient-to-r from-[#ff6437] to-[#ff4f69] text-white shadow-md shadow-orange-500/25'
+                        ? 'bg-gradient-to-r from-[#f2a516] to-[#e06d10] text-white shadow-md shadow-amber-500/25'
                         : isDone
                           ? 'border border-emerald-200/90 bg-[#eaf8f2] text-[#007a5a]'
                           : 'border border-slate-200/80 bg-white text-slate-600 hover:bg-slate-50'

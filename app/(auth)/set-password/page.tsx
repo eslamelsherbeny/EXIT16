@@ -90,7 +90,7 @@ function SetPasswordContent() {
       <AuthCard>
         <div dir={dir}>
           <div className="text-center">
-            <h1 className="text-2xl font-black text-[var(--brand-navy,#0a1122)] sm:text-3xl">
+            <h1 className="text-2xl font-black text-[#0f1d40] sm:text-3xl">
               {t.title}
             </h1>
             <p className="mt-2 text-xs leading-relaxed text-slate-600 sm:text-sm">
@@ -100,7 +100,7 @@ function SetPasswordContent() {
 
           <form onSubmit={handleSubmit} className="mt-7 flex flex-col gap-5">
             <div>
-              <label className="mb-2 block text-start text-xs font-bold text-[var(--brand-navy,#0a1122)]">
+              <label className="mb-2 block text-start text-xs font-bold text-[#0f1d40]">
                 {t.passwordLabel}
               </label>
               <div className="relative">
@@ -112,12 +112,12 @@ function SetPasswordContent() {
                   maxLength={128}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="h-12 w-full rounded-xl border border-input bg-background pr-11 pl-4 text-left text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary,#007a5a)]"
+                  className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/40 pr-11 pl-4 text-left text-sm font-medium text-[#0f1d40] transition focus:border-[#f2a516] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f2a516]/25"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPass((p) => !p)}
-                  className="absolute top-1/2 right-3.5 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  className="absolute top-1/2 right-3.5 -translate-y-1/2 text-slate-400 transition hover:text-[#0f1d40]"
                   aria-label={showPass ? c.hidePassAria : c.showPassAria}
                 >
                   {showPass ? (
@@ -130,7 +130,7 @@ function SetPasswordContent() {
             </div>
 
             <div>
-              <label className="mb-2 block text-start text-xs font-bold text-[var(--brand-navy,#0a1122)]">
+              <label className="mb-2 block text-start text-xs font-bold text-[#0f1d40]">
                 {t.confirmLabel}
               </label>
               <input
@@ -141,12 +141,15 @@ function SetPasswordContent() {
                 maxLength={128}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                className="h-12 w-full rounded-xl border border-input bg-background px-4 text-left text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary,#007a5a)]"
+                className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/40 px-4 text-left text-sm font-medium text-[#0f1d40] transition focus:border-[#f2a516] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f2a516]/25"
               />
             </div>
 
             {error && (
-              <p className="rounded-xl bg-red-50 p-3 text-center text-xs font-bold text-red-600">
+              <p
+                role="alert"
+                className="rounded-xl border border-red-200 bg-red-50 p-3 text-center text-xs font-bold text-red-600"
+              >
                 {error}
               </p>
             )}
@@ -154,7 +157,7 @@ function SetPasswordContent() {
             <button
               type="submit"
               disabled={pending}
-              className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary,#007a5a)] text-sm font-bold text-white transition active:scale-[0.98] hover:bg-[var(--brand-primary-hover,#006248)] disabled:opacity-60"
+              className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] text-sm font-extrabold text-white shadow-[0_8px_20px_rgba(242,140,22,0.3)] transition hover:brightness-105 active:scale-[0.98] disabled:opacity-60"
             >
               {pending ? (
                 <>

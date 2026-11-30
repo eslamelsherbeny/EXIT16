@@ -137,7 +137,7 @@ function getFeatureItemIcon(featureId: string) {
 
 const KIND_ICON_STYLES: Record<string, string> = {
   Apartment: 'bg-blue-50 text-[#2563eb]',
-  'Private house': 'bg-orange-50 text-[#ea580c]',
+  'Private house': 'bg-amber-50 text-[#e06d10]',
   Cottage: 'bg-emerald-50 text-emerald-600',
   Land: 'bg-amber-50 text-amber-600',
   Commercial: 'bg-purple-50 text-purple-600',
@@ -200,7 +200,7 @@ export function TypeSection({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-lg font-black text-[#0a1122]">{tSec.title}</h2>
+          <h2 className="text-lg font-black text-[#0f1d40]">{tSec.title}</h2>
           <p className="mt-1 text-xs text-slate-500">{tSec.subtitle}</p>
         </div>
 
@@ -223,7 +223,7 @@ export function TypeSection({
             : ''
         }`}
       >
-        <label className="mb-2.5 block text-xs font-extrabold text-[#0a1122] sm:text-sm">
+        <label className="mb-2.5 block text-xs font-extrabold text-[#0f1d40] sm:text-sm">
           {tSec.whatKindLabel}
         </label>
         <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3">
@@ -259,7 +259,7 @@ export function TypeSection({
                 >
                   <Icon className="size-4" />
                 </div>
-                <strong className="mt-2.5 text-xs font-bold text-[#0a1122] sm:text-sm">
+                <strong className="mt-2.5 text-xs font-bold text-[#0f1d40] sm:text-sm">
                   {getOptionLabel(k, locale as LocaleCode)}
                 </strong>
               </button>
@@ -282,7 +282,7 @@ export function TypeSection({
               : ''
           }`}
         >
-          <label className="mb-2.5 block text-xs font-extrabold text-[#0a1122]">
+          <label className="mb-2.5 block text-xs font-extrabold text-[#0f1d40]">
             {tSec.statusLabel}
           </label>
           <div
@@ -304,7 +304,7 @@ export function TypeSection({
                   }}
                   className={`relative flex min-h-[100px] flex-col items-center justify-center rounded-2xl border p-4 text-center transition-all ${
                     active
-                      ? 'border-2 border-[#2563eb] bg-blue-50/25 font-bold text-[#0a1122] shadow-xs'
+                      ? 'border-2 border-[#2563eb] bg-blue-50/25 font-bold text-[#0f1d40] shadow-xs'
                       : 'border-slate-200 bg-white font-semibold text-slate-700 hover:bg-slate-50'
                   }`}
                 >
@@ -369,14 +369,14 @@ export function PhotosSection({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-lg font-black text-[#0a1122]">{pT.title}</h2>
+          <h2 className="text-lg font-black text-[#0f1d40]">{pT.title}</h2>
           <p className="mt-1 text-xs text-slate-500">{pT.subtitle}</p>
         </div>
 
         <span
           className={`rounded-full px-3 py-1 text-[11px] font-extrabold ${
             images.length > 0
-              ? 'bg-emerald-50 text-[#007a5a]'
+              ? 'bg-[#eaf8f2] text-[#007a5a]'
               : 'border border-amber-200 bg-amber-50 text-amber-800'
           }`}
         >
@@ -392,11 +392,11 @@ export function PhotosSection({
       </div>
 
       {images.length === 0 ? (
-        <label className="mt-4 flex min-h-48 cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-200 bg-[#f8fafc] p-6 text-center transition hover:border-[#2563eb] hover:bg-blue-50/20">
-          <div className="flex size-11 items-center justify-center rounded-2xl bg-blue-50 text-[#2563eb]">
+        <label className="mt-4 flex min-h-48 cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-200 bg-[#f8fafc] p-6 text-center transition hover:border-[#f2a516] hover:bg-amber-50/20">
+          <div className="flex size-11 items-center justify-center rounded-2xl bg-amber-50 text-[#e06d10]">
             <ImagePlus className="size-5" />
           </div>
-          <p className="mt-1 text-sm font-black text-[#0a1122]">
+          <p className="mt-1 text-sm font-black text-[#0f1d40]">
             {pT.dropTitle}
           </p>
           <p className="text-xs font-bold text-slate-400">
@@ -422,7 +422,7 @@ export function PhotosSection({
             <div
               key={`${url}-${idx}`}
               className={`group relative aspect-[4/3] overflow-hidden rounded-2xl border-2 bg-slate-100 ${
-                idx === 0 ? 'border-[#ea580c]' : 'border-slate-200'
+                idx === 0 ? 'border-[#f2a516]' : 'border-slate-200'
               }`}
             >
               <img
@@ -432,7 +432,7 @@ export function PhotosSection({
                 className="h-full w-full cursor-pointer object-cover transition group-hover:scale-105"
               />
               {idx === 0 && (
-                <span className="absolute bottom-2.5 start-2.5 inline-flex items-center gap-1 rounded-full bg-[#ea580c] px-2.5 py-0.5 text-[10px] font-extrabold text-white shadow-xs">
+                <span className="absolute bottom-2.5 start-2.5 inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-2.5 py-0.5 text-[10px] font-extrabold text-white shadow-xs">
                   ★ {pT.coverBadge}
                 </span>
               )}
@@ -447,7 +447,7 @@ export function PhotosSection({
           ))}
 
           {images.length < 22 && (
-            <label className="flex aspect-[4/3] cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-200 bg-[#f8fafc] p-4 text-center transition hover:border-[#2563eb] hover:bg-blue-50/20">
+            <label className="flex aspect-[4/3] cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-200 bg-[#f8fafc] p-4 text-center transition hover:border-[#f2a516] hover:bg-amber-50/20">
               <Plus className="size-5 text-slate-500" />
               <strong className="mt-1.5 text-xs font-extrabold text-slate-600">
                 {pT.addPhotoCardLabel}
@@ -496,7 +496,7 @@ export function PhotosSection({
 
       <div className="mt-6 border-t border-slate-100 pt-5">
         <div className="flex items-center justify-between">
-          <h3 className="text-xs font-black text-[#0a1122] sm:text-sm">
+          <h3 className="text-xs font-black text-[#0f1d40] sm:text-sm">
             {pT.videoSectionTitle}
           </h3>
           <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold text-slate-500">
@@ -619,7 +619,7 @@ export function DetailsSection({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-lg font-black text-[#0a1122]">{dT.title}</h2>
+          <h2 className="text-lg font-black text-[#0f1d40]">{dT.title}</h2>
           <p className="mt-1 text-xs text-slate-500">{dT.subtitle}</p>
         </div>
 
@@ -672,7 +672,7 @@ export function DetailsSection({
                       : ''
                   }`}
                 >
-                  <label className="mb-2 block text-xs font-extrabold text-[#0a1122]">
+                  <label className="mb-2 block text-xs font-extrabold text-[#0f1d40]">
                     {dT.roomsLabel.replace(' *', '')}{' '}
                     <span className="text-red-500">*</span>
                   </label>
@@ -715,7 +715,7 @@ export function DetailsSection({
                       : ''
                   }`}
                 >
-                  <label className="mb-1 block text-xs font-extrabold text-[#0a1122]">
+                  <label className="mb-1 block text-xs font-extrabold text-[#0f1d40]">
                     {dT.bedroomsLabel.replace(' *', '')}{' '}
                     <span className="text-red-500">*</span>
                   </label>
@@ -767,7 +767,7 @@ export function DetailsSection({
             <>
               <div className="mt-5 space-y-5">
                 <div>
-                  <label className="mb-2 block text-xs font-extrabold text-[#0a1122]">
+                  <label className="mb-2 block text-xs font-extrabold text-[#0f1d40]">
                     {dT.bathroomsLabel}
                   </label>
                   <div className="flex flex-wrap gap-2">
@@ -998,7 +998,7 @@ export function DetailsSection({
           )}
 
           <div className="mt-7 border-t border-slate-100 pt-6">
-            <h3 className="text-sm font-black text-[#0a1122]">
+            <h3 className="text-sm font-black text-[#0f1d40]">
               {dT.featuresTitle}
             </h3>
             <p className="mt-0.5 text-xs text-slate-400">
@@ -1079,7 +1079,7 @@ export function DetailsSection({
                   className="mt-0.5 size-4 rounded-full accent-[#2563eb]"
                 />
                 <div>
-                  <strong className="block text-xs font-extrabold text-[#0a1122]">
+                  <strong className="block text-xs font-extrabold text-[#0f1d40]">
                     {dT.onlineViewingTitle}
                   </strong>
                   <span className="mt-0.5 block text-[11px] text-slate-400">
@@ -1102,7 +1102,7 @@ export function DetailsSection({
                     className="mt-0.5 size-4 rounded-full accent-[#2563eb]"
                   />
                   <div>
-                    <strong className="block text-xs font-extrabold text-[#0a1122]">
+                    <strong className="block text-xs font-extrabold text-[#0f1d40]">
                       {dT.installmentSaleTitle}
                     </strong>
                     <span className="mt-0.5 block text-[11px] text-slate-400">
@@ -1228,7 +1228,7 @@ export function PricingSection({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-lg font-black text-[#0a1122]">{prT.title}</h2>
+          <h2 className="text-lg font-black text-[#0f1d40]">{prT.title}</h2>
           <p className="mt-1 text-xs text-slate-500">{prT.subtitle}</p>
         </div>
 
@@ -1301,7 +1301,7 @@ export function PricingSection({
 
         <div className="grid grid-cols-1 items-start gap-4 border-t border-slate-100 pt-5 sm:grid-cols-2">
           <div>
-            <label className="mb-2.5 block text-xs font-extrabold text-[#0a1122] sm:text-sm">
+            <label className="mb-2.5 block text-xs font-extrabold text-[#0f1d40] sm:text-sm">
               {prT.frequencySystemLabel}
             </label>
             <div className="flex flex-wrap gap-2">
@@ -1328,7 +1328,7 @@ export function PricingSection({
           <div>
             {isUnderConstruction ? (
               <>
-                <label className="mb-2.5 block text-xs font-extrabold text-[#0a1122] sm:text-sm">
+                <label className="mb-2.5 block text-xs font-extrabold text-[#0f1d40] sm:text-sm">
                   {prT.deliveryYearCardLabel}
                 </label>
                 <div className="flex flex-wrap gap-2">
@@ -1353,7 +1353,7 @@ export function PricingSection({
               </>
             ) : (
               <>
-                <label className="mb-2.5 block text-xs font-extrabold text-[#0a1122] sm:text-sm">
+                <label className="mb-2.5 block text-xs font-extrabold text-[#0f1d40] sm:text-sm">
                   {prT.readyStatusCardLabel}
                 </label>
                 <div className="inline-flex h-10 items-center gap-2 rounded-xl border border-emerald-200 bg-[#eaf8f2] px-4 text-xs font-extrabold text-[#007a5a]">
@@ -1392,7 +1392,7 @@ export function PricingSection({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <ShieldCheck className="size-5 text-[#007a5a]" />
-              <strong className="text-xs font-black text-[#0a1122] sm:text-sm">
+              <strong className="text-xs font-black text-[#0f1d40] sm:text-sm">
                 {prT.docsBoxTitle}
               </strong>
             </div>
@@ -1440,7 +1440,7 @@ export function PricingSection({
                     ) : (
                       <FileText className="size-4 shrink-0 text-slate-400" />
                     )}
-                    <span className="truncate text-xs font-bold text-[#0a1122]">
+                    <span className="truncate text-xs font-bold text-[#0f1d40]">
                       {sec.title}
                     </span>
                   </div>
@@ -1502,7 +1502,7 @@ export function PricingSection({
         <div className="mb-2.5 flex flex-col justify-between gap-2.5 sm:flex-row sm:items-center">
           <div>
             <div className="flex items-center gap-2">
-              <label className="text-sm font-black text-[#0a1122]">
+              <label className="text-sm font-black text-[#0f1d40]">
                 {prT.descriptionLabel}
               </label>
               <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold text-slate-500">
@@ -1535,7 +1535,7 @@ export function PricingSection({
         </div>
 
         {aiDescGeneratedSuccess && (
-          <div className="mb-2.5 inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3.5 py-1.5 text-xs font-extrabold text-[#007a5a]">
+          <div className="mb-2.5 inline-flex items-center gap-1.5 rounded-xl bg-[#eaf8f2] px-3.5 py-1.5 text-xs font-extrabold text-[#007a5a]">
             <Sparkles className="size-3.5" />
             <span>{aiT.generatedBadge}</span>
           </div>
@@ -1546,7 +1546,7 @@ export function PricingSection({
           value={form.description}
           onChange={(e) => update('description', e.target.value.slice(0, 5000))}
           placeholder={prT.descriptionPlaceholder}
-          className="min-h-40 rounded-2xl border-slate-200 p-4 text-sm leading-relaxed font-medium text-[#0a1122] placeholder:text-xs placeholder:font-normal placeholder:text-slate-300"
+          className="min-h-40 rounded-2xl border-slate-200 p-4 text-sm leading-relaxed font-medium text-[#0f1d40] placeholder:text-xs placeholder:font-normal placeholder:text-slate-300"
         />
         <div className="mt-1 text-end font-mono text-[11px] text-slate-400">
           {form.description.length}/5000

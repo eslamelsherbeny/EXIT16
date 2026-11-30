@@ -253,7 +253,7 @@ export async function getUserNotificationsAction(
       Math.min(150, Math.round(Number(limitCount) || 60))
     )
 
-    let query = supabase
+    let listQuery = supabase
       .from("notifications")
       .select("id, user_id, title, message, type, link, is_read, created_at")
       .neq("title", "__GLOBAL_SITE_CONFIG__")
@@ -261,13 +261,23 @@ export async function getUserNotificationsAction(
       .order("created_at", { ascending: false })
       .limit(safeLimit)
 
+    let countQuery = supabase
+      .from("notifications")
+      .select("id", { count: "exact", head: true })
+      .neq("title", "__GLOBAL_SITE_CONFIG__")
+      .neq("title", "__USER_VERIFICATION_META__")
+      .eq("is_read", false)
+
     if (context === "admin" && session.isAdmin) {
-      query = query.is("user_id", null)
+      listQuery = listQuery.is("user_id", null)
+      countQuery = countQuery.is("user_id", null)
     } else {
-      query = query.eq("user_id", session.userId)
+      listQuery = listQuery.eq("user_id", session.userId)
+      countQuery = countQuery.eq("user_id", session.userId)
     }
 
-    const { data: notifications, error } = await query
+    const [{ data: notifications, error }, { count: exactUnreadCount }] =
+      await Promise.all([listQuery, countQuery])
 
     if (error) {
       return { success: false, notifications: [], unreadCount: 0 }
@@ -289,7 +299,10 @@ export async function getUserNotificationsAction(
       })
     )
 
-    const unreadCount = localizedList.filter((n) => !n.is_read).length
+    const unreadCount =
+      typeof exactUnreadCount === "number"
+        ? exactUnreadCount
+        : localizedList.filter((n) => !n.is_read).length
 
     return {
       success: true,
@@ -327,10 +340,12 @@ export async function markNotificationAsReadAction(notificationId: string) {
       return { success: false }
     }
 
-    await supabase
+    const { error } = await supabase
       .from("notifications")
       .update({ is_read: true })
       .eq("id", cleanId)
+
+    if (error) return { success: false }
 
     revalidatePath("/", "layout")
     revalidatePath("/admin", "layout")
@@ -351,8 +366,9 @@ export async function markAllNotificationsAsReadAction(
     const session = await getVerifiedNotifSession(supabase)
     if (!session) return { success: false }
 
+    let updateRes
     if (context === "admin" && session.isAdmin) {
-      await supabase
+      updateRes = await supabase
         .from("notifications")
         .update({ is_read: true })
         .is("user_id", null)
@@ -360,7 +376,7 @@ export async function markAllNotificationsAsReadAction(
         .neq("title", "__USER_VERIFICATION_META__")
         .eq("is_read", false)
     } else {
-      await supabase
+      updateRes = await supabase
         .from("notifications")
         .update({ is_read: true })
         .eq("user_id", session.userId)
@@ -368,6 +384,8 @@ export async function markAllNotificationsAsReadAction(
         .neq("title", "__USER_VERIFICATION_META__")
         .eq("is_read", false)
     }
+
+    if (updateRes.error) return { success: false }
 
     revalidatePath("/", "layout")
     revalidatePath("/admin", "layout")

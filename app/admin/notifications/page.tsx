@@ -152,17 +152,32 @@ export default function AdminNotificationsPage() {
   const isInlineNotification = (notif: AdminNotifItem) =>
     !notif.link || notif.link === '/admin/notifications'
 
-  const handleItemClick = (notif: AdminNotifItem) => {
-    if (!notif.is_read) {
+  const handleItemClick = async (notif: AdminNotifItem) => {
+    const wasUnread = !notif.is_read
+
+    if (wasUnread) {
       setItems((prev) =>
         prev.map((x) => (x.id === notif.id ? { ...x, is_read: true } : x))
       )
-      markNotificationAsReadAction(notif.id).catch(() => {})
+      window.dispatchEvent(
+        new CustomEvent('notifications-updated', {
+          detail: { context: 'admin', delta: -1 },
+        })
+      )
     }
 
     if (isInlineNotification(notif)) {
       setExpandedId((prev) => (prev === notif.id ? null : notif.id))
+      if (wasUnread) {
+        markNotificationAsReadAction(notif.id).catch(() => {})
+      }
       return
+    }
+
+    if (wasUnread) {
+      try {
+        await markNotificationAsReadAction(notif.id)
+      } catch {}
     }
 
     if (notif.link) {
@@ -188,6 +203,11 @@ export default function AdminNotificationsPage() {
   const handleMarkAllRead = () => {
     if (unreadCount === 0) return
     setItems((prev) => prev.map((x) => ({ ...x, is_read: true })))
+    window.dispatchEvent(
+      new CustomEvent('notifications-updated', {
+        detail: { context: 'admin', unreadCount: 0 },
+      })
+    )
     startTransition(async () => {
       await markAllNotificationsAsReadAction('admin')
     })
@@ -198,7 +218,7 @@ export default function AdminNotificationsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white px-4 py-3.5 shadow-2xs sm:px-5 sm:py-4">
         <div>
           <h1 className="text-base font-black text-[#0f1d40] sm:text-xl">
-            {nT.title} ({items.length})
+            {nT.title} ({unreadCount})
           </h1>
           <p className="mt-0.5 text-[11px] text-slate-500 sm:text-xs">
             {nT.adminSubtitle}

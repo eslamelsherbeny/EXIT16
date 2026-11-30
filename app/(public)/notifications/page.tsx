@@ -1,15 +1,16 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import {
-  ArrowLeft,
-  ArrowRight,
-  Bell,
-  CheckCheck,
-  Loader2,
-} from 'lucide-react'
+import { ArrowLeft, ArrowRight, Bell, CheckCheck, Loader2 } from 'lucide-react'
 import {
   getUserNotificationsAction,
   markAllNotificationsAsReadAction,
@@ -106,12 +107,19 @@ export default function ClientNotificationsPage() {
     }
   }
 
-  const handleItemClick = (notif: NotifItem) => {
+  const handleItemClick = async (notif: NotifItem) => {
     if (!notif.is_read) {
       setItems((prev) =>
         prev.map((x) => (x.id === notif.id ? { ...x, is_read: true } : x))
       )
-      markNotificationAsReadAction(notif.id).catch(() => {})
+      window.dispatchEvent(
+        new CustomEvent('notifications-updated', {
+          detail: { context: 'client', delta: -1 },
+        })
+      )
+      try {
+        await markNotificationAsReadAction(notif.id)
+      } catch {}
     }
     if (notif.link) {
       router.push(notif.link)
@@ -121,6 +129,11 @@ export default function ClientNotificationsPage() {
   const handleMarkAllRead = () => {
     if (unreadItems.length === 0) return
     setItems((prev) => prev.map((x) => ({ ...x, is_read: true })))
+    window.dispatchEvent(
+      new CustomEvent('notifications-updated', {
+        detail: { context: 'client', unreadCount: 0 },
+      })
+    )
     startTransition(async () => {
       await markAllNotificationsAsReadAction('client')
     })
@@ -174,7 +187,7 @@ export default function ClientNotificationsPage() {
 
         <header className="mb-6 text-start">
           <h1 className="text-2xl font-black text-[#0a1122] sm:text-3xl">
-            {nT.title}
+            {nT.title} ({unreadItems.length})
           </h1>
           <p className="mt-1 text-xs text-gray-500 sm:text-sm">
             {nT.subtitle}

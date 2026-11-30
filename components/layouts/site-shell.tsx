@@ -394,6 +394,39 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
   }, [pathname])
 
   useEffect(() => {
+    const handleNotificationsUpdated = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail || {}
+      if (detail.context && detail.context !== 'client') return
+
+      if (typeof detail.unreadCount === 'number') {
+        setUnreadCount(Math.max(0, detail.unreadCount))
+        if (detail.unreadCount === 0) {
+          setNotifsList((prev) => prev.map((n) => ({ ...n, is_read: true })))
+        }
+      } else if (typeof detail.delta === 'number') {
+        setUnreadCount((prev) => Math.max(0, prev + detail.delta))
+      }
+
+      if (detail.id) {
+        setNotifsList((prev) =>
+          prev.map((n) => (n.id === detail.id ? { ...n, is_read: true } : n))
+        )
+      }
+    }
+
+    window.addEventListener(
+      'notifications-updated',
+      handleNotificationsUpdated
+    )
+    return () => {
+      window.removeEventListener(
+        'notifications-updated',
+        handleNotificationsUpdated
+      )
+    }
+  }, [])
+
+  useEffect(() => {
     setHasSession(initialServerLoggedIn)
     if (
       typeof document !== 'undefined' &&
@@ -502,8 +535,19 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
   }, [])
 
   const handleToggleNotifications = () => {
-    setNotificationsOpen((prev) => !prev)
+    const nextOpen = !notificationsOpen
+    setNotificationsOpen(nextOpen)
     setLangMenuOpen(false)
+    if (nextOpen && hasSession) {
+      getUserNotificationsAction('client')
+        .then((notifRes) => {
+          if (notifRes.success) {
+            setNotifsList(notifRes.notifications)
+            setUnreadCount(notifRes.unreadCount)
+          }
+        })
+        .catch(() => {})
+    }
   }
 
   const handleMarkAllRead = (e: React.MouseEvent) => {
@@ -516,7 +560,7 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
     })
   }
 
-  const handleSingleNotifClick = (item: any) => {
+  const handleSingleNotifClick = async (item: any) => {
     const targetUrl = item.link && item.link !== '/' ? item.link : '/account'
 
     setNotificationsOpen(false)
@@ -526,9 +570,9 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
       )
       setUnreadCount((prev) => Math.max(0, prev - 1))
 
-      startNotifTransition(async () => {
+      try {
         await markNotificationAsReadAction(item.id)
-      })
+      } catch {}
     }
 
     router.push(targetUrl)
@@ -692,25 +736,16 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
             </span>
           )}
         </div>
-        <div className="flex items-center gap-2">
-          {unreadCount > 0 && (
-            <button
-              type="button"
-              onClick={handleMarkAllRead}
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-extrabold text-[#007a5a] transition hover:bg-emerald-50"
-            >
-              <CheckCheck className="size-3.5" />
-              <span>{nL.markAllReadBtn}</span>
-            </button>
-          )}
-          <Link
-            href="/notifications"
-            onClick={() => setNotificationsOpen(false)}
-            className="rounded-lg px-2 py-1 text-[11px] font-extrabold text-[#2563eb] transition hover:bg-blue-50"
+        {unreadCount > 0 && (
+          <button
+            type="button"
+            onClick={handleMarkAllRead}
+            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-extrabold text-[#007a5a] transition hover:bg-emerald-50"
           >
-            {nL.viewAllBtn}
-          </Link>
-        </div>
+            <CheckCheck className="size-3.5" />
+            <span>{nL.markAllReadBtn}</span>
+          </button>
+        )}
       </div>
 
       <div className="max-h-[65vh] overflow-y-auto text-start sm:max-h-96">

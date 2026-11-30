@@ -90,7 +90,7 @@ export function ActiveBoostFloatingWidget({
               ? 'bg-amber-500'
               : isVipPlus
                 ? 'bg-indigo-600'
-                : 'bg-gradient-to-r from-[#ff6437] to-[#ff4f69]'
+                : 'bg-gradient-to-r from-[#f2a516] to-[#e06d10]'
           }`}
         >
           {primary.isPendingActivation ? (
@@ -119,7 +119,7 @@ export function ActiveBoostFloatingWidget({
                 ? 'bg-amber-500'
                 : isVipPlus
                   ? 'bg-gradient-to-r from-[#4f46e5] to-[#7c3aed]'
-                  : 'bg-gradient-to-r from-[#ff6437] to-[#ff4f69]'
+                  : 'bg-gradient-to-r from-[#f2a516] to-[#e06d10]'
             }`}
           >
             {primary.isPendingActivation ? (

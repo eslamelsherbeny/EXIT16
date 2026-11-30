@@ -1,6 +1,8 @@
 import { Resend } from 'resend'
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const DEFAULT_FROM_EMAIL = 'notifications@dualdealz.com'
+const DEFAULT_REPLY_TO = 'contact@dualdealz.com'
 
 function sanitizeHeaderLine(val: unknown, maxLen = 200): string {
   return String(val || '')
@@ -11,11 +13,14 @@ function sanitizeHeaderLine(val: unknown, maxLen = 200): string {
 
 function getFromHeader(senderName?: string) {
   const rawFrom =
-    process.env.EMAIL_FROM?.trim() || 'DualDealz <noreply@dualdealz.com>'
+    process.env.EMAIL_FROM?.trim() || `DualDealz <${DEFAULT_FROM_EMAIL}>`
   const match = rawFrom.match(/<([^>]+)>/)
-  const emailAddress = (match ? match[1] : rawFrom)
+  const extractedEmail = (match ? match[1] : rawFrom)
     .replace(/[\r\n<>"]/g, '')
     .trim()
+  const emailAddress = EMAIL_REGEX.test(extractedEmail)
+    ? extractedEmail
+    : DEFAULT_FROM_EMAIL
 
   const cleanSenderName = sanitizeHeaderLine(senderName, 80).replace(
     /[<>"]/g,
@@ -48,6 +53,17 @@ export async function sendEmail({
   const cleanReplyTo = replyTo
     ? sanitizeHeaderLine(replyTo, 160).toLowerCase()
     : ''
+  const fallbackReplyTo = sanitizeHeaderLine(
+    process.env.EMAIL_REPLY_TO || DEFAULT_REPLY_TO,
+    160
+  ).toLowerCase()
+
+  const effectiveReplyTo =
+    cleanReplyTo && EMAIL_REGEX.test(cleanReplyTo)
+      ? cleanReplyTo
+      : cleanTo !== fallbackReplyTo && EMAIL_REGEX.test(fallbackReplyTo)
+        ? fallbackReplyTo
+        : ''
 
   if (!apiKey || !cleanTo || !EMAIL_REGEX.test(cleanTo) || !cleanSubject) {
     console.error('Resend skipped: missing RESEND_API_KEY or invalid recipient')
@@ -61,9 +77,7 @@ export async function sendEmail({
       to: cleanTo,
       subject: cleanSubject,
       html,
-      ...(cleanReplyTo && EMAIL_REGEX.test(cleanReplyTo)
-        ? { replyTo: cleanReplyTo }
-        : {}),
+      ...(effectiveReplyTo ? { replyTo: effectiveReplyTo } : {}),
     })
 
     if (error) {

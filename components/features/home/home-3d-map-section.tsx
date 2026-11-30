@@ -53,7 +53,7 @@ export function Home3DMapSection() {
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -bottom-24 left-1/4 size-96 rounded-full bg-orange-500/15 blur-[110px]"
+        className="pointer-events-none absolute -bottom-24 left-1/4 size-96 rounded-full bg-amber-500/15 blur-[110px]"
       />
 
       <div className="relative z-10 mx-auto grid max-w-[1280px] grid-cols-1 items-center gap-10 lg:grid-cols-12">
@@ -65,7 +65,7 @@ export function Home3DMapSection() {
 
           <h2 className="mt-4 text-3xl font-bold leading-tight text-white sm:text-5xl">
             {mT.titlePrefix}{' '}
-            <span className="bg-gradient-to-r from-[#60a5fa] to-[#ff8552] bg-clip-text text-transparent">
+            <span className="bg-gradient-to-r from-[#60a5fa] to-[#f2a516] bg-clip-text text-transparent">
               {mT.titleAccent}
             </span>
           </h2>
@@ -146,7 +146,7 @@ export function Home3DMapSection() {
                 }`}
               >
                 {i === 5 && (
-                  <span className="absolute -top-11 left-1/2 flex -translate-x-1/2 animate-bounce items-center gap-1 rounded-full bg-gradient-to-r from-[#ff6437] to-[#ff4f69] px-2.5 py-1 text-[10px] font-bold text-white shadow-lg">
+                  <span className="absolute -top-11 left-1/2 flex -translate-x-1/2 animate-bounce items-center gap-1 rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-2.5 py-1 text-[10px] font-bold text-white shadow-lg">
                     <span>$38k</span>
                   </span>
                 )}
@@ -156,7 +156,7 @@ export function Home3DMapSection() {
 
           <Link
             href="/opportunities?view=map3d"
-            className="mt-8 inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#ff6437] to-[#ff4f69] px-7 py-2.5 text-xs font-bold text-white shadow-[0_8px_24px_rgba(255,100,55,0.4)] transition hover:scale-105"
+            className="mt-8 inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-7 py-2.5 text-xs font-bold text-white shadow-[0_8px_24px_rgba(242,140,22,0.38)] transition hover:scale-105 hover:brightness-105"
           >
             <span>{mT.launchMapBtn}</span>
           </Link>

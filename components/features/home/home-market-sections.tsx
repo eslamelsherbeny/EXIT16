@@ -14,7 +14,6 @@ import {
   Zap,
 } from 'lucide-react'
 import { ScrollReveal } from '@/components/shared/scroll-reveal'
-import enDict from '@/dictionaries/en.json'
 import { DICTIONARIES, useTranslation, type LocaleCode } from '@/lib/i18n'
 
 export type BoostDailyRates = {
@@ -55,12 +54,13 @@ function getMarketDict(localeOrIsAr: LocaleCode | boolean) {
         : 'en'
 
   return (
-    DICTIONARIES[lang]?.home?.marketSections || enDict.home.marketSections
+    DICTIONARIES[lang]?.home?.marketSections ||
+    DICTIONARIES.en.home.marketSections
   )
 }
 
 function formatCoversLabel(
-  mT: typeof enDict.home.marketSections,
+  mT: typeof DICTIONARIES.en.home.marketSections,
   tier: string,
   days: number
 ) {
@@ -169,7 +169,7 @@ export function SponsoredRightAlignedBanner() {
             </div>
             <Link
               href="#boost-packages-section"
-              className="mt-6 inline-flex h-11 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#ff6437] to-[#ff4f69] px-8 text-xs font-bold text-white shadow-lg transition hover:scale-105 hover:opacity-95 sm:text-sm"
+              className="mt-6 inline-flex h-11 items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-8 text-xs font-bold text-white shadow-[0_10px_24px_rgba(242,140,22,0.34)] transition hover:scale-105 hover:brightness-105 sm:text-sm"
             >
               <span>{mT.bannerBtn}</span>
             </Link>
@@ -466,7 +466,7 @@ export function TopUpBalanceGelSection() {
 
             <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div className="sivrce-card rounded-2xl border border-slate-100 bg-[#f8fafc] p-4">
-                <div className="mb-2 flex size-9 items-center justify-center rounded-xl bg-orange-50 text-[#ff6437]">
+                <div className="mb-2 flex size-9 items-center justify-center rounded-xl bg-amber-50 text-[#e06d10]">
                   <CreditCard className="size-4" />
                 </div>
                 <strong className="block text-xs font-bold text-[#0f1d40]">
@@ -518,7 +518,7 @@ export function TopUpBalanceGelSection() {
                   </span>
                 </div>
               </div>
-              <span className="shrink-0 rounded-full bg-orange-50 px-2.5 py-1 text-[11px] font-bold text-[#ff6437]">
+              <span className="shrink-0 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-[#e06d10]">
                 1:1 ⚡
               </span>
             </div>
@@ -552,7 +552,7 @@ export function TopUpBalanceGelSection() {
                       <span
                         className={`-mt-1 mb-1 max-w-full truncate rounded-full px-1.5 py-0.5 text-[7.5px] font-bold ${
                           item.isRecommended
-                            ? 'bg-gradient-to-r from-[#ff6437] to-[#ff4f69] text-white shadow-2xs'
+                            ? 'bg-gradient-to-r from-[#f2a516] to-[#e06d10] text-white shadow-2xs'
                             : isActive
                               ? 'text-[#2563eb]'
                               : 'text-slate-400'
@@ -681,7 +681,7 @@ export function TopUpBalanceGelSection() {
                       )
                       setTopUpAmount(target)
                     }}
-                    className="mt-2 inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#ff6437] to-[#ff4f69] px-3.5 py-1 text-[10.5px] font-bold text-white shadow-2xs transition hover:opacity-95"
+                    className="mt-2 inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-3.5 py-1 text-[10.5px] font-bold text-white shadow-2xs transition hover:brightness-105"
                   >
                     <span>{formatTopUpToBtn(pkgDetails.upsellTarget)}</span>
                   </button>
@@ -692,7 +692,7 @@ export function TopUpBalanceGelSection() {
             <button
               type="button"
               onClick={handleStartBoostFlow}
-              className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#ff6437] to-[#ff4f69] px-5 text-xs font-bold text-white shadow-[0_8px_20px_rgba(255,100,55,0.3)] transition hover:opacity-95 sm:text-sm"
+              className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-5 text-xs font-bold text-white shadow-[0_8px_20px_rgba(242,140,22,0.32)] transition hover:brightness-105 sm:text-sm"
             >
               <Sparkles className="size-4" />
               <span>{ctaBtnText}</span>

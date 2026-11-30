@@ -877,7 +877,7 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
 
           <Link
             href="/sell"
-            className="inline-flex h-9.5 items-center justify-center whitespace-nowrap rounded-full bg-gradient-to-r from-[#ff6437] to-[#ff4f69] px-5 text-xs font-bold text-white shadow-[0_6px_18px_rgba(255,92,75,0.28)] transition hover:opacity-95 active:scale-95"
+            className="inline-flex h-9.5 items-center justify-center whitespace-nowrap rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-5 text-xs font-bold text-white shadow-[0_6px_18px_rgba(242,140,22,0.32)] transition hover:brightness-105 active:scale-95"
           >
             {sellUnitBtnLabel}
           </Link>
@@ -937,7 +937,7 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
           ) : (
             <Link
               href="/sell"
-              className="inline-flex h-8 items-center justify-center whitespace-nowrap rounded-full bg-gradient-to-r from-[#ff6437] to-[#ff4f69] px-3 text-[11px] font-bold text-white shadow-xs"
+              className="inline-flex h-8 items-center justify-center whitespace-nowrap rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-3 text-[11px] font-bold text-white shadow-xs"
             >
               {sellUnitBtnLabel}
             </Link>
@@ -1032,7 +1032,7 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
             <Link
               href="/sell"
               onClick={() => setMobileMenuOpen(false)}
-              className="flex h-11 w-full items-center justify-center rounded-xl bg-gradient-to-r from-[#ff6437] to-[#ff4f69] text-xs font-bold text-white shadow-sm"
+              className="flex h-11 w-full items-center justify-center rounded-xl bg-gradient-to-r from-[#f2a516] to-[#e06d10] text-xs font-bold text-white shadow-sm"
             >
               <span>{sellUnitBtnLabel}</span>
             </Link>

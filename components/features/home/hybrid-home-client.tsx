@@ -35,7 +35,7 @@ function HeroMatteArchitecturalBackdrop({ isRtl }: { isRtl: boolean }) {
       aria-hidden="true"
       className="pointer-events-none absolute inset-0 z-0 overflow-hidden bg-[#112447] select-none"
     >
-      {/* غلاف منفصل لقلب الاتجاه في LTR حتى لا يتعارض مع أنيميشن حركة الكاميرا */}
+      {/* غلاف منفصل لقلب الاتجاه في LTR */}
       <div className={`absolute inset-0 ${isRtl ? '' : '-scale-x-100'}`}>
         <div
           className="hero-ken-burns absolute inset-0 bg-cover bg-no-repeat bg-[54%_45%] sm:bg-[48%_52%] lg:bg-[32%_60%]"
@@ -47,32 +47,32 @@ function HeroMatteArchitecturalBackdrop({ isRtl }: { isRtl: boolean }) {
         />
       </div>
 
-      {/* تدرج عمودي ناعم ومفتوح مخصص للموبايل والتابلت لضمان وضوح النص والبيت معاً */}
+      {/* تدرج عمودي ناعم ومفتوح للموبايل والتابلت بدون أي مسحة خضراء */}
       <div
         className="absolute inset-0 lg:hidden"
         style={{
           background:
-            'linear-gradient(180deg, rgba(16,35,70,0.82) 0%, rgba(16,38,74,0.62) 44%, rgba(14,48,68,0.48) 72%, rgba(15,34,66,0.72) 100%)',
+            'linear-gradient(180deg, rgba(16,35,70,0.82) 0%, rgba(16,38,74,0.62) 44%, rgba(20,42,78,0.48) 72%, rgba(15,34,66,0.74) 100%)',
         }}
       />
 
-      {/* تدرج أفقي مفتوح للكمبيوتر: يحفظ قراءة النص على اليمين ويكشف البيت بإضاءة دافئة في الوسط واليسار */}
+      {/* تدرج أفقي مفتوح للكمبيوتر يحفظ إشراقة المبنى بدون مسحة خضراء */}
       <div
         className="absolute inset-0 hidden lg:block"
         style={{
           background: isRtl
-            ? 'linear-gradient(270deg, rgba(16,35,70,0.84) 0%, rgba(16,38,74,0.58) 40%, rgba(14,54,72,0.22) 72%, rgba(12,68,68,0.32) 100%)'
-            : 'linear-gradient(90deg, rgba(16,35,70,0.84) 0%, rgba(16,38,74,0.58) 40%, rgba(14,54,72,0.22) 72%, rgba(12,68,68,0.32) 100%)',
+            ? 'linear-gradient(270deg, rgba(16,35,70,0.84) 0%, rgba(16,38,74,0.58) 40%, rgba(20,42,78,0.22) 72%, rgba(16,36,70,0.34) 100%)'
+            : 'linear-gradient(90deg, rgba(16,35,70,0.84) 0%, rgba(16,38,74,0.58) 40%, rgba(20,42,78,0.22) 72%, rgba(16,36,70,0.34) 100%)',
         }}
       />
 
-      {/* توهج زمردي وسماوي خفيف متحرك يعطي إشراقة وعمق عصري للهيرو */}
+      {/* توهج ذهبي-كهرماني ناعم متحرك متناسق مع لون الموقع والأزرار */}
       <div
         className="hero-ambient-glow absolute -top-24 size-[360px] rounded-full blur-[95px] sm:size-[480px]"
         style={{
           [isRtl ? 'left' : 'right']: '-6%',
           background:
-            'radial-gradient(circle, rgba(46,229,157,0.26) 0%, rgba(56,189,248,0.10) 45%, transparent 72%)',
+            'radial-gradient(circle, rgba(242,165,22,0.24) 0%, rgba(224,109,16,0.10) 45%, transparent 72%)',
         }}
       />
 
@@ -192,7 +192,7 @@ export function HybridHomeClient({
       {/* الويدجت العائم لصاحب الإعلان النشط فقط */}
       <ActiveBoostFloatingWidget items={myActiveBoosts} />
 
-      {/* 1. الهيرو المعماري المشرق والمتجاوب مع أنيميشن سينمائي هادئ */}
+      {/* 1. الهيرو المعماري المشرق بهوية الأبيض والكحلي والذهبي */}
       <section className="relative flex items-center overflow-hidden bg-[#112447] py-8 text-white sm:py-11 lg:min-h-[590px] lg:py-14">
         <HeroMatteArchitecturalBackdrop isRtl={isRtl} />
 
@@ -200,29 +200,28 @@ export function HybridHomeClient({
           className={`relative z-10 ${CONTAINER_CLS} grid grid-cols-1 items-center gap-8 sm:gap-10 lg:grid-cols-[1.14fr_0.86fr] lg:gap-14`}
         >
           <ScrollReveal className="text-start">
-            <span className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-300/35 bg-[#0f2544]/65 px-3.5 py-1.5 text-[11px] font-bold text-[#6ee7b7] backdrop-blur-md sm:mb-5 sm:px-4 sm:text-xs">
-              <span className="size-2 animate-pulse rounded-full bg-[#2ee59d]" />
+            <span className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#f2a516]/45 bg-[#0f2544]/70 px-3.5 py-1.5 text-[11px] font-bold text-[#fde68a] backdrop-blur-md sm:mb-5 sm:px-4 sm:text-xs">
+              <span className="size-2 animate-pulse rounded-full bg-[#f2a516]" />
               <span>{t?.hero?.badge}</span>
             </span>
 
-            <h1 className="heading-hero text-white drop-shadow-[0_2px_14px_rgba(8,19,41,0.35)]">
+            {/* العنوان كامل بالأبيض الصريح لفخامة وتباين عالي */}
+            <h1 className="heading-hero text-white drop-shadow-[0_2px_14px_rgba(8,19,41,0.38)]">
               {t?.hero?.titleLine1}
               <br className="hidden sm:inline" /> {t?.hero?.titleLine2}{' '}
-              <span className="bg-gradient-to-l from-[#2ee59d] via-[#34d399] to-[#6ee7b7] bg-clip-text text-transparent">
-                {t?.hero?.titleAccentLine1}
-                <br className="hidden sm:inline" /> {t?.hero?.titleAccentLine2}
-              </span>
+              {t?.hero?.titleAccentLine1}
+              <br className="hidden sm:inline" /> {t?.hero?.titleAccentLine2}
             </h1>
 
             <p className="mt-4 max-w-[575px] text-[13.5px] font-medium leading-[1.85] text-slate-100/95 sm:mt-5 sm:text-[15px] sm:leading-[1.95] lg:text-[15.5px]">
               {t?.hero?.description}
             </p>
 
-            {/* أزرار متناسقة جنباً إلى جنب على الموبايل والكمبيوتر */}
+            {/* أزرار متناسقة: زر البيع بلون الموقع الذهبي-الكهرماني */}
             <div className="mt-6 grid grid-cols-2 gap-2.5 sm:mt-8 sm:flex sm:flex-wrap sm:items-center sm:justify-start sm:gap-3.5">
               <Button
                 size="lg"
-                className="h-11 w-full rounded-full bg-gradient-to-r from-[#ff6437] to-[#ff4f69] px-4 text-[13px] font-bold text-white shadow-[0_12px_28px_rgba(255,100,55,0.38)] transition-all hover:scale-[1.02] hover:opacity-95 sm:h-12 sm:w-auto sm:px-8 sm:text-[15px]"
+                className="h-11 w-full rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-4 text-[13px] font-bold text-white shadow-[0_12px_28px_rgba(242,140,22,0.38)] transition-all hover:scale-[1.02] hover:brightness-105 sm:h-12 sm:w-auto sm:px-8 sm:text-[15px]"
                 render={<Link href="/sell" />}
               >
                 {t?.hero?.sellBtn}
@@ -230,7 +229,7 @@ export function HybridHomeClient({
               <Button
                 size="lg"
                 variant="outline"
-                className="h-11 w-full rounded-full border border-white/30 bg-white/12 px-4 text-[13px] font-bold text-white backdrop-blur-md transition-all hover:border-emerald-300/65 hover:bg-white/20 hover:text-white sm:h-12 sm:w-auto sm:px-8 sm:text-[15px]"
+                className="h-11 w-full rounded-full border border-white/30 bg-white/12 px-4 text-[13px] font-bold text-white backdrop-blur-md transition-all hover:border-[#f2a516]/75 hover:bg-white/20 hover:text-white sm:h-12 sm:w-auto sm:px-8 sm:text-[15px]"
                 render={<Link href="/opportunities" />}
               >
                 {t?.hero?.buyBtn}
@@ -238,12 +237,12 @@ export function HybridHomeClient({
             </div>
 
             <div className="mt-5 flex items-start justify-start gap-2 text-[11px] font-medium leading-relaxed text-slate-200/95 sm:mt-6 sm:items-center sm:text-xs">
-              <ShieldCheck className="mt-0.5 size-4 shrink-0 text-[#2ee59d] sm:mt-0" />
+              <ShieldCheck className="mt-0.5 size-4 shrink-0 text-[#f2a516] sm:mt-0" />
               <p>{t?.hero?.trustNote}</p>
             </div>
           </ScrollReveal>
 
-          {/* كارتا المقارنة البيض بتباين واضح وتنسيق مشدود على الموبايل */}
+          {/* كارتا المقارنة: البرواز والـ VS بلون الموقع الذهبي-الكهرماني */}
           <ScrollReveal
             delay={120}
             className="relative mx-auto flex w-full max-w-[460px] flex-col items-center gap-3.5 sm:gap-4 lg:me-0"
@@ -285,11 +284,11 @@ export function HybridHomeClient({
               </div>
             </div>
 
-            <div className="hero-vs-pulse z-20 -my-5 flex size-8 items-center justify-center rounded-full border-2 border-[#112447] bg-gradient-to-r from-[#007a5a] to-[#2ee59d] text-[10px] font-black uppercase text-white shadow-lg sm:-my-6 sm:size-9 sm:text-[11px]">
+            <div className="hero-vs-pulse z-20 -my-5 flex size-8 items-center justify-center rounded-full border-2 border-[#112447] bg-gradient-to-r from-[#f2a516] to-[#e06d10] text-[10px] font-black uppercase text-white shadow-lg sm:-my-6 sm:size-9 sm:text-[11px]">
               vs
             </div>
 
-            <div className="w-full rounded-[20px] border-2 border-[#2ee59d] bg-white p-4 text-[#0f1d40] shadow-[0_24px_55px_-12px_rgba(0,122,90,0.45)] transition duration-300 hover:-translate-y-1 sm:rounded-[22px] sm:p-6">
+            <div className="w-full rounded-[20px] border-2 border-[#f2a516] bg-white p-4 text-[#0f1d40] shadow-[0_24px_55px_-12px_rgba(242,140,22,0.34)] transition duration-300 hover:-translate-y-1 sm:rounded-[22px] sm:p-6">
               <div className="flex items-center justify-start gap-2.5 sm:gap-3">
                 <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-[#d8f3e5] text-[11px] font-bold text-[#007a5a] sm:size-7 sm:text-xs">
                   ✓
@@ -366,7 +365,7 @@ export function HybridHomeClient({
       >
         <HomeCardsCarouselSection
           badgeText="SUPER VIP"
-          badgeClass="bg-gradient-to-r from-[#ff6437] to-[#ff4f69] text-white shadow-xs"
+          badgeClass="bg-gradient-to-r from-[#f2a516] to-[#e06d10] text-white shadow-xs"
           title={cT.superVipTitle}
           subtitle={cT.superVipSub}
           allLinkText={hasSuperVip ? cT.superVipAllBtn : ''}
@@ -416,7 +415,7 @@ export function HybridHomeClient({
               <div className="flex items-center border-x border-gray-200/80 bg-[#f4f5f7] px-3 py-3.5 text-gray-600 sm:p-4">
                 {t?.comparison?.colResale}
               </div>
-              <div className="flex items-center bg-[#2563eb] px-3 py-3.5 text-white sm:p-4">
+              <div className="flex items-center bg-[#1e3a8a] px-3 py-3.5 text-white sm:p-4">
                 {t?.comparison?.colExit}
               </div>
             </div>
@@ -469,7 +468,7 @@ export function HybridHomeClient({
       {/* 7. بانر حاسبة الخروج المجانية */}
       <section className={`${CONTAINER_CLS} py-6`}>
         <ScrollReveal>
-          <div className="relative overflow-hidden rounded-[28px] border border-blue-200/80 bg-gradient-to-r from-[#eef5ff] via-[#f4fbf7] to-[#fff5f0] p-7 text-center shadow-xs sm:p-11">
+          <div className="relative overflow-hidden rounded-[28px] border border-blue-200/80 bg-gradient-to-r from-[#eef5ff] via-[#f4fbf7] to-[#fff8eb] p-7 text-center shadow-xs sm:p-11">
             <h2 className="text-2xl font-bold text-[#0f1d40] sm:text-3xl md:text-4xl">
               {t?.calculatorBanner?.title}
             </h2>
@@ -479,7 +478,7 @@ export function HybridHomeClient({
             <div className="mt-6">
               <Button
                 size="lg"
-                className="h-12 rounded-full bg-gradient-to-r from-[#ff6437] to-[#ff4f69] px-8 text-sm font-bold text-white shadow-md hover:opacity-95 sm:text-base"
+                className="h-12 rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-8 text-sm font-bold text-white shadow-[0_10px_24px_rgba(242,140,22,0.32)] hover:brightness-105 sm:text-base"
                 render={<Link href="/calculator" />}
               >
                 {t?.calculatorBanner?.btn}
@@ -529,7 +528,7 @@ export function HybridHomeClient({
             {workSteps.map((step: any, index: number) => (
               <ScrollReveal key={step.title} delay={index * 70}>
                 <div className="sivrce-card h-full rounded-[20px] border border-gray-200/70 bg-white p-6 text-start shadow-2xs">
-                  <span className="flex size-9 items-center justify-center rounded-full bg-gradient-to-r from-[#ff6437] to-[#ff4f69] text-sm font-bold text-white shadow-xs">
+                  <span className="flex size-9 items-center justify-center rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] text-sm font-bold text-white shadow-xs">
                     {index + 1}
                   </span>
                   <h3 className="mt-4 text-base font-bold text-[#0f1d40]">
@@ -556,7 +555,7 @@ export function HybridHomeClient({
       {/* 13. شريط الإحصائيات الموثقة بالدولار ($) */}
       <section className={`${CONTAINER_CLS} pt-4 pb-6`}>
         <ScrollReveal>
-          <div className="grid grid-cols-1 divide-y divide-gray-200/80 overflow-hidden rounded-[22px] border border-gray-200/70 border-t-[3px] border-t-[#007a5a] bg-white shadow-xs md:grid-cols-2 md:divide-x md:divide-y-0 rtl:md:divide-x-reverse">
+          <div className="grid grid-cols-1 divide-y divide-gray-200/80 overflow-hidden rounded-[22px] border border-gray-200/70 border-t-[3px] border-t-[#f2a516] bg-white shadow-xs md:grid-cols-2 md:divide-x md:divide-y-0 rtl:md:divide-x-reverse">
             <div className="p-7 text-start sm:p-9">
               <p className="text-xs font-bold text-gray-500">
                 {t?.stats?.unitsTitle}
@@ -614,7 +613,7 @@ export function HybridHomeClient({
                 </div>
                 <div className="mt-7">
                   <Button
-                    className="h-11 rounded-full bg-gradient-to-r from-[#ff6437] to-[#ff4f69] px-7 text-xs font-bold text-white hover:opacity-95 sm:text-sm"
+                    className="h-11 rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-7 text-xs font-bold text-white shadow-[0_8px_20px_rgba(242,140,22,0.3)] hover:brightness-105 sm:text-sm"
                     render={<Link href="/sell" />}
                   >
                     <Plus className="me-1.5 size-4" />

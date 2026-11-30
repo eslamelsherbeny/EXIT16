@@ -15,7 +15,6 @@ import {
   Sparkles,
 } from 'lucide-react'
 import { getLocalizedGeorgiaAreaName } from '@/components/shared/georgia-areas'
-import enDict from '@/dictionaries/en.json'
 import { DICTIONARIES, useTranslation, type LocaleCode } from '@/lib/i18n'
 import { getUnifiedUnitCode } from '@/lib/unit-display-helpers'
 import {
@@ -35,7 +34,7 @@ function getCommonDict(localeOrIsAr: LocaleCode | boolean) {
         ? localeOrIsAr
         : 'en'
 
-  return DICTIONARIES[lang]?.common || enDict.common
+  return DICTIONARIES[lang]?.common || DICTIONARIES.en.common
 }
 
 export function formatRelativePublishTime(
@@ -207,7 +206,7 @@ export function HomeCarouselAdSlotCard({
       href="#boost-packages-section"
       className={`sivrce-card group flex min-h-[460px] w-[300px] shrink-0 snap-start flex-col justify-between overflow-hidden rounded-[20px] border bg-white text-start shadow-xs transition hover:shadow-md sm:w-[326px] lg:w-[336px] ${
         isSuper
-          ? 'border-orange-200/90 border-t-[3px] border-t-[#ff6437]'
+          ? 'border-amber-200/90 border-t-[3px] border-t-[#f2a516]'
           : 'border-indigo-200/90 border-t-[3px] border-t-[#4f46e5]'
       }`}
     >
@@ -215,14 +214,14 @@ export function HomeCarouselAdSlotCard({
         <div
           className={`relative flex h-[205px] w-full items-center justify-center overflow-hidden ${
             isSuper
-              ? 'bg-gradient-to-br from-[#0f172a] via-[#1e1b4b] to-[#3b122c]'
+              ? 'bg-gradient-to-br from-[#0f172a] via-[#1e293b] to-[#3b2509]'
               : 'bg-gradient-to-br from-[#0f172a] via-[#1e1b4b] to-[#1e1b4b]'
           }`}
         >
           <div
             aria-hidden="true"
             className={`pointer-events-none absolute size-32 rounded-full blur-2xl transition-opacity duration-500 group-hover:opacity-90 ${
-              isSuper ? 'bg-[#ff6437]/25' : 'bg-indigo-500/25'
+              isSuper ? 'bg-[#f2a516]/28' : 'bg-indigo-500/25'
             }`}
           />
 
@@ -230,7 +229,7 @@ export function HomeCarouselAdSlotCard({
             <span
               aria-hidden="true"
               className={`pointer-events-none absolute size-24 animate-[ping_3.2s_cubic-bezier(0,0,0.2,1)_infinite] rounded-full border ${
-                isSuper ? 'border-orange-400/30' : 'border-indigo-400/30'
+                isSuper ? 'border-amber-400/35' : 'border-indigo-400/30'
               }`}
             />
 
@@ -246,7 +245,7 @@ export function HomeCarouselAdSlotCard({
               <span
                 className={`absolute -top-1 left-1/2 size-2 -translate-x-1/2 rounded-full ${
                   isSuper
-                    ? 'bg-[#ff6437] shadow-[0_0_10px_#ff6437]'
+                    ? 'bg-[#f2a516] shadow-[0_0_10px_#f2a516]'
                     : 'bg-indigo-400 shadow-[0_0_10px_#818cf8]'
                 }`}
               />
@@ -256,12 +255,12 @@ export function HomeCarouselAdSlotCard({
               <div
                 className={`flex size-14 items-center justify-center rounded-full border transition-all duration-500 ${
                   isSuper
-                    ? 'border-orange-400/40 bg-orange-500/20 shadow-[0_0_24px_rgba(255,100,55,0.4)] group-hover:shadow-[0_0_32px_rgba(255,100,55,0.65)]'
+                    ? 'border-amber-400/45 bg-amber-500/20 shadow-[0_0_24px_rgba(242,165,22,0.4)] group-hover:shadow-[0_0_32px_rgba(242,165,22,0.65)]'
                     : 'border-indigo-400/40 bg-indigo-500/20 shadow-[0_0_24px_rgba(99,102,241,0.4)] group-hover:shadow-[0_0_32px_rgba(99,102,241,0.65)]'
                 }`}
               >
                 {isSuper ? (
-                  <Crown className="size-6 animate-pulse text-[#ff6437] transition-transform duration-300 group-hover:scale-110" />
+                  <Crown className="size-6 animate-pulse text-[#f2a516] transition-transform duration-300 group-hover:scale-110" />
                 ) : (
                   <Flame className="size-6 animate-pulse text-indigo-400 transition-transform duration-300 group-hover:scale-110" />
                 )}
@@ -272,7 +271,7 @@ export function HomeCarouselAdSlotCard({
           <span
             className={`absolute top-3 start-3 inline-flex items-center gap-1 rounded-full px-3 py-1 text-[10.5px] font-bold text-white shadow-sm ${
               isSuper
-                ? 'bg-gradient-to-r from-[#ff6437] to-[#ff4f69]'
+                ? 'bg-gradient-to-r from-[#f2a516] to-[#e06d10]'
                 : 'bg-gradient-to-r from-[#4f46e5] to-[#7c3aed]'
             }`}
           >
@@ -299,15 +298,15 @@ export function HomeCarouselAdSlotCard({
 
           <ul className="mt-4 space-y-1.5 text-xs font-semibold text-slate-500">
             <li className="flex items-center gap-2">
-              <span className="size-1.5 rounded-full bg-[#ff6437]" />
+              <span className="size-1.5 rounded-full bg-[#f2a516]" />
               <span>{cT.adBullet1}</span>
             </li>
             <li className="flex items-center gap-2">
-              <span className="size-1.5 rounded-full bg-[#ff6437]" />
+              <span className="size-1.5 rounded-full bg-[#f2a516]" />
               <span>{cT.adBullet2}</span>
             </li>
             <li className="flex items-center gap-2">
-              <span className="size-1.5 rounded-full bg-[#ff6437]" />
+              <span className="size-1.5 rounded-full bg-[#f2a516]" />
               <span>{cT.adBullet3}</span>
             </li>
           </ul>
@@ -318,7 +317,7 @@ export function HomeCarouselAdSlotCard({
         <span
           className={`inline-flex h-10 items-center justify-center rounded-full px-5 text-xs font-extrabold text-white shadow-sm transition group-hover:scale-105 ${
             isSuper
-              ? 'bg-gradient-to-r from-[#ff6437] to-[#ff4f69]'
+              ? 'bg-gradient-to-r from-[#f2a516] to-[#e06d10]'
               : 'bg-gradient-to-r from-[#4f46e5] to-[#6366f1]'
           }`}
         >
@@ -347,7 +346,7 @@ export function HomePropertyCard({
 
   const rawCommPct = Number(siteSettings?.buyerCommission)
   const commissionRate =
-    Number.isFinite(rawCommPct) && rawCommPct >= 0 ? rawCommPct / 100 : 0.0125
+    Number.isFinite(rawCommPct) && rawCommPct >= 0 ? rawCommPct / 100 : 0.03
 
   const gallery =
     unit.images && unit.images.length >= 1
@@ -428,7 +427,7 @@ export function HomePropertyCard({
           : 'w-[300px] shrink-0 snap-start sm:w-[326px] lg:w-[336px]'
       } ${
         activeTier === 'super_vip'
-          ? 'border-orange-200/90 border-t-[3px] border-t-[#ff6437]'
+          ? 'border-amber-200/90 border-t-[3px] border-t-[#f2a516]'
           : activeTier === 'vip_plus'
             ? 'border-indigo-200/90 border-t-[3px] border-t-[#4f46e5]'
             : 'border-slate-200/90 border-t-[3px] border-t-[#007a5a]'
@@ -445,7 +444,7 @@ export function HomePropertyCard({
           </Link>
 
           {activeTier === 'super_vip' && (
-            <span className="pointer-events-none absolute top-3 start-3 z-10 inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#ff6437] to-[#ff4f69] px-3 py-1 text-[10.5px] font-bold text-white shadow-sm">
+            <span className="pointer-events-none absolute top-3 start-3 z-10 inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-3 py-1 text-[10.5px] font-bold text-white shadow-sm">
               <Crown className="size-3" />
               <span>SUPER VIP</span>
             </span>
@@ -660,7 +659,7 @@ export function HomePropertyCard({
 
         <Link
           href={detailHref}
-          className="mt-2.5 flex h-9.5 w-full items-center justify-center rounded-xl bg-gradient-to-r from-[#ff6437] to-[#ff4f69] text-xs font-bold text-white shadow-xs transition hover:opacity-95 sm:text-[13px]"
+          className="mt-2.5 flex h-9.5 w-full items-center justify-center rounded-xl bg-gradient-to-r from-[#f2a516] to-[#e06d10] text-xs font-bold text-white shadow-[0_6px_16px_rgba(242,140,22,0.24)] transition hover:brightness-105 sm:text-[13px]"
         >
           <span>{cT.detailsBtn}</span>
         </Link>

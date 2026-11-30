@@ -1,13 +1,6 @@
 'use client'
 
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useTransition,
-} from 'react'
+import { useEffect, useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import {
@@ -39,7 +32,7 @@ type AdminNotifItem = {
   created_at: string
 }
 
-const PAGE_BATCH = 12
+const PAGE_BATCH = 20
 
 function parseContactNotification(message: string) {
   const parts = String(message || '').split(/\n\s*\n/)
@@ -67,14 +60,12 @@ export default function AdminNotificationsPage() {
   const d = (dict.admin?.dealsPage as Record<string, any>) || {}
 
   const [loading, setLoading] = useState(true)
-  const [loadingMore, setLoadingMore] = useState(false)
   const [items, setItems] = useState<AdminNotifItem[]>([])
   const [visibleCount, setVisibleCount] = useState(PAGE_BATCH)
   const [filterTab, setFilterTab] = useState<'all' | 'unread'>('all')
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
-  const scrollContainerRef = useRef<HTMLDivElement>(null)
 
   async function loadAdminNotifs() {
     setLoading(true)
@@ -98,10 +89,10 @@ export default function AdminNotificationsPage() {
   )
 
   const filteredItems = useMemo(() => {
-    if (filterTab === 'unread') {
-      return items.filter((i) => !i.is_read)
-    }
-    return items
+    const unread = items.filter((i) => !i.is_read)
+    if (filterTab === 'unread') return unread
+    const read = items.filter((i) => i.is_read)
+    return [...unread, ...read]
   }, [items, filterTab])
 
   const displayedItems = useMemo(
@@ -109,23 +100,6 @@ export default function AdminNotificationsPage() {
     [filteredItems, visibleCount]
   )
   const hasMore = visibleCount < filteredItems.length
-
-  const triggerLoadMore = useCallback(() => {
-    if (!hasMore || loadingMore) return
-    setLoadingMore(true)
-    setTimeout(() => {
-      setVisibleCount((prev) => prev + PAGE_BATCH)
-      setLoadingMore(false)
-    }, 320)
-  }, [hasMore, loadingMore])
-
-  const handleListScroll = () => {
-    const el = scrollContainerRef.current
-    if (!el || !hasMore || loadingMore) return
-    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 40) {
-      triggerLoadMore()
-    }
-  }
 
   const formatNotifDate = (iso: string) => {
     try {
@@ -161,7 +135,7 @@ export default function AdminNotificationsPage() {
       )
       window.dispatchEvent(
         new CustomEvent('notifications-updated', {
-          detail: { context: 'admin', delta: -1 },
+          detail: { context: 'admin', delta: -1, id: notif.id },
         })
       )
     }
@@ -289,34 +263,37 @@ export default function AdminNotificationsPage() {
           </p>
         </div>
       ) : (
-        <div
-          ref={scrollContainerRef}
-          onScroll={handleListScroll}
-          className="max-h-[68vh] divide-y divide-slate-100 overflow-y-auto rounded-2xl border border-slate-200/90 bg-white shadow-2xs"
-        >
+        <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-2xs">
           {displayedItems.map((item) => {
             const inline = isInlineNotification(item)
             const isExpanded = inline && expandedId === item.id
             const parsed = inline ? parseContactNotification(item.message) : null
             const waDigits = parsed?.phone?.replace(/\D/g, '') || ''
+            const isUnread = !item.is_read
 
             return (
               <div
                 key={item.id}
                 onClick={() => handleItemClick(item)}
                 className={`cursor-pointer p-3.5 text-start transition sm:p-4 ${
-                  !item.is_read
-                    ? 'bg-[#f4fbf8] hover:bg-[#eaf8f2]/80'
-                    : 'hover:bg-slate-50'
+                  isUnread
+                    ? 'bg-[#eefaf4] hover:bg-[#e2f6ec]'
+                    : 'bg-white hover:bg-slate-50'
                 }`}
               >
                 <div className="flex items-start gap-2.5">
-                  {!item.is_read && (
+                  {isUnread && (
                     <span className="mt-1.5 size-2.5 shrink-0 rounded-full bg-[#007a5a]" />
                   )}
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
-                      <h3 className="text-xs font-black text-[#0f1d40] sm:text-sm">
+                      <h3
+                        className={`text-xs sm:text-sm ${
+                          isUnread
+                            ? 'font-black text-[#0f1d40]'
+                            : 'font-bold text-slate-700'
+                        }`}
+                      >
                         {item.title}
                       </h3>
                       {inline && (
@@ -333,7 +310,13 @@ export default function AdminNotificationsPage() {
                       )}
                     </div>
 
-                    <p className="mt-1 text-[11.5px] leading-relaxed font-semibold text-slate-600 sm:text-xs">
+                    <p
+                      className={`mt-1 text-[11.5px] leading-relaxed sm:text-xs ${
+                        isUnread
+                          ? 'font-semibold text-slate-700'
+                          : 'text-slate-500'
+                      }`}
+                    >
                       {inline ? parsed?.summaryLine : item.message}
                     </p>
 
@@ -417,19 +400,12 @@ export default function AdminNotificationsPage() {
             )
           })}
 
-          {loadingMore && (
-            <div className="flex items-center justify-center gap-2 py-3.5 text-xs font-bold text-[#007a5a]">
-              <Loader2 className="size-4 animate-spin" />
-              <span>{nT.loadingMore || nT.loading}</span>
-            </div>
-          )}
-
-          {hasMore && !loadingMore && (
-            <div className="p-2.5 text-center">
+          {hasMore && (
+            <div className="bg-slate-50/60 p-3 text-center">
               <button
                 type="button"
-                onClick={triggerLoadMore}
-                className="rounded-xl bg-slate-100 px-4 py-1.5 text-xs font-extrabold text-[#0f1d40] transition hover:bg-[#eaf8f2] hover:text-[#007a5a]"
+                onClick={() => setVisibleCount((prev) => prev + PAGE_BATCH)}
+                className="rounded-xl bg-white px-5 py-2 text-xs font-extrabold text-[#0f1d40] shadow-2xs ring-1 ring-slate-200 transition hover:bg-[#eaf8f2] hover:text-[#007a5a]"
               >
                 {nT.loadMoreBtn || nT.viewAllBtn}
               </button>

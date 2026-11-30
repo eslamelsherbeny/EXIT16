@@ -279,26 +279,57 @@ export function Logo({
     ? '/brand/dualdealz-logo-dark-bg.svg'
     : '/brand/dualdealz-logo.svg'
 
+  const maskStyle: React.CSSProperties = {
+    WebkitMaskImage: `url("${src}")`,
+    maskImage: `url("${src}")`,
+    WebkitMaskRepeat: 'no-repeat',
+    maskRepeat: 'no-repeat',
+    WebkitMaskSize: 'contain',
+    maskSize: 'contain',
+    WebkitMaskPosition: 'center',
+    maskPosition: 'center',
+  }
+
   return (
     <Link
       href="/"
       dir="ltr"
       aria-label="DualDealz"
-      className="group inline-flex shrink-0 items-center select-none focus:outline-none"
+      className="dual-logo-wrap group relative inline-flex shrink-0 items-center select-none focus:outline-none"
     >
-      <img
-        src={src}
-        alt="DualDealz"
-        width={158}
-        height={48}
-        className={`w-auto object-contain transition-all duration-300 group-hover:scale-[1.02] ${
-          inverse
-            ? 'h-[44px] sm:h-[50px]'
-            : compact
-              ? 'h-[28px] min-[390px]:h-[32px] sm:h-[42px]'
-              : 'h-[34px] min-[390px]:h-[38px] sm:h-[46px]'
-        }`}
-      />
+      <span className="relative inline-flex overflow-hidden transition-transform duration-500 ease-out group-hover:scale-[1.025]">
+        <img
+          src={src}
+          alt="DualDealz"
+          width={175}
+          height={52}
+          className={`w-auto object-contain transition-all duration-300 ${
+            inverse
+              ? 'h-[44px] sm:h-[52px]'
+              : compact
+                ? 'h-[26px] min-[390px]:h-[30px] sm:h-[38px] lg:h-[42px]'
+                : 'h-[30px] min-[390px]:h-[34px] sm:h-[42px] lg:h-[48px] xl:h-[52px]'
+          }`}
+        />
+
+        {/* لمعة ناعمة وبطيئة مقصوصة على شكل اللوجو فقط */}
+        <span
+          aria-hidden="true"
+          style={maskStyle}
+          className="pointer-events-none absolute inset-0 overflow-hidden"
+        >
+          <span
+            className={`dual-logo-beam-intro ${
+              inverse ? 'dual-logo-beam-dark' : 'dual-logo-beam-light'
+            }`}
+          />
+          <span
+            className={`dual-logo-beam-hover ${
+              inverse ? 'dual-logo-beam-dark' : 'dual-logo-beam-light'
+            }`}
+          />
+        </span>
+      </span>
     </Link>
   )
 }
@@ -734,7 +765,7 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
       dir={dir}
       className={`sticky top-0 z-[90] transition-all duration-500 ${
         scrolled
-          ? 'px-2.5 pt-2 sm:px-6 sm:pt-3.5 lg:px-10'
+          ? 'px-2.5 pt-2 sm:px-5 sm:pt-3 lg:px-8'
           : 'border-b border-slate-200/50 bg-white/85 px-0 pt-0 backdrop-blur-md'
       }`}
     >
@@ -754,16 +785,17 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
       )}
 
       <div
-        className={`mx-auto flex max-w-[1280px] items-center justify-between gap-2 transition-all duration-500 sm:gap-4 ${
+        className={`mx-auto flex items-center justify-between gap-4 transition-all duration-500 ${
           scrolled
-            ? 'h-[54px] rounded-full border border-slate-200/80 bg-white/95 px-3 shadow-[0_14px_34px_rgba(30,58,138,0.1)] backdrop-blur-xl sm:h-[66px] sm:px-7'
-            : 'h-[62px] px-3.5 sm:h-[74px] sm:px-6 lg:px-8'
+            ? 'h-[54px] max-w-[1340px] rounded-full border border-slate-200/80 bg-white/95 px-3 shadow-[0_14px_34px_rgba(15,29,64,0.1)] backdrop-blur-xl sm:h-[66px] sm:px-6'
+            : 'h-[62px] max-w-[1380px] px-3.5 sm:h-[76px] sm:px-6'
         }`}
       >
-        <div className="flex min-w-0 items-center gap-4 xl:gap-6">
+        {/* اللوجو بمسافة مريحة عن التابات، والتابات ملمومة مع بعضها بخط واضح */}
+        <div className="flex min-w-0 items-center gap-5 lg:gap-7 xl:gap-9">
           <Logo compact={scrolled} />
           <nav
-            className="hidden items-center gap-0.5 lg:flex"
+            className="hidden items-center gap-1 lg:flex xl:gap-1.5"
             aria-label={labels.navbar?.menuTitle}
           >
             {navItems.map((item) => {
@@ -776,10 +808,10 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`whitespace-nowrap rounded-full px-2.5 py-1.5 text-[13px] font-semibold transition-colors ${
+                  className={`whitespace-nowrap rounded-full px-2.5 py-2 text-[14px] font-semibold transition-colors xl:px-3 xl:text-[14.5px] ${
                     isActive
                       ? 'bg-blue-50 font-bold text-[#2563eb]'
-                      : 'text-[#334155] hover:bg-slate-100/80 hover:text-[#1e3a8a]'
+                      : 'text-[#334155] hover:bg-slate-100/80 hover:text-[#0f1d40]'
                   }`}
                 >
                   {item.label}
@@ -789,7 +821,8 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
           </nav>
         </div>
 
-        <div className="hidden shrink-0 items-center gap-2 lg:flex">
+        {/* الأيقونات والأزرار الشمال ملمومة مع بعض، مع فاصل واسع بينها وبين التابات */}
+        <div className="hidden shrink-0 items-center gap-1.5 lg:flex xl:gap-2">
           {hasSession && (
             <Link
               href="/account/favorites"
@@ -821,7 +854,7 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
                 setNotificationsOpen(false)
               }}
               dir="ltr"
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-slate-200/90 bg-slate-50/80 px-3 text-xs font-bold text-[#1e3a8a] transition hover:border-[#2563eb] hover:bg-white"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-slate-200/90 bg-slate-50/80 px-2.5 text-xs font-bold text-[#0f1d40] transition hover:border-[#2563eb] hover:bg-white"
             >
               {isSwitchingLocale ? (
                 <Loader2 className="size-3.5 animate-spin text-[#2563eb]" />
@@ -844,7 +877,7 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
                 onClick={handleToggleNotifications}
                 aria-label={notifTitleLabel}
                 title={notifTitleLabel}
-                className="relative flex size-9 items-center justify-center rounded-full border border-slate-200/90 bg-slate-50/80 text-[#1e3a8a] transition hover:border-[#2563eb] hover:bg-white"
+                className="relative flex size-9 items-center justify-center rounded-full border border-slate-200/90 bg-slate-50/80 text-[#0f1d40] transition hover:border-[#2563eb] hover:bg-white"
               >
                 <Bell className="size-[18px] stroke-[2.1]" />
                 {unreadCount > 0 && (
@@ -862,7 +895,7 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
 
           <Link
             href={hasSession ? '/account' : '/login'}
-            className="inline-flex h-9.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-white px-3.5 text-xs font-bold text-[#1e3a8a] transition hover:bg-slate-50"
+            className="inline-flex h-9.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-white px-3.5 text-xs font-bold text-[#0f1d40] transition hover:border-slate-300 hover:bg-slate-50"
           >
             <User className="size-3.5 text-slate-500" />
             <span>{desktopAuthBtnLabel}</span>
@@ -870,7 +903,7 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
 
           <Link
             href="/buy"
-            className="inline-flex h-9.5 items-center justify-center whitespace-nowrap rounded-full border border-slate-200 bg-white px-4 text-xs font-bold text-[#1e3a8a] transition hover:border-[#2563eb] hover:text-[#2563eb]"
+            className="inline-flex h-9.5 items-center justify-center whitespace-nowrap rounded-full border border-slate-200 bg-white px-4 text-xs font-bold text-[#0f1d40] transition hover:border-[#2563eb] hover:text-[#2563eb]"
           >
             {buyUnitBtnLabel}
           </Link>
@@ -885,15 +918,16 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
           {isAdmin && (
             <Link
               href="/admin"
-              className="inline-flex h-9.5 items-center justify-center gap-1 whitespace-nowrap rounded-full bg-[#1e3a8a] px-3 text-xs font-bold text-white transition hover:bg-[#1d4ed8]"
+              className="inline-flex h-9.5 items-center justify-center gap-1 whitespace-nowrap rounded-full bg-[#112447] px-3 text-xs font-bold text-white transition hover:bg-[#1e3a8a]"
               title={labels.admin?.shell?.adminPanel}
             >
-              <ShieldCheck className="size-3.5 shrink-0 text-[#2ee59d]" />
+              <ShieldCheck className="size-3.5 shrink-0 text-[#f2a516]" />
               <span>{labels.navbar.adminShort}</span>
             </Link>
           )}
         </div>
 
+        {/* أزرار الموبايل */}
         <div className="flex shrink-0 items-center gap-1.5 lg:hidden">
           <div className="relative" ref={langRefMobile}>
             <button
@@ -904,7 +938,7 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
                 setLangMenuOpen(!langMenuOpen)
                 setNotificationsOpen(false)
               }}
-              className="inline-flex h-8 items-center justify-center gap-1 rounded-full border border-gray-200/90 bg-gray-50/90 px-2 text-[11px] font-bold text-[#1e3a8a]"
+              className="inline-flex h-8 items-center justify-center gap-1 rounded-full border border-gray-200/90 bg-gray-50/90 px-2 text-[11px] font-bold text-[#0f1d40]"
             >
               <CountryFlag code={currentLangCfg.flagCode} className="h-3 w-4" />
               <span className="font-mono leading-none">
@@ -920,7 +954,7 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
                 type="button"
                 onClick={handleToggleNotifications}
                 aria-label={notifTitleLabel}
-                className="relative flex size-8 items-center justify-center rounded-full border border-gray-200/90 bg-gray-50 text-[#1e3a8a]"
+                className="relative flex size-8 items-center justify-center rounded-full border border-gray-200/90 bg-gray-50 text-[#0f1d40]"
               >
                 <Bell className="size-4 stroke-[2.2]" />
                 {unreadCount > 0 && (
@@ -951,7 +985,7 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
               setNotificationsOpen(false)
             }}
             aria-label={labels.navbar?.menuLabel}
-            className="flex size-8 items-center justify-center rounded-full border border-gray-200/80 bg-gray-50 text-[#1e3a8a]"
+            className="flex size-8 items-center justify-center rounded-full border border-gray-200/80 bg-gray-50 text-[#0f1d40]"
           >
             {mobileMenuOpen ? (
               <X className="size-4 stroke-[2]" />
@@ -982,7 +1016,7 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
                   className={`flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-bold transition ${
                     isActive
                       ? 'bg-blue-50 text-[#2563eb]'
-                      : 'text-[#1e3a8a] hover:bg-slate-50'
+                      : 'text-[#0f1d40] hover:bg-slate-50'
                   }`}
                 >
                   <span>{item.label}</span>
@@ -994,7 +1028,7 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
               <Link
                 href="/account/favorites"
                 onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-bold text-[#1e3a8a] transition hover:bg-slate-50"
+                className="flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-bold text-[#0f1d40] transition hover:bg-slate-50"
               >
                 <div className="flex items-center gap-2">
                   <Heart
@@ -1023,9 +1057,9 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
               <Link
                 href="/admin"
                 onClick={() => setMobileMenuOpen(false)}
-                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#1e3a8a] text-xs font-bold text-white"
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#112447] text-xs font-bold text-white"
               >
-                <ShieldCheck className="size-4 text-[#2ee59d]" />
+                <ShieldCheck className="size-4 text-[#f2a516]" />
                 <span>{labels.admin?.shell?.adminPanel}</span>
               </Link>
             )}
@@ -1039,14 +1073,14 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
             <Link
               href="/buy"
               onClick={() => setMobileMenuOpen(false)}
-              className="flex h-11 w-full items-center justify-center rounded-xl border border-[#e2e8f0] bg-white text-xs font-bold text-[#1e3a8a]"
+              className="flex h-11 w-full items-center justify-center rounded-xl border border-[#e2e8f0] bg-white text-xs font-bold text-[#0f1d40]"
             >
               {buyUnitBtnLabel}
             </Link>
             <Link
               href={hasSession ? '/account' : '/login'}
               onClick={() => setMobileMenuOpen(false)}
-              className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#e2e8f0] bg-gray-50 text-xs font-bold text-[#1e3a8a]"
+              className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#e2e8f0] bg-gray-50 text-xs font-bold text-[#0f1d40]"
             >
               <User className="size-4" />
               <span>{desktopAuthBtnLabel}</span>

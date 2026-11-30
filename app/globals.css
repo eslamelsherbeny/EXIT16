@@ -203,6 +203,7 @@
     box-shadow: 0 0 0 8px rgba(242, 165, 22, 0);
   }
 }
+
 /* ==========================================================================
    خلفية الهيرو المعمارية الراقية (Luxury Real Estate Daylight)
    ========================================================================== */
@@ -374,27 +375,87 @@
   }
 }
 
-/* لمعة ضوئية معمارية هادئة للوجو DualDealz */
-.dual-logo-sheen {
-  animation: dualLogoSheen 6.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-  will-change: transform;
+/* ==========================================================================
+   لمعة ضوئية هادئة وبطيئة للوجو DualDealz (أول فتح الموقع + عند الوقوف بالماوس)
+   ========================================================================== */
+.dual-logo-beam-intro,
+.dual-logo-beam-hover {
+  position: absolute;
+  top: -25%;
+  bottom: -25%;
+  left: 0;
+  width: 55%;
+  pointer-events: none;
+  will-change: transform, opacity;
 }
 
-@keyframes dualLogoSheen {
-  0%,
-  6% {
-    transform: translateX(-42px) skewX(-22deg);
+.dual-logo-beam-light {
+  background: linear-gradient(
+    112deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.18) 25%,
+    rgba(255, 250, 232, 0.88) 47%,
+    rgba(242, 165, 22, 0.45) 56%,
+    rgba(255, 255, 255, 0.18) 75%,
+    transparent 100%
+  );
+}
+
+.dual-logo-beam-dark {
+  background: linear-gradient(
+    112deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.16) 25%,
+    rgba(255, 255, 255, 0.92) 47%,
+    rgba(251, 191, 36, 0.58) 56%,
+    rgba(255, 255, 255, 0.16) 75%,
+    transparent 100%
+  );
+}
+
+/* تمر مرة واحدة ببطء ونعومة بعد فتح الصفحة */
+.dual-logo-beam-intro {
+  opacity: 0;
+  transform: translateX(-125%) skewX(-22deg);
+  animation: dualLogoIntroSweep 2.8s cubic-bezier(0.25, 0.1, 0.25, 1) 0.9s 1 both;
+}
+
+/* تعيد التمرير بهدوء مع كل وقفة بالماوس على اللوجو */
+.dual-logo-beam-hover {
+  opacity: 0;
+  transform: translateX(-125%) skewX(-22deg);
+  transition: none;
+}
+
+.dual-logo-wrap:hover .dual-logo-beam-hover {
+  opacity: 1;
+  transform: translateX(225%) skewX(-22deg);
+  transition: transform 2.2s cubic-bezier(0.25, 0.1, 0.25, 1);
+}
+
+@keyframes dualLogoIntroSweep {
+  0% {
+    opacity: 0;
+    transform: translateX(-125%) skewX(-22deg);
   }
-  26%,
+  12% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
   100% {
-    transform: translateX(135px) skewX(-22deg);
+    opacity: 0;
+    transform: translateX(225%) skewX(-22deg);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dual-logo-sheen,
+  .dual-logo-beam-intro,
+  .dual-logo-beam-hover,
   .hero-ambient-glow,
   .hero-vs-pulse {
     animation: none;
+    transition: none;
   }
 }

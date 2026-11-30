@@ -198,7 +198,7 @@ export function HybridHomeClient({
         <HeroMatteArchitecturalBackdrop isRtl={isRtl} />
 
         <div
-          className={`relative z-10 ${CONTAINER_CLS} grid grid-cols-1 items-center gap-8 sm:gap-10 lg:grid-cols-[1.14fr_0.86fr] lg:gap-14`}
+          className={`relative z-10 ${CONTAINER_CLS} grid grid-cols-1 items-center gap-8 sm:gap-10 lg:grid-cols-[1.1fr_0.9fr] lg:gap-12`}
         >
           <ScrollReveal className="text-start">
             <span className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#f2a516]/45 bg-[#0f2544]/70 px-3.5 py-1.5 text-[11px] font-bold text-[#fde68a] backdrop-blur-md sm:mb-5 sm:px-4 sm:text-xs">
@@ -263,96 +263,164 @@ export function HybridHomeClient({
             </div>
           </ScrollReveal>
 
-          {/* كارتا المقارنة بشكل نظيف بدون شريط علوي */}
-          {/* كارتا المقارنة: كل أرقام المعادلة واضحة بدون أي زحمة */}
+          {/* كارتا المقارنة: أرقام كاملة وتفسير دقيق تحت كل خانة */}
           <ScrollReveal
             delay={120}
-            className="relative mx-auto flex w-full max-w-[460px] flex-col items-center gap-3.5 sm:gap-4 lg:me-0"
+            className="relative mx-auto flex w-full max-w-[495px] flex-col items-center gap-3 sm:gap-3.5 lg:me-0"
           >
-            <div className="w-full rounded-[20px] border border-white/25 bg-white/97 p-4 text-[#0f1d40] shadow-[0_22px_50px_-14px_rgba(8,19,41,0.42)] backdrop-blur-sm transition duration-300 hover:-translate-y-1 sm:rounded-[22px] sm:p-6">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5 sm:gap-3">
-                  <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-rose-100 text-[11px] font-bold text-rose-600 sm:size-7 sm:text-xs">
-                    ✕
+            {/* سطر بيانات الوحدة: يربط المدفوع بفترة السداد مباشرة بدون لبس */}
+            {heroT.scenarioUnitLabel && (
+              <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 px-1 text-[11.5px] font-medium text-slate-200/95 sm:text-xs">
+                <span>
+                  {heroT.scenarioUnitLabel}{' '}
+                  <strong
+                    dir="ltr"
+                    className="inline-block font-extrabold text-white tabular-nums"
+                  >
+                    {heroT.scenarioUnitValue}
+                  </strong>
+                </span>
+                <span className="text-[#f2a516]" aria-hidden="true">
+                  •
+                </span>
+                <span>
+                  {heroT.scenarioPaidLabel}{' '}
+                  <strong
+                    dir="ltr"
+                    className="inline-block font-extrabold text-white tabular-nums"
+                  >
+                    {heroT.scenarioPaidValue}
+                  </strong>{' '}
+                  <span className="font-semibold text-blue-100/90">
+                    {heroT.scenarioPeriodValue}
                   </span>
-                  <p className="text-[13px] font-bold text-[#0f1d40] sm:text-sm">
-                    {heroT.lossCardTitle}
-                  </p>
-                </div>
-                {heroT.contractTag && (
-                  <span className="shrink-0 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[10.5px] font-extrabold text-[#0f1d40]">
-                    {heroT.contractTag}
-                  </span>
-                )}
+                </span>
+              </div>
+            )}
+
+            {/* الكارت 1: الإلغاء مع المطور */}
+            <div className="w-full rounded-[20px] border border-white/25 bg-white/98 p-4 text-[#0f1d40] shadow-[0_22px_50px_-14px_rgba(8,19,41,0.42)] backdrop-blur-sm transition duration-300 hover:-translate-y-1 sm:rounded-[22px] sm:p-5">
+              <div className="flex items-center justify-start gap-2.5">
+                <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-rose-100 text-[11px] font-bold text-rose-600 sm:size-7 sm:text-xs">
+                  ✕
+                </span>
+                <p className="text-[13px] font-extrabold text-[#0f1d40] sm:text-sm">
+                  {heroT.lossCardTitle}
+                </p>
               </div>
 
-              <div className="mt-3.5 flex items-end justify-between gap-2 sm:mt-4">
-                <div className="text-start">
-                  <p className="text-[11px] font-medium text-slate-500 sm:text-xs">
+              <div className="mt-3.5 grid grid-cols-[1.35fr_1fr_1fr] items-stretch divide-x divide-slate-200/80 rounded-2xl border border-slate-100 bg-slate-50/75 py-3 text-center rtl:divide-x-reverse">
+                <div className="flex flex-col justify-between px-1.5 sm:px-2.5">
+                  <p className="text-[10.5px] font-semibold text-slate-500 sm:text-[11px]">
                     {heroT.lossCardLabel}
                   </p>
-                  <strong className="mt-1 block text-xl font-bold text-rose-600 tabular-nums sm:text-[26px]">
-                    <span dir="ltr" className="inline-block">
-                      -{USD}
-                      {heroT.lossCardAmount}
-                    </span>
+                  <strong
+                    dir="ltr"
+                    className="mt-1 inline-block text-lg font-black text-rose-600 tabular-nums sm:text-[22px]"
+                  >
+                    -{USD}
+                    {heroT.lossCardAmount}
                   </strong>
+                  <p className="mt-1 text-[9.5px] leading-tight font-bold text-rose-600/90 sm:text-[10px]">
+                    {heroT.lossCardSub}
+                  </p>
                 </div>
-                <div className="shrink-0 text-end">
-                  <p className="text-[11px] font-medium text-slate-500 sm:text-xs">
+
+                <div className="flex flex-col justify-between px-1.5 sm:px-2">
+                  <p className="text-[10.5px] font-semibold text-slate-500 sm:text-[11px]">
+                    {heroT.lossCardRefundLabel}
+                  </p>
+                  <strong
+                    dir="ltr"
+                    className="mt-1 inline-block text-base font-black text-[#0f1d40] tabular-nums sm:text-lg"
+                  >
+                    {USD}
+                    {heroT.lossCardRefundAmount}
+                  </strong>
+                  <p className="mt-1 text-[9.5px] leading-tight font-medium text-slate-500 sm:text-[10px]">
+                    {heroT.lossCardRefundSub}
+                  </p>
+                </div>
+
+                <div className="flex flex-col justify-between px-1.5 sm:px-2">
+                  <p className="text-[10.5px] font-semibold text-slate-500 sm:text-[11px]">
                     {heroT.lossCardDurationLabel}
                   </p>
-                  <p
-                    dir="ltr"
-                    className="mt-1 text-base font-black text-[#0f1d40] tabular-nums sm:text-xl"
-                  >
+                  <strong className="mt-1 block text-xs font-extrabold text-[#0f1d40] sm:text-sm">
                     {heroT.lossCardDurationValue}
+                  </strong>
+                  <p className="mt-1 text-[9.5px] leading-tight font-medium text-slate-500 sm:text-[10px]">
+                    {heroT.lossCardDurationSub}
                   </p>
                 </div>
               </div>
 
-              <div className="mt-3.5 rounded-xl bg-rose-50 px-3 py-2 text-center text-[11px] font-semibold text-rose-600 sm:mt-4 sm:px-4 sm:py-2.5 sm:text-xs">
+              <div className="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-center text-[11px] font-semibold text-rose-600 sm:px-4 sm:text-xs">
                 {heroT.lossCardFooter}
               </div>
             </div>
 
-            <div className="hero-vs-pulse z-20 -my-5 flex size-8 items-center justify-center rounded-full border-2 border-[#112447] bg-gradient-to-r from-[#f2a516] to-[#e06d10] text-[10px] font-black uppercase text-white shadow-lg sm:-my-6 sm:size-9 sm:text-[11px]">
+            <div className="hero-vs-pulse z-20 -my-5 flex size-8 items-center justify-center rounded-full border-2 border-[#112447] bg-gradient-to-r from-[#f2a516] to-[#e06d10] text-[10px] font-black uppercase text-white shadow-lg sm:-my-5.5 sm:size-9 sm:text-[11px]">
               vs
             </div>
 
-            <div className="w-full rounded-[20px] border-2 border-[#f2a516] bg-white p-4 text-[#0f1d40] shadow-[0_24px_55px_-12px_rgba(242,140,22,0.34)] transition duration-300 hover:-translate-y-1 sm:rounded-[22px] sm:p-6">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5 sm:gap-3">
-                  <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-[#d8f3e5] text-[11px] font-bold text-[#007a5a] sm:size-7 sm:text-xs">
-                    ✓
-                  </span>
-                  <p className="text-[13px] font-bold text-[#0f1d40] sm:text-sm">
-                    {heroT.winCardTitle}
-                  </p>
-                </div>
-                {heroT.zeroFeeTag && (
-                  <span className="shrink-0 rounded-full bg-[#eaf8f2] px-2.5 py-0.5 text-[10.5px] font-extrabold text-[#007a5a]">
-                    {heroT.zeroFeeTag}
-                  </span>
-                )}
+            {/* الكارت 2: نقل العقد عبر DualDealz */}
+            <div className="w-full rounded-[20px] border-2 border-[#f2a516] bg-white p-4 text-[#0f1d40] shadow-[0_24px_55px_-12px_rgba(242,140,22,0.34)] transition duration-300 hover:-translate-y-1 sm:rounded-[22px] sm:p-5">
+              <div className="flex items-center justify-start gap-2.5">
+                <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-[#d8f3e5] text-[11px] font-bold text-[#007a5a] sm:size-7 sm:text-xs">
+                  ✓
+                </span>
+                <p className="text-[13px] font-extrabold text-[#0f1d40] sm:text-sm">
+                  {heroT.winCardTitle}
+                </p>
               </div>
 
-              <div className="mt-3.5 text-start sm:mt-4">
-                <p className="text-[11px] font-medium text-slate-500 sm:text-xs">
-                  {heroT.winCardLabel}
-                </p>
-                <strong className="mt-1 block text-2xl font-bold text-[#007a5a] tabular-nums sm:text-[32px]">
-                  <span dir="ltr" className="inline-block">
+              <div className="mt-3.5 grid grid-cols-[1.35fr_1fr_1fr] items-stretch divide-x divide-emerald-200/70 rounded-2xl border border-emerald-100 bg-[#f4fbf8] py-3 text-center rtl:divide-x-reverse">
+                <div className="flex flex-col justify-between px-1.5 sm:px-2.5">
+                  <p className="text-[10.5px] font-semibold text-slate-500 sm:text-[11px]">
+                    {heroT.winCardLabel}
+                  </p>
+                  <strong
+                    dir="ltr"
+                    className="mt-1 inline-block text-lg font-black text-[#007a5a] tabular-nums sm:text-[22px]"
+                  >
                     {USD}
                     {heroT.winCardAmount}
-                  </span>
-                </strong>
-                <p className="mt-1 text-xs font-bold text-[#0f1d40]">
-                  {heroT.winCardSub}
-                </p>
+                  </strong>
+                  <p className="mt-1 text-[9.5px] leading-tight font-bold text-[#007a5a] sm:text-[10px]">
+                    {heroT.winCardSub}
+                  </p>
+                </div>
+
+                <div className="flex flex-col justify-between px-1.5 sm:px-2">
+                  <p className="text-[10.5px] font-semibold text-slate-500 sm:text-[11px]">
+                    {heroT.winCardFeeLabel}
+                  </p>
+                  <strong
+                    dir="ltr"
+                    className="mt-1 inline-block text-base font-black text-[#007a5a] tabular-nums sm:text-lg"
+                  >
+                    {heroT.winCardFeeValue}
+                  </strong>
+                  <p className="mt-1 text-[9.5px] leading-tight font-medium text-slate-500 sm:text-[10px]">
+                    {heroT.winCardFeeSub}
+                  </p>
+                </div>
+
+                <div className="flex flex-col justify-between px-1.5 sm:px-2">
+                  <p className="text-[10.5px] font-semibold text-slate-500 sm:text-[11px]">
+                    {heroT.winCardDeliveryLabel}
+                  </p>
+                  <strong className="mt-1 block text-xs font-extrabold text-[#0f1d40] sm:text-sm">
+                    {heroT.winCardDeliveryValue}
+                  </strong>
+                  <p className="mt-1 text-[9.5px] leading-tight font-medium text-slate-500 sm:text-[10px]">
+                    {heroT.winCardDeliverySub}
+                  </p>
+                </div>
               </div>
 
-              <div className="mt-3.5 rounded-xl bg-[#eaf8f2] px-3 py-2 text-center text-[11px] font-bold text-[#007a5a] sm:mt-4 sm:px-4 sm:py-2.5 sm:text-xs">
+              <div className="mt-3 rounded-xl bg-[#eaf8f2] px-3 py-2 text-center text-[11px] font-bold text-[#007a5a] sm:px-4 sm:text-xs">
                 {heroT.winCardFooter}
               </div>
             </div>

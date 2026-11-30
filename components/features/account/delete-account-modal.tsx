@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import {
   cancelAccountDeletionAction,
   logoutAccountAction,
@@ -18,6 +19,7 @@ export function AccountActionLinks({
   initialDeletionRequested?: boolean
   position?: 'top' | 'bottom'
 }) {
+  const router = useRouter()
   const { t: dict, dir } = useTranslation()
   const t = dict.accountComponents.deleteModal
 
@@ -43,6 +45,7 @@ export function AccountActionLinks({
       const res = await requestAccountDeletionAction({ reason })
       if (res.success) {
         setDeletionRequested(true)
+        router.refresh()
       } else {
         setError(res.error || t.errorFallback)
       }
@@ -56,6 +59,7 @@ export function AccountActionLinks({
         setDeletionRequested(false)
         setConfirmWord('')
         setModalOpen(false)
+        router.refresh()
       }
     })
   }

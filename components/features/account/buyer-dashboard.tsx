@@ -17,10 +17,7 @@ import {
   Wallet,
 } from 'lucide-react'
 import { updateBuyerPreferencesAction } from '@/actions/account-actions'
-import {
-  getCurrentSellerProfileAction,
-  markUserPhoneVerifiedAction,
-} from '@/actions/submit-forms'
+import { getCurrentSellerProfileAction } from '@/actions/submit-forms'
 import {
   getLocalizedUnitTypes,
   toEnglishDigits,
@@ -184,12 +181,14 @@ function PurchasedUnitsSection({
   currency,
   isCycleClosed,
   t,
+  propertyKindsMap,
 }: {
   units: PurchasedUnitSummary[]
   locale: LocaleCode
   currency: string
   isCycleClosed: boolean
   t: Record<string, any>
+  propertyKindsMap: Record<string, string>
 }) {
   if (!units || units.length === 0) return null
 
@@ -251,7 +250,8 @@ function PurchasedUnitsSection({
                   <span>{getLocalizedGeorgiaAreaName(u.area, locale)}</span>
                   <span>·</span>
                   <span>
-                    {u.unitType} · {u.rooms} · {u.size} {t.sqmUnit}
+                    {propertyKindsMap[u.unitType] || u.unitType} · {u.rooms} ·{' '}
+                    {u.size} {t.sqmUnit}
                   </span>
                 </p>
               </div>
@@ -304,16 +304,24 @@ export function BuyerDashboard({
   advisorPickedUnitIds?: string[]
   deletionRequested?: boolean
 }) {
-  const { t: dict, locale, dir, isRtl } = useTranslation()
+  const { t: dict, locale, dir, isRtl, siteSettings } = useTranslation()
   const t = dict.accountComponents.buyer as Record<string, any>
   const oppFilters =
     (dict.opportunitiesPage?.filters as Record<string, any>) || {}
+  const propertyKindsMap = useMemo(
+    () =>
+      (dict.sell?.optionsData?.propertyKinds || {}) as Record<string, string>,
+    [dict]
+  )
   const currency = getCurrencySymbol('GE', locale)
   const listSep = dir === 'rtl' ? '، ' : ', '
-  const supportWhatsApp = String(dict.footer?.phone || '+201018595959').replace(
-    /\D/g,
-    ''
-  )
+  const supportWhatsApp = String(
+    siteSettings?.whatsappNumber || dict.footer?.phone || '+201018595959'
+  ).replace(/\D/g, '')
+
+  const rawCommPct = Number(siteSettings?.buyerCommission)
+  const commissionRate =
+    Number.isFinite(rawCommPct) && rawCommPct >= 0 ? rawCommPct / 100 : 0.03
 
   const advisorPickedSet = useMemo(
     () => new Set(advisorPickedUnitIds.map(String)),
@@ -495,7 +503,7 @@ export function BuyerDashboard({
         const contract = Number(u.contract_price) || paid
         const remaining = Math.max(0, contract - paid)
         const market = Number(u.market_price) || contract
-        const commission = Math.round(market * 0.0125)
+        const commission = Math.round(contract * commissionRate)
         const gainVal = Math.max(0, market - contract - commission)
         const unitMonthly = toMonthlyEquivalent(
           Number(u.installment_amount ?? meta.installment_amount) || 0,
@@ -519,8 +527,9 @@ export function BuyerDashboard({
         const rawAreaId =
           u.area || meta.area || GEORGIA_CITIES_AND_DISTRICTS[0].id
         const localizedArea = getLocalizedGeorgiaAreaName(rawAreaId, locale)
-        const unitType =
+        const rawUnitType =
           u.unit_type || meta.unit_type || localizedUnitTypes[0] || ''
+        const unitType = propertyKindsMap[rawUnitType] || rawUnitType
         const unitCurrency = getCurrencySymbol('GE', locale)
 
         const code = getUnifiedUnitCode(u.id, (u as any).code || meta.code)
@@ -552,7 +561,9 @@ export function BuyerDashboard({
           bTypes.some(
             (tp) =>
               unitType.toLowerCase().includes(tp.toLowerCase()) ||
-              tp.toLowerCase().includes(unitType.toLowerCase())
+              tp.toLowerCase().includes(unitType.toLowerCase()) ||
+              rawUnitType.toLowerCase().includes(tp.toLowerCase()) ||
+              tp.toLowerCase().includes(rawUnitType.toLowerCase())
           )
 
         const isAdvisorPick = advisorPickedSet.has(String(u.id))
@@ -623,6 +634,8 @@ export function BuyerDashboard({
     bAreas,
     bTypes,
     localizedUnitTypes,
+    propertyKindsMap,
+    commissionRate,
     advisorPickedSet,
     locale,
     t,
@@ -814,10 +827,6 @@ export function BuyerDashboard({
         '1'
       )
     } catch {}
-    markUserPhoneVerifiedAction({
-      userId: targetBuyerUserId,
-      leadId: buyReq?.id,
-    }).catch(() => {})
   }
 
   const executeSavePreferences = () => {
@@ -854,6 +863,7 @@ export function BuyerDashboard({
             currency={currency}
             isCycleClosed={true}
             t={t}
+            propertyKindsMap={propertyKindsMap}
           />
 
           {purchasedUnits.length === 0 && (
@@ -947,6 +957,7 @@ export function BuyerDashboard({
             currency={currency}
             isCycleClosed={false}
             t={t}
+            propertyKindsMap={propertyKindsMap}
           />
         )}
 

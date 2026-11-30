@@ -402,16 +402,14 @@ export function getSellerTimelineAndStatus(
         stepIndex: 2,
         timelineSteps,
         listBadge: {
-          label: t.statusPausedByAdminBadge || 'موقوفة من الإدارة',
+          label: t.statusPausedByAdminBadge || t.statusPausedBadge,
           cls: 'bg-rose-100 text-rose-900 border border-rose-300',
         },
         headerBadge: {
-          label: t.statusPausedByAdminBadge || 'موقوفة من الإدارة',
+          label: t.statusPausedByAdminBadge || t.statusPausedBadge,
           cls: 'bg-rose-100 text-rose-900 border border-rose-300',
         } as StatusBadgeItem | null,
-        headline:
-          t.statusPausedByAdminHeadline ||
-          'تم إيقاف عرض وحدتك مؤقتاً من قِبل الإدارة — تواصل معنا لإعادة النشر',
+        headline: t.statusPausedByAdminHeadline || t.statusPausedHeadline,
       }
 
     case 'paused_by_seller':

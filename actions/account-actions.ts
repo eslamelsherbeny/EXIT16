@@ -676,7 +676,7 @@ export async function createBoostRequestAction(payload: {
         user_id: null,
         role: 'admin',
         type: 'property',
-        title: `💳 ${msg.promoNewNotifTitle || ''} (${cleanTier} — ${cleanAmount} ₾ / ${cleanDays}d) · ${orderRef}${priorityTag}`,
+        title: `💳 ${msg.promoNewNotifTitle || ''} (${cleanTier} — ${cleanAmount} ₾ / ${cleanDays}d) · ${resolvedUnitCode}${priorityTag}`,
         message: `${session.user.name || msg.dearClient || ''} · (${resolvedUnitCode}) ${resolvedProjectName ? `· ${resolvedProjectName}` : ''} · ${methodWord}`,
         link: '/admin/promotions',
         is_read: false,
@@ -688,8 +688,14 @@ export async function createBoostRequestAction(payload: {
     revalidatePath('/admin/promotions')
 
     const successMsg = isPendingReviewUnit
-      ? String(msg.boostPendingUnitSuccess || '').replace('{ref}', orderRef)
-      : String(msg.boostRecordedSimpleSuccess || '').replace('{ref}', orderRef)
+      ? String(msg.boostPendingUnitSuccess || '').replace(
+          '{ref}',
+          resolvedUnitCode
+        )
+      : String(msg.boostRecordedSimpleSuccess || '').replace(
+          '{ref}',
+          resolvedUnitCode
+        )
 
     return {
       success: true,
@@ -1587,7 +1593,7 @@ export async function requestUnitPromotionAction(payload: {
 
     return {
       success: true,
-      fawryCode: res.orderRef || '',
+      fawryCode: res.unitCode || res.orderRef || '',
       days: res.days ?? payload.days,
       price: res.price ?? payload.price,
       isPendingReviewUnit: res.isPendingReviewUnit,
@@ -1609,7 +1615,7 @@ export async function cancelUnitPromotionBySellerAction(unitId: string) {
     if (!unit) return { success: false, error: msg.unitNotFound }
 
     const wasActive = Boolean(unit.is_featured)
-    const adRef = unit.featured_fawry_code || ''
+    const unitCode = getUnifiedUnitCode(String(unit.id), unit.code)
 
     const { error } = await supabase
       .from('sell_requests')
@@ -1637,8 +1643,8 @@ export async function cancelUnitPromotionBySellerAction(unitId: string) {
         user_id: null,
         role: 'admin',
         title: wasActive
-          ? `⏹ ${msg.promoStoppedNotifTitle} (${adRef})`
-          : `✕ ${msg.promoCancelledNotifTitle} (${adRef})`,
+          ? `⏹ ${msg.promoStoppedNotifTitle} (${unitCode})`
+          : `✕ ${msg.promoCancelledNotifTitle} (${unitCode})`,
         message: `${unit.name || ''} (${unit.project_name || ''})`,
         type: 'property',
         link: '/admin/promotions',
@@ -1677,13 +1683,14 @@ export async function getAuthorizedUnitDocumentsAction(
 
     const { data: userUnits } = await supabase
       .from('sell_requests')
-      .select('id, project_name, area, documents, user_id, status')
+      .select('id, code, project_name, area, documents, user_id, status')
       .eq('user_id', user.id)
       .neq('status', 'deleted_by_seller')
       .order('created_at', { ascending: false })
 
     const unitsList = (userUnits || []).map((u: any) => ({
       id: String(u.id),
+      code: u.code || null,
       project_name: u.project_name || '',
       area: u.area || '',
     }))

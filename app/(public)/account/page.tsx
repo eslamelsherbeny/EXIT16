@@ -20,11 +20,13 @@ import {
   calculateSmartMatch,
   isNonGeorgianLegacyArea,
 } from '@/lib/smart-matcher'
+import { getUnifiedUnitCode } from '@/lib/unit-display-helpers'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
 const PENDING_ADMIN_TAG = '__PENDING_ADMIN_VERIFICATION__'
+const BUYER_HIDDEN_TAG = '__BUYER_HIDDEN__'
 const AUTO_PUBLISH_MATCH_THRESHOLD = 80
 
 function normalizeOfferStatus(raw: any): string {
@@ -40,11 +42,85 @@ function normalizeOfferStatus(raw: any): string {
   return String(raw?.status || 'pending_admin')
 }
 
+// تنظيف بيانات وحدات السوق على السيرفر لمنع تسريب هواتف/إيميلات البائعين أو الخصم السري أو المستندات الخاصة
+function sanitizeMarketUnitForBuyer(row: any): SellerUnitItem {
+  const rawMeta =
+    row?.documents &&
+    typeof row.documents === 'object' &&
+    row.documents.__unit_meta &&
+    typeof row.documents.__unit_meta === 'object'
+      ? row.documents.__unit_meta
+      : {}
+
+  const safeMeta = {
+    code: rawMeta.code ?? null,
+    area: rawMeta.area ?? null,
+    unit_type: rawMeta.unit_type ?? null,
+    size: rawMeta.size ?? null,
+    rooms: rawMeta.rooms ?? null,
+    bedrooms: rawMeta.bedrooms ?? null,
+    bathrooms: rawMeta.bathrooms ?? null,
+    delivery_status: rawMeta.delivery_status ?? null,
+    contract_year: rawMeta.contract_year ?? null,
+    installment_amount: rawMeta.installment_amount ?? null,
+    installment_frequency: rawMeta.installment_frequency ?? null,
+  }
+
+  return {
+    id: String(row.id),
+    code: row.code ?? null,
+    user_id: null,
+    name: null,
+    project_name: row.project_name ?? null,
+    developer_name: row.developer_name ?? null,
+    area: row.area ?? null,
+    unit_type: row.unit_type ?? null,
+    building_status: row.building_status ?? null,
+    size: row.size ?? null,
+    rooms: row.rooms ?? null,
+    bedrooms: row.bedrooms ?? null,
+    bathrooms: row.bathrooms ?? null,
+    floor_number: row.floor_number ?? null,
+    total_floors: row.total_floors ?? null,
+    finishing: row.finishing ?? null,
+    delivery_status: row.delivery_status ?? null,
+    delivery_month: row.delivery_month ?? null,
+    delivery_year: row.delivery_year ?? null,
+    description: row.description ?? null,
+    contract_price: row.contract_price ?? null,
+    paid_amount: row.paid_amount ?? null,
+    market_price: row.market_price ?? null,
+    installment_amount: row.installment_amount ?? null,
+    installment_frequency: row.installment_frequency ?? null,
+    contract_month: row.contract_month ?? null,
+    contract_year: row.contract_year ?? null,
+    years_left: row.years_left ?? null,
+    willing_to_discount: row.willing_to_discount ?? null,
+    discount_amount: 0,
+    has_overdue_installments: row.has_overdue_installments ?? null,
+    features: Array.isArray(row.features) ? row.features : null,
+    status: row.status ?? null,
+    admin_note: null,
+    images: Array.isArray(row.images) ? row.images : null,
+    documents: { __unit_meta: safeMeta },
+    country: row.country ?? null,
+    country_code: row.country_code ?? null,
+    currency_code: row.currency_code ?? null,
+    is_featured: row.is_featured ?? null,
+    boost_tier: row.boost_tier ?? null,
+    featured_until: row.featured_until ?? null,
+    views_count: row.views_count ?? null,
+    approved_at: row.approved_at ?? null,
+    created_at: row.created_at ?? null,
+  }
+}
+
 async function getSupabase() {
   const cookieStore = await cookies()
   return createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
       cookies: { getAll: () => cookieStore.getAll(), setAll: () => {} },
     }
@@ -77,7 +153,7 @@ export default async function AccountPage({
 
   const { data: profile } = await supabase
     .from('users')
-    .select('*')
+    .select('id, name, email, phone, status, deletion_requested, password_hash')
     .eq('id', sessionId)
     .maybeSingle()
 
@@ -121,13 +197,17 @@ export default async function AccountPage({
           .order('created_at', { ascending: false }),
         supabase
           .from('buy_requests')
-          .select('*')
+          .select(
+            'id, user_id, phone, available_cash, max_installment, payment_plan, budget, unit_types, min_rooms, delivery_status, preferred_areas, status'
+          )
           .neq('status', 'closed')
           .neq('status', 'archived')
           .order('created_at', { ascending: false }),
         supabase
           .from('sell_requests')
-          .select('*')
+          .select(
+            'id, code, user_id, project_name, developer_name, area, unit_type, building_status, size, rooms, bedrooms, bathrooms, floor_number, total_floors, finishing, delivery_status, delivery_month, delivery_year, description, contract_price, paid_amount, market_price, installment_amount, installment_frequency, contract_month, contract_year, years_left, willing_to_discount, has_overdue_installments, features, status, images, documents, country, country_code, currency_code, is_featured, boost_tier, featured_until, views_count, approved_at, created_at'
+          )
           .in('status', [
             'active',
             'approved',
@@ -159,6 +239,12 @@ export default async function AccountPage({
   } catch (dbErr) {
     console.error('Account page queries error:', dbErr)
   }
+
+  const lockedByAcceptedOfferUnitIds = new Set(
+    allOffers
+      .filter((o: any) => o && normalizeOfferStatus(o) === 'accepted')
+      .map((o: any) => String(o.property_id))
+  )
 
   // إثراء كل وحدة ببيانات التمييز ومزامنة المراحل (4 و 5) مع جدول العروض مباشرة لتطابق 100% مع لوحة الأدمن
   const sells = (mySellsData as any[])
@@ -288,13 +374,17 @@ export default async function AccountPage({
   const myUnitIds = new Set(sells.map((s) => String(s.id)))
   const myLeadIds = new Set(buys.map((b) => String(b.id)))
 
-  const georgiaMarketUnits = (activeMarketUnits as SellerUnitItem[]).filter(
-    (u) =>
-      u &&
-      String(u.status || '').toLowerCase() !== 'sold' &&
-      !isNonGeorgianLegacyArea(u.area) &&
-      !myUnitIds.has(String(u.id))
-  )
+  // استبعاد الوحدات المباعة والمحجوزة ووحدات المستخدم نفسه + تنظيف الحقول الحساسة قبل الإرسال للمتصفح
+  const georgiaMarketUnits: SellerUnitItem[] = (activeMarketUnits as any[])
+    .filter(
+      (u) =>
+        u &&
+        String(u.status || '').toLowerCase() !== 'sold' &&
+        !lockedByAcceptedOfferUnitIds.has(String(u.id)) &&
+        !isNonGeorgianLegacyArea(u.area) &&
+        !myUnitIds.has(String(u.id))
+    )
+    .map(sanitizeMarketUnitForBuyer)
 
   const soldUnitsMap = new Map<string, any>(
     (activeMarketUnits || [])
@@ -312,18 +402,9 @@ export default async function AccountPage({
     })
     .map((o: any) => {
       const u = soldUnitsMap.get(String(o.property_id))
-      const numericCode = String(u.id || '')
-        .replace(/\D/g, '')
-        .slice(0, 5)
-      const fallbackCode = String(u.id || '')
-        .slice(0, 5)
-        .toUpperCase()
       return {
         id: String(u.id),
-        code:
-          u.code && String(u.code).trim()
-            ? String(u.code).trim()
-            : `U-${numericCode.length >= 4 ? numericCode : fallbackCode}`,
+        code: getUnifiedUnitCode(String(u.id), u.code),
         projectName: u.project_name || '—',
         area: u.area || '',
         unitType: u.unit_type || '',
@@ -342,13 +423,27 @@ export default async function AccountPage({
 
   sells.forEach((unit) => {
     const unitIdStr = String(unit.id)
+    const unitHasAccepted = lockedByAcceptedOfferUnitIds.has(unitIdStr)
 
+    // نفس منطق العرض الفعلي في /account/offers تماماً لتطابق العدادات 100%
     const unitApprovedOffers = allOffers.filter((o: any) => {
       if (!o || String(o.property_id) !== unitIdStr) return false
+      if (o.buyer_user_id && String(o.buyer_user_id) === String(profile.id)) {
+        return false
+      }
       const st = normalizeOfferStatus(o)
-      return (
-        st !== 'recommended' && st !== 'pending_admin' && st !== 'rejected'
-      )
+      if (
+        st === 'recommended' ||
+        st === 'pending_admin' ||
+        st === 'rejected' ||
+        st === 'unit_locked'
+      ) {
+        return false
+      }
+      if (unitHasAccepted && st !== 'accepted') {
+        return false
+      }
+      return true
     })
     offersCountMap[unit.id] = unitApprovedOffers.length
 
@@ -378,6 +473,9 @@ export default async function AccountPage({
 
   const directBuyerOffers = allOffers.filter((o: any) => {
     if (!o) return false
+    if (myUnitIds.has(String(o.property_id))) return false
+    const diffs = Array.isArray(o.diff_reasons) ? o.diff_reasons : []
+    if (diffs.includes(BUYER_HIDDEN_TAG)) return false
     const st = normalizeOfferStatus(o)
     return (
       st !== 'recommended' &&
@@ -396,6 +494,8 @@ export default async function AccountPage({
         (o: any) =>
           o &&
           normalizeOfferStatus(o) === 'recommended' &&
+          !myUnitIds.has(String(o.property_id)) &&
+          !lockedByAcceptedOfferUnitIds.has(String(o.property_id)) &&
           (String(o.buyer_user_id || '') === String(profile.id) ||
             (o.lead_id && myLeadIds.has(String(o.lead_id))))
       )

@@ -15,8 +15,11 @@ import {
 import { type OfferRecord } from '@/actions/offer-actions'
 import { type MatchableUnit } from '@/lib/smart-matcher'
 import { getLocalizedGeorgiaAreaName } from '@/components/shared/georgia-areas'
-import { type LocaleCode } from '@/lib/i18n'
-import { getOfferRef } from './offers-modals'
+import { useTranslation, type LocaleCode } from '@/lib/i18n'
+import {
+  getUnifiedUnitCode,
+  getUnifiedUnitHeadline,
+} from '@/lib/unit-display-helpers'
 
 export function OfferSentElapsedBadge({
   updatedAt,
@@ -86,6 +89,31 @@ export function SellerOffersSection({
     defaultMidCash: string
   ) => void
 }) {
+  const { t: dict, siteSettings } = useTranslation()
+  const propertyKindsMap = (dict.sell?.optionsData?.propertyKinds ||
+    {}) as Record<string, string>
+
+  const localizeUnitType = (rawType?: string | null) => {
+    const clean = String(rawType || '').trim()
+    if (!clean) return '—'
+    return propertyKindsMap[clean] || clean
+  }
+
+  const settingsAny = (siteSettings || {}) as Record<string, any>
+  const penaltyMin = Number(
+    settingsAny.devPenaltyMin ?? settingsAny.developerPenaltyMin
+  )
+  const penaltyMax = Number(
+    settingsAny.devPenaltyMax ?? settingsAny.developerPenaltyMax
+  )
+  const avgPenaltyRate =
+    Number.isFinite(penaltyMin) &&
+    Number.isFinite(penaltyMax) &&
+    penaltyMin > 0 &&
+    penaltyMax > 0
+      ? (penaltyMin + penaltyMax) / 200
+      : 0.125
+
   const cleanVisibleSellerOffers = displayedSellerOffers.filter((offer) => {
     if (offer.status === 'unit_locked') return false
     if (
@@ -129,18 +157,32 @@ export function SellerOffersSection({
                 (o) => String(o.property_id) === String(u.id)
               ).length
               const active = String(selectedSellerUnitId) === String(u.id)
+              const uCode = getUnifiedUnitCode(u.id, (u as any).code)
+              const uTitle = getUnifiedUnitHeadline(u, t.unitFallback)
               return (
                 <button
                   key={u.id}
                   type="button"
                   onClick={() => setSelectedSellerUnitId(String(u.id))}
-                  className={`rounded-xl border px-3.5 py-1.5 text-xs font-extrabold transition ${
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-extrabold transition ${
                     active
                       ? 'border-[#007a5a] bg-[#007a5a] text-white'
                       : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
                   }`}
                 >
-                  {u.project_name || t.unitFallback} ({count})
+                  <span
+                    dir="ltr"
+                    className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                      active
+                        ? 'bg-white/20 text-white'
+                        : 'bg-slate-100 text-slate-700'
+                    }`}
+                  >
+                    {uCode}
+                  </span>
+                  <span>
+                    {uTitle} ({count})
+                  </span>
                 </button>
               )
             })}
@@ -164,13 +206,21 @@ export function SellerOffersSection({
         <div className="space-y-4">
           {cleanVisibleSellerOffers.map((offer) => {
             const u = offer.unit
+            const unitCode = getUnifiedUnitCode(
+              String(u?.id || offer.property_id),
+              (u as any)?.code
+            )
+            const unitTitle = u
+              ? getUnifiedUnitHeadline(u, t.unitFallback)
+              : t.unitFallback
+
             const paid = Number(u?.paid_amount || offer.required_cash) || 1
             const contract = Number(u?.contract_price) || paid
             const recoveryPct = Math.min(
               100,
               Math.round((Number(offer.offered_cash) / paid) * 100)
             )
-            const cancelPenalty = Math.round(contract * 0.125)
+            const cancelPenalty = Math.round(contract * avgPenaltyRate)
             const sellerDiscount = Math.max(
               0,
               paid - Number(offer.offered_cash)
@@ -192,15 +242,18 @@ export function SellerOffersSection({
                 <div className="flex flex-col gap-3 border-b border-gray-100 pb-4 sm:flex-row sm:items-start sm:justify-between">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center gap-1 rounded-lg bg-[#0a1122] px-2.5 py-1 text-[11px] font-extrabold text-white">
-                        <Building2 className="size-3.5 shrink-0 text-emerald-400" />
-                        <span>{u?.project_name || t.unitFallback}</span>
+                      <span
+                        dir="ltr"
+                        className="inline-flex items-center rounded-lg bg-[#0a1122] px-2.5 py-1 font-mono text-[11px] font-bold text-white"
+                      >
+                        {unitCode}
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-extrabold text-[#0a1122]">
+                        <Building2 className="size-3.5 shrink-0 text-[#007a5a]" />
+                        <span>{unitTitle}</span>
                       </span>
                       <span className="rounded-lg bg-emerald-100 px-2.5 py-1 text-[11px] font-extrabold text-[#007a5a]">
                         🎯 {t.matchScoreLabel}: {offer.match_score}%
-                      </span>
-                      <span className="font-mono text-[11px] font-bold text-gray-400">
-                        #{getOfferRef(offer.id)}
                       </span>
                       {offer.status === 'pending_seller' &&
                         !unitAlreadyHasAcceptedOffer && (
@@ -212,7 +265,7 @@ export function SellerOffersSection({
                     </div>
                     <p className="mt-1.5 text-xs text-gray-500">
                       {getLocalizedGeorgiaAreaName(u?.area, locale)} ·{' '}
-                      {u?.unit_type || '—'}
+                      {localizeUnitType(u?.unit_type)}
                     </p>
                   </div>
 
@@ -311,7 +364,7 @@ export function SellerOffersSection({
                     {supportWhatsApp && (
                       <a
                         href={`https://wa.me/${supportWhatsApp}?text=${encodeURIComponent(
-                          `${t.waFastTrackOfferMsgPrefix} (#${getOfferRef(offer.id)}) ${t.waFastTrackOfferMsgMiddle} (${u?.project_name || ''})`
+                          `${t.waFastTrackOfferMsgPrefix} (${unitCode}) ${t.waFastTrackOfferMsgMiddle} (${unitTitle})`
                         )}`}
                         target="_blank"
                         rel="noreferrer"

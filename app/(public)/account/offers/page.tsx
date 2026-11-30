@@ -32,7 +32,6 @@ import {
   type OfferRecord,
 } from '@/actions/offer-actions'
 import { getPublicUnitDetailsAction } from '@/actions/public-opportunities-actions'
-import { markUserPhoneVerifiedAction } from '@/actions/submit-forms'
 import {
   getUnitPricingGuardrails,
   type MatchableUnit,
@@ -41,7 +40,6 @@ import { toEnglishDigits } from '@/components/features/seller/seller-shared'
 import { getLocalizedGeorgiaAreaName } from '@/components/shared/georgia-areas'
 import {
   BuyerMakeOfferModal,
-  getOfferRef,
   SellerCounterOfferModal,
 } from '@/components/features/account/offers-modals'
 import {
@@ -64,14 +62,25 @@ const SELLER_DELAYED_UNAVAILABLE_TAG = '__SELLER_UNAVAILABLE_NOW__'
 function OffersContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const { t: dict, locale, dir, isRtl } = useTranslation()
+  const { t: dict, locale, dir, isRtl, siteSettings } = useTranslation()
   const t = dict.accountPages.offers as Record<string, any>
   const tCommon = dict.accountPages.common
+  const propertyKindsMap = (dict.sell?.optionsData?.propertyKinds ||
+    {}) as Record<string, string>
   const cur = getCurrencySymbol('GE', locale)
-  const supportWhatsApp = String(dict.footer?.phone || '+201018595959').replace(
-    /\D/g,
-    ''
-  )
+  const supportWhatsApp = String(
+    siteSettings?.whatsappNumber || dict.footer?.phone || '+201018595959'
+  ).replace(/\D/g, '')
+
+  const rawCommPct = Number(siteSettings?.buyerCommission)
+  const commissionRate =
+    Number.isFinite(rawCommPct) && rawCommPct >= 0 ? rawCommPct / 100 : 0.03
+
+  const localizeUnitType = (rawType?: string | null) => {
+    const clean = String(rawType || '').trim()
+    if (!clean) return ''
+    return propertyKindsMap[clean] || clean
+  }
 
   const filterUnitId = searchParams.get('unitId')
   const applyUnitId = searchParams.get('applyUnitId')
@@ -152,13 +161,12 @@ function OffersContent() {
     setSellerOffers(res.sellerOffers)
     setBuyerOffers(res.buyerOffers)
 
-    if (filterUnitId) {
-      const hasForTarget = res.sellerOffers.some(
-        (o) => String(o.property_id) === String(filterUnitId)
-      )
-      setSelectedSellerUnitId(
-        hasForTarget || res.sellerOffers.length === 0 ? filterUnitId : 'ALL'
-      )
+    // الحفاظ على الوحدة المحددة من الرابط إذا كانت ضمن وحدات البائع
+    if (
+      filterUnitId &&
+      res.sells.some((s) => String(s.id) === String(filterUnitId))
+    ) {
+      setSelectedSellerUnitId(filterUnitId)
     } else {
       setSelectedSellerUnitId('ALL')
     }
@@ -414,10 +422,7 @@ function OffersContent() {
     return t.methodBankTransfer
   }
 
-  const markOfferWaClickedAndHide = (
-    offerId: string,
-    leadId?: string | null
-  ) => {
+  const markOfferWaClickedAndHide = (offerId: string) => {
     setHiddenWaOfferIds((prev) => ({ ...prev, [offerId]: true }))
     try {
       localStorage.setItem(
@@ -425,9 +430,6 @@ function OffersContent() {
         '1'
       )
     } catch {}
-    markUserPhoneVerifiedAction({
-      leadId: leadId || undefined,
-    }).catch(() => {})
   }
 
   const renderRecommendationCard = ({
@@ -444,10 +446,11 @@ function OffersContent() {
     const market = Number(unit.market_price) || contract
     const instantGain = Math.max(
       0,
-      market - contract - Math.round(market * 0.0125)
+      market - contract - Math.round(contract * commissionRate)
     )
     const unitCode = getUnifiedUnitCode(unit.id, (unit as any).code)
     const unitTitle = getUnifiedUnitHeadline(unit, t.unitFallback)
+    const unitTypeLabel = localizeUnitType(unit.unit_type)
 
     return (
       <div
@@ -497,9 +500,9 @@ function OffersContent() {
             {unitTitle}
           </h3>
           <p className="mt-0.5 text-xs text-gray-500">
-            {unit.developer_name || ''} ·{' '}
-            {getLocalizedGeorgiaAreaName(unit.area, locale)} ·{' '}
-            {unit.unit_type || ''}
+            {unit.developer_name ? `${unit.developer_name} · ` : ''}
+            {getLocalizedGeorgiaAreaName(unit.area, locale)}
+            {unitTypeLabel ? ` · ${unitTypeLabel}` : ''}
           </p>
 
           <div className="mt-3.5 grid grid-cols-2 gap-2.5 rounded-xl bg-gray-50 p-3 text-xs">
@@ -684,7 +687,7 @@ function OffersContent() {
                 <div className="mt-3.5 border-t border-emerald-200/80 pt-3">
                   <a
                     href={`https://wa.me/${supportWhatsApp}?text=${encodeURIComponent(
-                      `${t.waFastTrackOfferMsgPrefix} (${getOfferRef(feedback.justSubmittedOffer.offerId)}) ${t.waFastTrackOfferMsgMiddle} (${feedback.justSubmittedOffer.projectName} · ${feedback.justSubmittedOffer.unitCode}) — ${feedback.justSubmittedOffer.offeredCash.toLocaleString('en-US')} ${cur} ${t.waFastTrackOfferMsgSuffix}\n${siteOrigin}/admin/offers?offerId=${feedback.justSubmittedOffer.offerId}`
+                      `${t.waFastTrackOfferMsgPrefix} (${feedback.justSubmittedOffer.unitCode}) ${t.waFastTrackOfferMsgMiddle} (${feedback.justSubmittedOffer.projectName}) — ${feedback.justSubmittedOffer.offeredCash.toLocaleString('en-US')} ${cur} ${t.waFastTrackOfferMsgSuffix}\n${siteOrigin}/admin/offers?offerId=${feedback.justSubmittedOffer.offerId}`
                     )}`}
                     target="_blank"
                     rel="noopener noreferrer"
@@ -762,10 +765,10 @@ function OffersContent() {
                 <div className="space-y-4">
                   {visibleBuyerOffers.map((offer) => {
                     const u = offer.unit
-                    const refCode = getOfferRef(offer.id)
-                    const unitCode = u
-                      ? getUnifiedUnitCode(u.id, (u as any).code)
-                      : null
+                    const unitCode = getUnifiedUnitCode(
+                      String(u?.id || offer.property_id),
+                      (u as any)?.code
+                    )
                     const unitTitle = u
                       ? getUnifiedUnitHeadline(u, t.unitFallback)
                       : t.unitFallback
@@ -804,7 +807,7 @@ function OffersContent() {
                     const didInstallmentIncrease =
                       currentUnitPaid > Number(offer.required_cash || 0)
 
-                    const waConfirmText = `${t.waFastTrackOfferMsgPrefix} (${refCode}) ${t.waFastTrackOfferMsgMiddle} (${unitTitle}${unitCode ? ` · ${unitCode}` : ''}) — ${Number(offer.offered_cash).toLocaleString('en-US')} ${cur} ${t.waFastTrackOfferMsgSuffix}\n${siteOrigin}/admin/offers?offerId=${offer.id}`
+                    const waConfirmText = `${t.waFastTrackOfferMsgPrefix} (${unitCode}) ${t.waFastTrackOfferMsgMiddle} (${unitTitle}) — ${Number(offer.offered_cash).toLocaleString('en-US')} ${cur} ${t.waFastTrackOfferMsgSuffix}\n${siteOrigin}/admin/offers?offerId=${offer.id}`
 
                     const isWaBtnHidden =
                       Boolean(hiddenWaOfferIds[offer.id]) ||
@@ -818,19 +821,12 @@ function OffersContent() {
                           className="rounded-[20px] border border-gray-200 bg-gray-50/80 p-4 text-start sm:p-5"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              {unitCode && (
-                                <span
-                                  dir="ltr"
-                                  className="inline-flex items-center rounded-lg bg-[#0a1122] px-2.5 py-1 font-mono text-[11px] font-bold text-white"
-                                >
-                                  {unitCode}
-                                </span>
-                              )}
-                              <span className="inline-flex items-center rounded-lg bg-gray-200 px-2.5 py-1 font-mono text-[11px] font-extrabold text-gray-600">
-                                #{refCode}
-                              </span>
-                            </div>
+                            <span
+                              dir="ltr"
+                              className="inline-flex items-center rounded-lg bg-[#0a1122] px-2.5 py-1 font-mono text-[11px] font-bold text-white"
+                            >
+                              {unitCode}
+                            </span>
                             <span className="inline-flex items-center gap-1 rounded-full bg-gray-200 px-3 py-1 text-[11px] font-extrabold text-gray-700">
                               {isUnitSoldToOther
                                 ? t.unitSoldFinalBadge
@@ -880,19 +876,12 @@ function OffersContent() {
                         }`}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {unitCode && (
-                              <span
-                                dir="ltr"
-                                className="inline-flex items-center rounded-lg bg-[#0a1122] px-2.5 py-1 font-mono text-[11px] font-bold text-white"
-                              >
-                                {unitCode}
-                              </span>
-                            )}
-                            <span className="inline-flex items-center rounded-lg bg-gray-100 px-2.5 py-1 font-mono text-[11px] font-extrabold text-gray-600">
-                              #{refCode}
-                            </span>
-                          </div>
+                          <span
+                            dir="ltr"
+                            className="inline-flex items-center rounded-lg bg-[#0a1122] px-2.5 py-1 font-mono text-[11px] font-bold text-white"
+                          >
+                            {unitCode}
+                          </span>
 
                           <div className="flex flex-wrap items-center gap-1.5">
                             {(offer.status === 'counter_offered' ||
@@ -1211,10 +1200,7 @@ function OffersContent() {
                               target="_blank"
                               rel="noopener noreferrer"
                               onClick={() =>
-                                markOfferWaClickedAndHide(
-                                  offer.id,
-                                  offer.lead_id
-                                )
+                                markOfferWaClickedAndHide(offer.id)
                               }
                               className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#25D366] px-4 py-2.5 text-center text-xs font-extrabold text-white shadow-2xs transition hover:opacity-95"
                             >
@@ -1229,7 +1215,7 @@ function OffersContent() {
                             <p>🎉 {t.dealLockedBannerForBuyer}</p>
                             <a
                               href={`https://wa.me/${supportWhatsApp}?text=${encodeURIComponent(
-                                `${t.waFastTrackOfferMsgPrefix} (#${refCode}) ${t.waFastTrackOfferMsgMiddle} (${unitTitle}${unitCode ? ` · ${unitCode}` : ''})`
+                                `${t.waFastTrackOfferMsgPrefix} (${unitCode}) ${t.waFastTrackOfferMsgMiddle} (${unitTitle})`
                               )}`}
                               target="_blank"
                               rel="noopener noreferrer"
@@ -1281,7 +1267,7 @@ function OffersContent() {
 
                                 <a
                                   href={`https://wa.me/${supportWhatsApp}?text=${encodeURIComponent(
-                                    `${t.waFastTrackOfferMsgPrefix} (#${refCode}) ${t.waFastTrackOfferMsgMiddle} (${unitTitle}${unitCode ? ` · ${unitCode}` : ''}) — ${Number(offer.counter_cash).toLocaleString('en-US')} ${cur}`
+                                    `${t.waFastTrackOfferMsgPrefix} (${unitCode}) ${t.waFastTrackOfferMsgMiddle} (${unitTitle}) — ${Number(offer.counter_cash).toLocaleString('en-US')} ${cur}`
                                   )}`}
                                   target="_blank"
                                   rel="noopener noreferrer"

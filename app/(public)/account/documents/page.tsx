@@ -10,6 +10,7 @@ import {
   getAuthorizedUnitDocumentsAction,
   saveUnitDocumentAction,
 } from '@/actions/account-actions'
+import { getUnifiedUnitCode } from '@/lib/unit-display-helpers'
 import {
   AlertCircle,
   Building2,
@@ -53,7 +54,7 @@ function AccountDocumentsContent() {
   const [unitId, setUnitId] = useState<string>(unitIdParam || '')
   const [projectName, setProjectName] = useState<string>('')
   const [userUnits, setUserUnits] = useState<
-    Array<{ id: string; project_name: string; area: string }>
+    Array<{ id: string; code?: string | null; project_name: string; area: string }>
   >([])
   const [docs, setDocs] = useState<Record<string, any>>({})
   const [loading, setLoading] = useState(true)
@@ -132,7 +133,7 @@ function AccountDocumentsContent() {
         })
 
       if (uploadErr) {
-        setErrorMsg(uploadErr.message)
+        setErrorMsg(t.saveDocError)
         return
       }
 
@@ -169,11 +170,18 @@ function AccountDocumentsContent() {
         delete cleanDocs.__unit_meta
         setDocs(cleanDocs)
         setMessage(t.deleteSuccess)
+      } else {
+        setErrorMsg(res.error || t.saveDocError)
       }
     } finally {
       setDeletingKey(null)
     }
   }
+
+  const activeUnitObj = userUnits.find((u) => u.id === unitId)
+  const activeUnitCode = unitId
+    ? getUnifiedUnitCode(unitId, activeUnitObj?.code)
+    : ''
 
   const uploadedCount = DOCUMENT_SECTIONS.filter((s) =>
     Boolean(docs[s.key]?.url)
@@ -190,10 +198,15 @@ function AccountDocumentsContent() {
             <h1 className="text-2xl font-black text-[var(--brand-navy,#0a1122)]">
               {t.title}
             </h1>
-            {projectName && (
+            {(projectName || activeUnitCode) && (
               <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#0a1122] px-3 py-1 text-xs font-extrabold text-white">
                 <Building2 className="size-3.5 text-emerald-400" />
-                <span>{projectName}</span>
+                {activeUnitCode && (
+                  <span dir="ltr" className="font-mono text-emerald-300">
+                    {activeUnitCode}
+                  </span>
+                )}
+                {projectName && <span>· {projectName}</span>}
               </span>
             )}
           </div>
@@ -205,6 +218,7 @@ function AccountDocumentsContent() {
             <div className="mt-4 flex flex-wrap gap-2">
               {userUnits.map((u) => {
                 const active = u.id === unitId
+                const uCode = getUnifiedUnitCode(u.id, u.code)
                 return (
                   <button
                     key={u.id}
@@ -212,13 +226,19 @@ function AccountDocumentsContent() {
                     onClick={() =>
                       router.replace(`/account/documents?unitId=${u.id}`)
                     }
-                    className={`rounded-xl border px-3.5 py-1.5 text-xs font-extrabold transition ${
+                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-extrabold transition ${
                       active
                         ? 'border-[#007a5a] bg-[#eaf8f2] text-[#007a5a]'
                         : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
                     }`}
                   >
-                    {u.project_name || tCommon.defaultUnitTitle}
+                    <span
+                      dir="ltr"
+                      className="rounded bg-black/5 px-1.5 py-0.5 font-mono text-[10px]"
+                    >
+                      {uCode}
+                    </span>
+                    <span>{u.project_name || tCommon.defaultUnitTitle}</span>
                   </button>
                 )
               })}

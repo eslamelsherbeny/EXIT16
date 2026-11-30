@@ -23,7 +23,7 @@ export default function AccountFavoritesPage() {
 
   const rawCommPct = Number(siteSettings?.buyerCommission)
   const commissionRate =
-    Number.isFinite(rawCommPct) && rawCommPct >= 0 ? rawCommPct / 100 : 0.0125
+    Number.isFinite(rawCommPct) && rawCommPct >= 0 ? rawCommPct / 100 : 0.03
 
   const [favoriteIds, setFavoriteIds] = useState<string[]>([])
   const [rawUnits, setRawUnits] = useState<any[]>([])

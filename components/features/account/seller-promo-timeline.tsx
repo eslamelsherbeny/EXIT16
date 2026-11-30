@@ -101,7 +101,6 @@ export function SellerPromoSection({
   remainingFeaturedDays,
   activePromoDays,
   activePromoPrice,
-  currentAdRef,
   copiedAdRef,
   setCopiedAdRef,
   isPending,
@@ -303,10 +302,9 @@ export function SellerPromoSection({
   const minMaxHintDisplay =
     vipPlusDaily === 5
       ? t.minMaxGelHint
-      : String(t.minMaxGelHint || `Min ${vipPlusDaily} ₾ · Max 10,000 ₾`).replace(
-          /\b5\b/,
-          String(vipPlusDaily)
-        )
+      : String(
+          t.minMaxGelHint || `Min ${vipPlusDaily} ₾ · Max 10,000 ₾`
+        ).replace(/\b5\b/, String(vipPlusDaily))
 
   const startFlittCheckout = async (opts: {
     tier: 'super_vip' | 'vip_plus'
@@ -348,9 +346,7 @@ export function SellerPromoSection({
         setBoostNotice({ text: t.boostNotPublishedTitle, isError: true })
       } else {
         setBoostNotice({
-          text: data?.details
-            ? `${t.flittInitFailedErr} (${data.details})`
-            : t.flittInitFailedErr,
+          text: t.flittInitFailedErr,
           isError: true,
         })
       }
@@ -385,7 +381,6 @@ export function SellerPromoSection({
     )
   }
 
-  const effectivePendingRef = boostPendingMeta?.order_ref || currentAdRef || ''
   const effectivePendingDays = boostPendingMeta?.days || activePromoDays
   const effectivePendingAmount = boostPendingMeta?.amount_gel || activePromoPrice
   const effectivePendingTierLabel =
@@ -395,8 +390,8 @@ export function SellerPromoSection({
   const isWaitingActivationOnly =
     !isCurrentlyFeatured && (isPendingPromo || Boolean(boostPendingMeta))
 
-  const waSpeedUpMsg = `${t.waSpeedUpMsgPrefix || t.whatsappPromoMsgPrefix} (${effectivePendingTierLabel} · ${effectivePendingDays} ${t.daysWord} · ${effectivePendingAmount} ${GEL}) — ${unitHeadline} (${unitCode}) · Ref: ${effectivePendingRef}`
-  const waRefundMsg = `${t.waRefundMsgPrefix || t.whatsappPromoMsgPrefix} ${effectivePendingRef || boostLastRejected?.order_ref || unitCode} — ${unitHeadline} (${unitCode})`
+  const waSpeedUpMsg = `${t.waSpeedUpMsgPrefix || t.whatsappPromoMsgPrefix} (${effectivePendingTierLabel} · ${effectivePendingDays} ${t.daysWord} · ${effectivePendingAmount} ${GEL}) — ${unitHeadline} (${unitCode})`
+  const waRefundMsg = `${t.waRefundMsgPrefix || t.whatsappPromoMsgPrefix} (${unitCode}) — ${unitHeadline}`
 
   const showPackagePicker =
     boostState === 'active' &&
@@ -540,15 +535,14 @@ export function SellerPromoSection({
               <button
                 type="button"
                 onClick={() => {
-                  if (!effectivePendingRef) return
-                  navigator.clipboard?.writeText(effectivePendingRef)
+                  navigator.clipboard?.writeText(unitCode)
                   setCopiedAdRef(true)
                   setTimeout(() => setCopiedAdRef(false), 2000)
                 }}
                 className="mt-1 inline-flex max-w-full items-center gap-1 font-mono text-[11px] font-black text-[#007a5a] hover:underline"
               >
                 <span dir="ltr" className="truncate">
-                  {effectivePendingRef || '—'}
+                  {unitCode}
                 </span>
                 <Copy className="size-3 shrink-0" />
                 {copiedAdRef && (
@@ -626,14 +620,12 @@ export function SellerPromoSection({
               </div>
             </div>
 
-            {boostActiveMeta?.order_ref && (
-              <span
-                dir="ltr"
-                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-mono text-[10.5px] font-bold text-slate-600"
-              >
-                {boostActiveMeta.order_ref}
-              </span>
-            )}
+            <span
+              dir="ltr"
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-mono text-[10.5px] font-bold text-slate-600"
+            >
+              {unitCode}
+            </span>
           </div>
 
           <div className="grid grid-cols-2 gap-2.5 text-start sm:grid-cols-4">

@@ -32,10 +32,7 @@ import {
   requestUnitPromotionAction,
   toggleSellerUnitStatusAction,
 } from '@/actions/account-actions'
-import {
-  getCurrentSellerProfileAction,
-  markUserPhoneVerifiedAction,
-} from '@/actions/submit-forms'
+import { getCurrentSellerProfileAction } from '@/actions/submit-forms'
 import { getLocalizedGeorgiaAreaName } from '@/components/shared/georgia-areas'
 import { ScrollReveal } from '@/components/shared/scroll-reveal'
 import { AccountActionLinks } from './delete-account-modal'
@@ -282,8 +279,13 @@ export function SellerDashboard({
   const activeUnitLocalizedArea = activeUnitRawArea
     ? getLocalizedGeorgiaAreaName(activeUnitRawArea, locale)
     : t.defaultAreaName
-  const activeUnitType =
+  const propertyKindsMap = (dict?.sell?.optionsData?.propertyKinds ||
+    {}) as Record<string, string>
+  const rawActiveUnitType =
     activeUnit.unit_type || activeUnit.documents?.__unit_meta?.unit_type
+  const activeUnitType = rawActiveUnitType
+    ? propertyKindsMap[rawActiveUnitType] || rawActiveUnitType
+    : ''
 
   const editUnitHref = `/sell?editUnitId=${activeUnit.id}`
   const editPhotosHref = `/sell?editUnitId=${activeUnit.id}&focus=photos`
@@ -326,10 +328,6 @@ export function SellerDashboard({
         '1'
       )
     } catch {}
-    markUserPhoneVerifiedAction({
-      userId: targetSellerUserId,
-      unitId: activeUnit.id,
-    }).catch(() => {})
   }
 
   const handleNavigateWithLoading = (href: string) => {
@@ -359,10 +357,7 @@ export function SellerDashboard({
       : activeUnit.featured_days || 0
 
   const currentAdRef =
-    isCurrentlyFeatured || isPendingPromo
-      ? activeUnit.featured_fawry_code ||
-        `AD-${activeUnit.id.slice(0, 6).toUpperCase()}`
-      : null
+    isCurrentlyFeatured || isPendingPromo ? activeUnitCode : null
 
   const activePromoDays = activeUnit.featured_days || 1
   const activePromoPrice =
@@ -422,8 +417,7 @@ export function SellerDashboard({
         })
         setConfirmModal(null)
         if (res.success) {
-          const code =
-            res.fawryCode || `AD-${activeUnit.id.slice(0, 6).toUpperCase()}`
+          const code = res.fawryCode || activeUnitCode
           setLocalSells((prev) =>
             prev.map((u) =>
               u.id === activeUnit.id
@@ -438,7 +432,7 @@ export function SellerDashboard({
             )
           )
           setActionMessage(
-            res.message || `${t.msgPromoSuccessPrefix} ${code}`
+            res.message || `${t.msgPromoSuccessPrefix} ${activeUnitCode}`
           )
           router.refresh()
         } else {

@@ -40,11 +40,11 @@ function JourneyCard({
     ? 'bg-[#eaf8f2] text-[#007a5a] border-emerald-200/80'
     : 'bg-blue-50 text-[#2563eb] border-blue-200/80'
   const numClasses = isEmerald
-    ? 'bg-[#007a5a] text-white shadow-emerald-900/10'
-    : 'bg-[#2563eb] text-white shadow-blue-900/10'
+    ? 'bg-gradient-to-r from-[#f2a516] to-[#e06d10] text-white shadow-amber-900/15'
+    : 'bg-[#112447] text-white shadow-blue-900/10'
   const btnClasses = isEmerald
-    ? 'bg-gradient-to-r from-[#ff6437] to-[#ff4f69] text-white hover:opacity-95'
-    : 'bg-[#0f1d40] text-white hover:bg-[#1a2d5c]'
+    ? 'bg-gradient-to-r from-[#f2a516] to-[#e06d10] text-white shadow-[0_8px_20px_rgba(242,140,22,0.28)] hover:brightness-105'
+    : 'bg-[#112447] text-white hover:bg-[#1e3a8a]'
 
   return (
     <section className="flex flex-col justify-between rounded-[24px] border border-slate-200/90 bg-white p-7 text-start shadow-xs md:p-9">
@@ -90,7 +90,7 @@ function JourneyCard({
       <div className="mt-8 border-t border-slate-100 pt-6">
         <Link
           href={href}
-          className={`inline-flex h-11 w-full items-center justify-center rounded-full px-7 text-xs font-bold shadow-xs transition sm:w-auto sm:text-sm ${btnClasses}`}
+          className={`inline-flex h-11 w-full items-center justify-center rounded-full px-7 text-xs font-extrabold transition sm:w-auto sm:text-sm ${btnClasses}`}
         >
           {button}
         </Link>
@@ -117,16 +117,22 @@ export default async function HowItWorksPage() {
   const USD = '$'
 
   return (
-    <div
-      dir={dir}
-      className="min-h-screen bg-[var(--brand-surface,#f6f8fc)] text-[var(--brand-navy-text,#0f1d40)]"
-    >
-      {/* 1. Executive Dark Hero Banner */}
-      <section className="relative overflow-hidden bg-gradient-to-b from-[#0a1128] to-[#132147] text-white">
-        <div className="mx-auto max-w-5xl px-5 pt-14 pb-20 text-center sm:px-6 lg:px-8 lg:pt-20 lg:pb-24">
+    <div dir={dir} className="min-h-screen bg-[#f6f8fc] text-[#0f1d40]">
+      {/* 1. Hero Banner بهوية DualDealz */}
+      <section className="relative overflow-hidden bg-gradient-to-br from-[#112447] via-[#172554] to-[#0f1d40] text-white">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-20 end-1/4 size-80 rounded-full bg-[#f2a516]/15 blur-[100px]"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-24 start-1/4 size-80 rounded-full bg-[#2563eb]/15 blur-[100px]"
+        />
+
+        <div className="relative z-10 mx-auto max-w-5xl px-5 pt-14 pb-20 text-center sm:px-6 lg:px-8 lg:pt-20 lg:pb-24">
           {t.eyebrow && (
-            <span className="inline-flex items-center gap-2 rounded-full border border-teal-400/30 bg-teal-400/10 px-4 py-1.5 text-xs font-extrabold text-teal-300">
-              <Building2 className="size-3.5 shrink-0" />
+            <span className="inline-flex items-center gap-2 rounded-full border border-[#f2a516]/40 bg-white/10 px-4 py-1.5 text-xs font-extrabold text-[#fde68a] backdrop-blur-md">
+              <Building2 className="size-3.5 shrink-0 text-[#f2a516]" />
               <span>{t.eyebrow}</span>
             </span>
           )}
@@ -135,26 +141,26 @@ export default async function HowItWorksPage() {
             {t.title}
           </h1>
 
-          <p className="mx-auto mt-4 max-w-2xl text-sm leading-8 text-slate-300 sm:text-base">
+          <p className="mx-auto mt-4 max-w-2xl text-sm leading-8 text-blue-100/85 sm:text-base">
             {t.subtitle}
           </p>
 
-          <div className="mt-7 flex flex-wrap items-center justify-center gap-2.5 text-xs font-semibold text-slate-200">
+          <div className="mt-7 flex flex-wrap items-center justify-center gap-2.5 text-xs font-semibold text-blue-100">
             {t.heroBadge1 && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 backdrop-blur-xs">
-                <BadgeCheck className="size-3.5 text-teal-300" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.08] px-3.5 py-1.5 backdrop-blur-xs">
+                <BadgeCheck className="size-3.5 text-[#f2a516]" />
                 <span>{t.heroBadge1}</span>
               </span>
             )}
             {t.heroBadge2 && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 backdrop-blur-xs">
-                <MapPin className="size-3.5 text-teal-300" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.08] px-3.5 py-1.5 backdrop-blur-xs">
+                <MapPin className="size-3.5 text-[#f2a516]" />
                 <span>{t.heroBadge2}</span>
               </span>
             )}
             {t.heroBadge3 && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 backdrop-blur-xs">
-                <ShieldCheck className="size-3.5 text-teal-300" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.08] px-3.5 py-1.5 backdrop-blur-xs">
+                <ShieldCheck className="size-3.5 text-[#f2a516]" />
                 <span>{t.heroBadge3}</span>
               </span>
             )}
@@ -163,13 +169,13 @@ export default async function HowItWorksPage() {
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
             <Link
               href="/sell"
-              className="inline-flex h-11 items-center justify-center rounded-full bg-gradient-to-r from-[#ff6437] to-[#ff4f69] px-7 text-xs font-bold text-white shadow-md transition hover:opacity-95 sm:text-sm"
+              className="inline-flex h-11 items-center justify-center rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-7 text-xs font-extrabold text-white shadow-[0_10px_24px_rgba(242,140,22,0.34)] transition hover:brightness-105 sm:text-sm"
             >
               {t.heroSellCta || h?.audience?.sellerBtn}
             </Link>
             <Link
               href="/opportunities"
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-white/25 bg-white/10 px-7 text-xs font-bold text-white backdrop-blur-xs transition hover:bg-white/20 sm:text-sm"
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-white/25 bg-white/10 px-7 text-xs font-bold text-white backdrop-blur-xs transition hover:border-[#f2a516]/60 hover:bg-white/20 sm:text-sm"
             >
               <span>{t.heroBuyCta || h?.audience?.buyerBtn}</span>
               <ArrowIcon className="size-4 shrink-0" />
@@ -193,7 +199,7 @@ export default async function HowItWorksPage() {
                     idx === 0
                       ? 'text-[#007a5a]'
                       : idx === 1
-                        ? 'text-[#2563eb]'
+                        ? 'text-[#e06d10]'
                         : 'text-[#0f1d40]'
                   }`}
                 >
@@ -221,9 +227,9 @@ export default async function HowItWorksPage() {
 
           <div className="mt-7 grid grid-cols-1 gap-6 lg:grid-cols-2">
             {/* Seller Card */}
-            <div className="flex h-full flex-col justify-between rounded-[24px] border border-emerald-200/80 bg-white p-6 text-start shadow-xs sm:p-9">
+            <div className="flex h-full flex-col justify-between rounded-[24px] border border-amber-200/80 bg-white p-6 text-start shadow-xs sm:p-9">
               <div>
-                <span className="inline-block rounded-full bg-[#e6f4f1] px-3.5 py-1 text-xs font-extrabold text-[#007a5a]">
+                <span className="inline-block rounded-full bg-amber-50 px-3.5 py-1 text-xs font-extrabold text-[#e06d10]">
                   {h?.audience?.sellerBadge}
                 </span>
                 <h3 className="mt-4 text-xl font-extrabold text-[#0f1d40] sm:text-2xl">
@@ -256,7 +262,7 @@ export default async function HowItWorksPage() {
               <div className="mt-7">
                 <Link
                   href="/sell"
-                  className="inline-flex h-11 items-center justify-center rounded-full bg-gradient-to-r from-[#ff6437] to-[#ff4f69] px-7 text-xs font-bold text-white shadow-xs transition hover:opacity-95 sm:text-sm"
+                  className="inline-flex h-11 items-center justify-center rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-7 text-xs font-extrabold text-white shadow-[0_8px_20px_rgba(242,140,22,0.28)] transition hover:brightness-105 sm:text-sm"
                 >
                   {h?.audience?.sellerBtn}
                 </Link>
@@ -295,7 +301,7 @@ export default async function HowItWorksPage() {
               <div className="mt-8">
                 <Link
                   href="/opportunities"
-                  className="inline-flex h-11 items-center justify-center rounded-full bg-[#2563eb] px-7 text-xs font-bold text-white shadow-xs transition hover:bg-blue-700 sm:text-sm"
+                  className="inline-flex h-11 items-center justify-center rounded-full bg-[#112447] px-7 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#1e3a8a] sm:text-sm"
                 >
                   {h?.audience?.buyerBtn}
                 </Link>
@@ -335,7 +341,7 @@ export default async function HowItWorksPage() {
           </div>
         </section>
 
-        {/* 5. Comparison Table: Why DualDealz Works Better Than Traditional Resale */}
+        {/* 5. Comparison Table */}
         {comparisonRows.length > 0 && (
           <section className="mt-16 rounded-[26px] border border-slate-200/80 bg-white p-6 text-start shadow-xs sm:p-10">
             <div className="max-w-2xl">
@@ -459,7 +465,7 @@ export default async function HowItWorksPage() {
             </div>
 
             {/* DualDealz Transfer Card */}
-            <div className="flex h-full flex-col justify-between rounded-[22px] border-2 border-[#a7e3cb] bg-white p-6 text-start shadow-2xs sm:p-8">
+            <div className="flex h-full flex-col justify-between rounded-[22px] border-2 border-[#f2a516] bg-white p-6 text-start shadow-xs sm:p-8">
               <div>
                 <div className="flex items-center justify-start gap-3">
                   <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#e3f7ed] text-xs font-bold text-[#007a5a]">
@@ -524,9 +530,9 @@ export default async function HowItWorksPage() {
               return (
                 <div
                   key={item.title}
-                  className="flex items-start gap-4 rounded-2xl border border-slate-200/80 bg-slate-50/50 p-5 text-start transition hover:border-emerald-200 hover:bg-white"
+                  className="flex items-start gap-4 rounded-2xl border border-slate-200/80 bg-slate-50/50 p-5 text-start transition hover:border-amber-300/80 hover:bg-white"
                 >
-                  <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#eaf8f2] text-[#007a5a]">
+                  <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-[#e06d10]">
                     <Icon className="size-5" />
                   </span>
                   <div>
@@ -544,33 +550,33 @@ export default async function HowItWorksPage() {
         </section>
 
         {/* 8. Transparent Fees & Georgia Legal Protection Box */}
-        <section className="mt-12 rounded-[26px] bg-gradient-to-br from-[#0f1d40] to-[#172b5c] p-7 text-start text-white shadow-sm md:p-10">
+        <section className="mt-12 rounded-[26px] bg-gradient-to-br from-[#112447] via-[#172554] to-[#0f1d40] p-7 text-start text-white shadow-sm md:p-10">
           {t.commissionBadge && (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-400/30 bg-teal-400/10 px-3.5 py-1 text-xs font-extrabold text-teal-300">
-              <Scale className="size-3.5" />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#f2a516]/40 bg-white/10 px-3.5 py-1 text-xs font-extrabold text-[#fde68a]">
+              <Scale className="size-3.5 text-[#f2a516]" />
               <span>{t.commissionBadge}</span>
             </span>
           )}
           <h2 className="mt-4 text-xl font-extrabold sm:text-2xl">
             {t.commissionTitle}
           </h2>
-          <p className="mt-3 max-w-4xl text-sm leading-8 text-slate-200">
+          <p className="mt-3 max-w-4xl text-sm leading-8 text-blue-100/85">
             {t.commissionDesc}
           </p>
-          <div className="mt-6 rounded-xl border border-white/15 bg-white/10 px-5 py-4 text-xs leading-7 text-slate-200 sm:text-sm">
+          <div className="mt-6 rounded-xl border border-white/15 bg-white/10 px-5 py-4 text-xs leading-7 text-blue-100/90 sm:text-sm">
             {t.disclaimerBox}
           </div>
 
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <Link
               href="/contact"
-              className="inline-flex h-10 items-center justify-center rounded-full bg-white px-6 text-xs font-bold text-[#0f1d40] transition hover:bg-slate-100 sm:text-sm"
+              className="inline-flex h-10 items-center justify-center rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-6 text-xs font-extrabold text-white shadow-xs transition hover:brightness-105 sm:text-sm"
             >
               {t.contactLinkBtn || dict.navbar?.contact}
             </Link>
             <Link
               href="/faq"
-              className="inline-flex h-10 items-center justify-center rounded-full border border-white/25 px-6 text-xs font-bold text-white transition hover:bg-white/10 sm:text-sm"
+              className="inline-flex h-10 items-center justify-center rounded-full border border-white/25 px-6 text-xs font-bold text-white transition hover:border-[#f2a516]/60 hover:bg-white/10 sm:text-sm"
             >
               {t.faqLinkBtn || dict.footer?.faq}
             </Link>
@@ -592,7 +598,7 @@ export default async function HowItWorksPage() {
               <div className="mt-7">
                 <Link
                   href="/sell"
-                  className="inline-flex h-11 items-center justify-center rounded-full bg-gradient-to-r from-[#ff6437] to-[#ff4f69] px-7 text-xs font-bold text-white transition hover:opacity-95 sm:text-sm"
+                  className="inline-flex h-11 items-center justify-center rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-7 text-xs font-extrabold text-white shadow-[0_8px_20px_rgba(242,140,22,0.28)] transition hover:brightness-105 sm:text-sm"
                 >
                   <Plus className="me-1.5 size-4" />
                   <span>{h?.bottomCta?.sellerBtn}</span>

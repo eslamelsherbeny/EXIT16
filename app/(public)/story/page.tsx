@@ -27,15 +27,21 @@ export default async function StoryPage() {
   const ArrowIcon = isRtl ? ArrowLeft : ArrowRight
 
   return (
-    <div
-      dir={dir}
-      className="min-h-screen bg-[var(--brand-surface,#f6f8fc)] text-[var(--brand-navy-text,#0f1d40)]"
-    >
-      {/* Hero Section */}
-      <section className="relative overflow-hidden bg-gradient-to-b from-[#0a1128] to-[#132147] text-white">
-        <div className="mx-auto max-w-5xl px-5 py-16 text-center sm:px-6 lg:px-8 lg:py-24">
-          <span className="inline-flex items-center gap-2 rounded-full border border-teal-400/30 bg-teal-400/10 px-4 py-1.5 text-xs font-extrabold text-teal-300">
-            <ShieldCheck className="size-3.5 shrink-0" />
+    <div dir={dir} className="min-h-screen bg-[#f6f8fc] text-[#0f1d40]">
+      {/* Hero Section بهوية DualDealz */}
+      <section className="relative overflow-hidden bg-gradient-to-br from-[#112447] via-[#172554] to-[#0f1d40] text-white">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-20 end-1/4 size-80 rounded-full bg-[#f2a516]/15 blur-[100px]"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-24 start-1/4 size-80 rounded-full bg-[#2563eb]/15 blur-[100px]"
+        />
+
+        <div className="relative z-10 mx-auto max-w-5xl px-5 py-16 text-center sm:px-6 lg:px-8 lg:py-24">
+          <span className="inline-flex items-center gap-2 rounded-full border border-[#f2a516]/40 bg-white/10 px-4 py-1.5 text-xs font-extrabold text-[#fde68a] backdrop-blur-md">
+            <ShieldCheck className="size-3.5 shrink-0 text-[#f2a516]" />
             <span>{t.heroEyebrow}</span>
           </span>
 
@@ -43,20 +49,20 @@ export default async function StoryPage() {
             {t.heroTitle}
           </h1>
 
-          <p className="mx-auto mt-5 max-w-2xl text-sm leading-8 text-slate-300 sm:text-base">
+          <p className="mx-auto mt-5 max-w-2xl text-sm leading-8 text-blue-100/85 sm:text-base">
             {t.heroDescription}
           </p>
 
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
             <Link
               href="/sell"
-              className="inline-flex h-11 items-center justify-center rounded-full bg-gradient-to-r from-[#ff6437] to-[#ff4f69] px-7 text-xs font-bold text-white shadow-md transition hover:opacity-95 sm:text-sm"
+              className="inline-flex h-11 items-center justify-center rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-7 text-xs font-extrabold text-white shadow-[0_10px_24px_rgba(242,140,22,0.34)] transition hover:brightness-105 sm:text-sm"
             >
               {t.sellCta}
             </Link>
             <Link
               href="/opportunities"
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-white/25 bg-white/10 px-7 text-xs font-bold text-white backdrop-blur-xs transition hover:bg-white/20 sm:text-sm"
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-white/25 bg-white/10 px-7 text-xs font-bold text-white backdrop-blur-xs transition hover:border-[#f2a516]/60 hover:bg-white/20 sm:text-sm"
             >
               <span>{t.buyCta}</span>
               <ArrowIcon className="size-4 shrink-0" />
@@ -79,7 +85,7 @@ export default async function StoryPage() {
             </div>
 
             <div className="rounded-2xl border border-slate-200/80 bg-slate-50/80 p-6">
-              <p className="text-xs font-extrabold uppercase tracking-wider text-blue-600">
+              <p className="text-xs font-extrabold uppercase tracking-wider text-[#2563eb]">
                 {t.buyerProblemBadge}
               </p>
               <p className="mt-3 text-sm leading-8 text-slate-600">
@@ -118,7 +124,7 @@ export default async function StoryPage() {
               </div>
             </div>
 
-            <div className="mt-7 rounded-2xl border-s-4 border-[#007a5a] bg-[#0f1d40] px-6 py-5 text-center text-base font-extrabold tracking-tight text-white sm:text-lg">
+            <div className="mt-7 rounded-2xl border-s-4 border-[#f2a516] bg-[#112447] px-6 py-5 text-center text-base font-extrabold tracking-tight text-white sm:text-lg">
               {t.quote1}
             </div>
           </div>
@@ -143,9 +149,9 @@ export default async function StoryPage() {
               return (
                 <div
                   key={pillar.title}
-                  className="flex items-start gap-4 rounded-2xl border border-slate-200/80 bg-slate-50/50 p-6 transition hover:border-emerald-200 hover:bg-white hover:shadow-xs"
+                  className="flex items-start gap-4 rounded-2xl border border-slate-200/80 bg-slate-50/50 p-6 transition hover:border-amber-300/80 hover:bg-white hover:shadow-xs"
                 >
-                  <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#eaf8f2] text-[#007a5a]">
+                  <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-[#e06d10]">
                     <Icon className="size-5" />
                   </span>
                   <div className="min-w-0">
@@ -165,34 +171,34 @@ export default async function StoryPage() {
         </section>
 
         {/* Zero Commission Highlight + Final CTA */}
-        <section className="mt-12 rounded-[26px] bg-gradient-to-br from-[#0f1d40] to-[#172b5c] p-7 text-center text-white shadow-sm sm:p-11">
-          <p className="text-5xl font-black text-teal-300 sm:text-6xl">
+        <section className="mt-12 rounded-[26px] bg-gradient-to-br from-[#112447] via-[#172554] to-[#0f1d40] p-7 text-center text-white shadow-sm sm:p-11">
+          <p className="bg-gradient-to-r from-[#f59e0b] via-[#fbbf24] to-[#fde68a] bg-clip-text text-5xl font-black text-transparent sm:text-6xl">
             {t.zeroWord}
           </p>
           <h2 className="mt-3 text-xl font-extrabold sm:text-2xl">
             {t.zeroTitle}
           </h2>
-          <p className="mx-auto mt-3 max-w-2xl text-sm leading-8 text-slate-300">
+          <p className="mx-auto mt-3 max-w-2xl text-sm leading-8 text-blue-100/85">
             {t.zeroDesc}
           </p>
 
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
             <Link
               href="/sell"
-              className="inline-flex h-11 items-center justify-center rounded-full bg-gradient-to-r from-[#ff6437] to-[#ff4f69] px-7 text-xs font-bold text-white shadow-xs transition hover:opacity-95 sm:text-sm"
+              className="inline-flex h-11 items-center justify-center rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-7 text-xs font-extrabold text-white shadow-[0_10px_24px_rgba(242,140,22,0.34)] transition hover:brightness-105 sm:text-sm"
             >
               {t.sellCta}
             </Link>
             <Link
               href="/opportunities"
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-white px-7 text-xs font-bold text-[#0f1d40] transition hover:bg-slate-100 sm:text-sm"
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-white px-7 text-xs font-extrabold text-[#0f1d40] transition hover:bg-slate-100 sm:text-sm"
             >
               <span>{t.buyCta}</span>
               <ArrowIcon className="size-4 shrink-0" />
             </Link>
             <Link
               href="/how-it-works"
-              className="inline-flex h-11 items-center justify-center rounded-full border border-white/25 px-6 text-xs font-bold text-white transition hover:bg-white/10 sm:text-sm"
+              className="inline-flex h-11 items-center justify-center rounded-full border border-white/25 px-6 text-xs font-bold text-white transition hover:border-[#f2a516]/60 hover:bg-white/10 sm:text-sm"
             >
               {dict.navbar?.howItWorks}
             </Link>

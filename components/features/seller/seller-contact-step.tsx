@@ -34,6 +34,8 @@ import { useTranslation, type LocaleCode } from '@/lib/i18n'
 import { getSellerFormTranslations } from './seller-i18n'
 import { Field, toEnglishDigits } from './seller-shared'
 
+const HAS_TURNSTILE = Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY)
+
 export function getPhonePlaceholderByCode(
   countryCode?: string,
   countryIso?: string
@@ -132,6 +134,8 @@ export function ContactSection({
   const { t: dict, locale } = useTranslation()
   const t = dict.sell.contactStep
   const v = dict.sell.validation
+  const authCommonT = ((dict.authPages as Record<string, any>)?.common ||
+    {}) as Record<string, string>
   const fT = getSellerFormTranslations(locale as LocaleCode, dict)
   const cT = fT.contactSection
 
@@ -142,6 +146,8 @@ export function ContactSection({
   const [stepError, setStepError] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [accountVerifiedMsg, setAccountVerifiedMsg] = useState('')
+  const [turnstileToken, setTurnstileToken] = useState('')
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0)
 
   const [conflictState, setConflictState] = useState<
     | null
@@ -212,6 +218,7 @@ export function ContactSection({
   useEffect(() => {
     setLocalErrors({})
     setStepError('')
+    setTurnstileToken('')
   }, [locale, authMode])
 
   const handleCountrySelect = (code: string, iso?: string) => {
@@ -252,8 +259,8 @@ export function ContactSection({
               onClick={() => toggleMulti('messengers', msgApp.id)}
               className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-extrabold transition ${
                 active
-                  ? 'border-[#2563eb] bg-[#2563eb] text-white shadow-2xs'
-                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                  ? 'border-[#112447] bg-[#112447] text-white shadow-2xs'
+                  : 'border-slate-200 bg-white text-slate-600 hover:border-[#f2a516] hover:bg-slate-50'
               }`}
             >
               <MessageCircle className="size-3.5" />
@@ -306,6 +313,11 @@ export function ContactSection({
       return
     }
 
+    if (HAS_TURNSTILE && !turnstileToken) {
+      setStepError(authCommonT.turnstileWaitMessage || authCommonT.turnstileText || '')
+      return
+    }
+
     setLocalErrors({})
     setIsLoading(true)
 
@@ -342,7 +354,8 @@ export function ContactSection({
         loginIdentifier: form.loginIdentifier,
         existingUnitId: unitId || undefined,
         contactMessengers: activeMessengers,
-      })
+        ...(turnstileToken ? { turnstileToken } : {}),
+      } as any)
 
       if (res.status === 'ok') {
         const createdOrUpdatedUnitId = res.unitId || unitId || ''
@@ -387,6 +400,8 @@ export function ContactSection({
         return
       }
 
+      setTurnstileResetKey((k) => k + 1)
+
       if (res.status === 'email_exists_need_password') {
         if (res.unitId && setUnitId) setUnitId(res.unitId)
         if (res.orderRef && setOrderRef) setOrderRef(res.orderRef)
@@ -416,6 +431,9 @@ export function ContactSection({
       }
 
       setStepError(res.error || v.submitFailed)
+    } catch {
+      setTurnstileResetKey((k) => k + 1)
+      setStepError(v.submitFailed)
     } finally {
       setIsLoading(false)
     }
@@ -486,7 +504,7 @@ export function ContactSection({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-lg font-black text-[#0a1122]">{cT.title}</h2>
+          <h2 className="text-lg font-black text-[#0f1d40]">{cT.title}</h2>
           <p className="mt-1 text-xs text-slate-500">
             {isRentDeal ? cT.subtitleRent : cT.subtitleExit}
           </p>
@@ -497,7 +515,7 @@ export function ContactSection({
             {fT.requiredBadge}
           </span>
           {loggedUser && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-extrabold text-[#007a5a]">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#eaf8f2] px-3 py-1 text-xs font-extrabold text-[#007a5a]">
               <CheckCircle2 className="size-3.5" />
               <span>
                 {t.connectedBadge} ({loggedUser.name.split(' ')[0]})
@@ -509,12 +527,12 @@ export function ContactSection({
 
       {conflictState?.type === 'email_exists' && (
         <div className="mt-5 rounded-2xl border border-amber-200 bg-amber-50/40 p-5 text-start">
-          <h3 className="text-base font-extrabold text-[#0a1122]">
+          <h3 className="text-base font-extrabold text-[#0f1d40]">
             {t.emailExistsTitle}
           </h3>
           <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
             {t.emailExistsDesc}{' '}
-            <strong className="font-mono text-[#0a1122]">
+            <strong className="font-mono text-[#0f1d40]">
               {conflictState.email}
             </strong>
           </p>
@@ -528,7 +546,7 @@ export function ContactSection({
                 dir="ltr"
                 value={existingPass}
                 onChange={(e) => setExistingPass(e.target.value)}
-                className="h-11 rounded-xl bg-white pr-4 pl-16 text-left placeholder:text-[11px] placeholder:font-normal placeholder:text-slate-300"
+                className="h-11 rounded-xl bg-white pr-4 pl-16 text-left placeholder:text-[11px] placeholder:font-normal placeholder:text-slate-300 focus:border-[#f2a516] focus-visible:ring-[#f2a516]/25"
               />
               <button
                 type="button"
@@ -552,7 +570,7 @@ export function ContactSection({
               type="button"
               disabled={isLoading}
               onClick={handleVerifyExistingEmail}
-              className="h-10 rounded-xl bg-[#007a5a] px-5 text-xs font-bold text-white"
+              className="h-10 rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-5 text-xs font-extrabold text-white shadow-xs hover:brightness-105"
             >
               {isLoading ? t.loggingInBtn : t.loginToAccountBtn}
             </Button>
@@ -576,7 +594,7 @@ export function ContactSection({
 
       {conflictState?.type === 'phone_exists' && (
         <div className="mt-5 rounded-2xl border border-amber-200 bg-amber-50/40 p-5 text-start">
-          <h3 className="text-base font-extrabold text-[#0a1122]">
+          <h3 className="text-base font-extrabold text-[#0f1d40]">
             {t.phoneExistsTitle}
           </h3>
           <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
@@ -590,7 +608,7 @@ export function ContactSection({
                 type="button"
                 disabled={isLoading}
                 onClick={handleSendRecoveryEmail}
-                className="h-10 rounded-xl bg-[#007a5a] px-5 text-xs font-bold text-white"
+                className="h-10 rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-5 text-xs font-extrabold text-white shadow-xs hover:brightness-105"
               >
                 {isLoading ? t.sendingLinkBtn : t.sendRecoveryBtn}
               </Button>
@@ -614,7 +632,7 @@ export function ContactSection({
         loggedUser &&
         (authMode === 'session' || authMode === 'sivrce_default') && (
           <div className="mt-5 space-y-5">
-            <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/40 p-4 text-start">
+            <div className="rounded-2xl border border-emerald-200/80 bg-[#eaf8f2]/70 p-4 text-start">
               <p className="text-xs font-bold text-[#007a5a]">
                 {t.welcomeUser} {loggedUser.name} — {t.sessionAutoLinkDesc}
               </p>
@@ -650,7 +668,7 @@ export function ContactSection({
                     placeholder={dynamicPhonePlaceholder}
                     value={form.phone ?? ''}
                     onChange={(e) => handlePhoneChange(e.target.value)}
-                    className={`h-12 flex-1 rounded-xl px-3 text-left font-bold placeholder:text-[11px] placeholder:font-normal placeholder:text-slate-300 ${
+                    className={`h-12 flex-1 rounded-xl px-3 text-left font-bold placeholder:text-[11px] placeholder:font-normal placeholder:text-slate-300 focus:border-[#f2a516] focus-visible:ring-[#f2a516]/25 ${
                       mergedErrors.phone
                         ? 'border-2 border-red-500 bg-red-50/20'
                         : ''
@@ -674,8 +692,8 @@ export function ContactSection({
           <div className="mt-5 space-y-5 rounded-2xl border border-slate-200 bg-slate-50/60 p-4 sm:p-5">
             <div className="flex items-center justify-between border-b border-slate-200/80 pb-3">
               <div className="flex items-center gap-2">
-                <UserPlus className="size-4 text-[#007a5a]" />
-                <h3 className="text-sm font-black text-[#0a1122]">
+                <UserPlus className="size-4 text-[#e06d10]" />
+                <h3 className="text-sm font-black text-[#0f1d40]">
                   {t.tabNewRegister}
                 </h3>
               </div>
@@ -723,7 +741,7 @@ export function ContactSection({
                     placeholder={dynamicPhonePlaceholder}
                     value={form.phone ?? ''}
                     onChange={(e) => handlePhoneChange(e.target.value)}
-                    className={`h-12 flex-1 rounded-xl bg-white px-3 text-left font-bold placeholder:text-[11px] placeholder:font-normal placeholder:text-slate-300 ${
+                    className={`h-12 flex-1 rounded-xl bg-white px-3 text-left font-bold placeholder:text-[11px] placeholder:font-normal placeholder:text-slate-300 focus:border-[#f2a516] focus-visible:ring-[#f2a516]/25 ${
                       mergedErrors.phone
                         ? 'border-2 border-red-500 bg-red-50/20'
                         : ''
@@ -762,7 +780,7 @@ export function ContactSection({
                     dir="ltr"
                     value={form.password ?? ''}
                     onChange={(e) => update('password', e.target.value)}
-                    className={`h-12 w-full rounded-xl border-slate-200 bg-white pr-12 pl-4 text-left placeholder:text-[11px] placeholder:font-normal placeholder:text-slate-300 ${
+                    className={`h-12 w-full rounded-xl border-slate-200 bg-white pr-12 pl-4 text-left placeholder:text-[11px] placeholder:font-normal placeholder:text-slate-300 focus:border-[#f2a516] focus-visible:ring-[#f2a516]/25 ${
                       mergedErrors.password
                         ? 'border-2 border-red-500 bg-red-50/20'
                         : ''
@@ -771,7 +789,7 @@ export function ContactSection({
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute top-1/2 right-3 -translate-y-1/2 text-slate-500 hover:text-[#007a5a]"
+                    className="absolute top-1/2 right-3 -translate-y-1/2 text-slate-500 hover:text-[#0f1d40]"
                   >
                     {showPassword ? (
                       <EyeOff className="size-4" />
@@ -785,7 +803,7 @@ export function ContactSection({
                     {mergedErrors.password}
                   </p>
                 )}
-                <span className="text-start text-[11px] font-semibold text-teal-700">
+                <span className="text-start text-[11px] font-semibold text-[#007a5a]">
                   {t.passwordHelper}
                 </span>
               </div>
@@ -808,7 +826,7 @@ export function ContactSection({
                         confirmPassword: '',
                       }))
                     }}
-                    className={`h-12 w-full rounded-xl border-slate-200 bg-white pr-12 pl-4 text-left placeholder:text-[11px] placeholder:font-normal placeholder:text-slate-300 ${
+                    className={`h-12 w-full rounded-xl border-slate-200 bg-white pr-12 pl-4 text-left placeholder:text-[11px] placeholder:font-normal placeholder:text-slate-300 focus:border-[#f2a516] focus-visible:ring-[#f2a516]/25 ${
                       mergedErrors.confirmPassword
                         ? 'border-2 border-red-500 bg-red-50/20'
                         : ''
@@ -817,7 +835,7 @@ export function ContactSection({
                   <button
                     type="button"
                     onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                    className="absolute top-1/2 right-3 -translate-y-1/2 text-slate-500 hover:text-[#007a5a]"
+                    className="absolute top-1/2 right-3 -translate-y-1/2 text-slate-500 hover:text-[#0f1d40]"
                   >
                     {showConfirmPassword ? (
                       <EyeOff className="size-4" />
@@ -836,13 +854,16 @@ export function ContactSection({
 
             {renderMessengersPicker()}
 
-            <TurnstileBox />
+            <TurnstileBox
+              resetKey={turnstileResetKey}
+              onTokenChange={setTurnstileToken}
+            />
 
             <Button
               type="button"
               disabled={isLoading}
               onClick={handleVerifyOrSwitchAccount}
-              className="h-11 w-full rounded-xl bg-[#007a5a] text-xs font-extrabold text-white hover:bg-[#006248] sm:text-sm"
+              className="h-11 w-full rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] text-xs font-extrabold text-white shadow-[0_8px_20px_rgba(242,140,22,0.28)] hover:brightness-105 sm:text-sm"
             >
               {isLoading ? (
                 <span className="inline-flex items-center gap-2">
@@ -861,7 +882,7 @@ export function ContactSection({
           <div className="flex items-center justify-between border-b border-slate-200/80 pb-3">
             <div className="flex items-center gap-2">
               <LogIn className="size-4 text-[#2563eb]" />
-              <h3 className="text-sm font-black text-[#0a1122]">
+              <h3 className="text-sm font-black text-[#0f1d40]">
                 {t.tabExistingLogin}
               </h3>
             </div>
@@ -908,7 +929,7 @@ export function ContactSection({
                     update('loginPassword', e.target.value)
                     update('password', e.target.value)
                   }}
-                  className={`h-12 w-full rounded-xl border-slate-200 bg-white pr-12 pl-4 text-left placeholder:text-[11px] placeholder:font-normal placeholder:text-slate-300 ${
+                  className={`h-12 w-full rounded-xl border-slate-200 bg-white pr-12 pl-4 text-left placeholder:text-[11px] placeholder:font-normal placeholder:text-slate-300 focus:border-[#f2a516] focus-visible:ring-[#f2a516]/25 ${
                     mergedErrors.loginPassword
                       ? 'border-2 border-red-500 bg-red-50/20'
                       : ''
@@ -917,7 +938,7 @@ export function ContactSection({
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute top-1/2 right-3 -translate-y-1/2 text-slate-500 hover:text-[#007a5a]"
+                  className="absolute top-1/2 right-3 -translate-y-1/2 text-slate-500 hover:text-[#0f1d40]"
                 >
                   {showPassword ? (
                     <EyeOff className="size-4" />
@@ -936,13 +957,16 @@ export function ContactSection({
 
           {renderMessengersPicker()}
 
-          <TurnstileBox />
+          <TurnstileBox
+            resetKey={turnstileResetKey}
+            onTokenChange={setTurnstileToken}
+          />
 
           <Button
             type="button"
             disabled={isLoading}
             onClick={handleVerifyOrSwitchAccount}
-            className="h-11 w-full rounded-xl bg-[#0a1122] text-xs font-extrabold text-white hover:bg-[#16223f] sm:text-sm"
+            className="h-11 w-full rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] text-xs font-extrabold text-white shadow-[0_8px_20px_rgba(242,140,22,0.28)] hover:brightness-105 sm:text-sm"
           >
             {isLoading ? (
               <span className="inline-flex items-center gap-2">
@@ -986,7 +1010,7 @@ export function ContactSection({
             onClick={() => setAuthMode('register')}
             className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-extrabold transition ${
               authMode === 'register' || (!loggedUser && authMode !== 'login')
-                ? 'border-[#0a1122] bg-[#0a1122] text-white'
+                ? 'border-[#112447] bg-[#112447] text-white'
                 : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
             }`}
           >
@@ -999,7 +1023,7 @@ export function ContactSection({
             onClick={() => setAuthMode('login')}
             className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-extrabold transition ${
               authMode === 'login'
-                ? 'border-[#0a1122] bg-[#0a1122] text-white'
+                ? 'border-[#112447] bg-[#112447] text-white'
                 : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
             }`}
           >
@@ -1012,7 +1036,7 @@ export function ContactSection({
       </div>
 
       {accountVerifiedMsg && (
-        <div className="mt-4 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-extrabold text-[#007a5a]">
+        <div className="mt-4 flex items-center gap-2 rounded-xl border border-emerald-200 bg-[#eaf8f2] px-4 py-3 text-xs font-extrabold text-[#007a5a]">
           <CheckCircle2 className="size-4 shrink-0" />
           <span>{accountVerifiedMsg}</span>
         </div>

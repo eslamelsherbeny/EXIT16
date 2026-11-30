@@ -38,6 +38,7 @@ import { useTranslation } from '@/lib/i18n'
 
 const ACTIVE_PLATFORM_COUNTRY = 'GE'
 const DEFAULT_PHONE_CODE = '995'
+const HAS_TURNSTILE = Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY)
 
 function isFullCashPlanOption(plan: string, plansList: string[]): boolean {
   if (!plan) return false
@@ -87,9 +88,11 @@ function BuyersPageContent() {
   const bSuccess =
     ((b as Record<string, any>).successScreen as Record<string, string>) || {}
   const sellVal = (dict.sell?.validation as Record<string, string>) || {}
+  const authCommonT = ((dict.authPages as Record<string, any>)?.common ||
+    {}) as Record<string, string>
   const phoneMessages = (dict.common as Record<string, any>)?.phoneValidation
   const currency = '$'
-  const commPct = String(siteSettings?.buyerCommission || '1.25')
+  const commPct = String(siteSettings?.buyerCommission || '3')
 
   const localizedUnitTypes: string[] =
     (dict as Record<string, any>).buyerFunnelPage?.unitTypes ||
@@ -140,6 +143,8 @@ function BuyersPageContent() {
   const [error, setError] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [missingFieldsList, setMissingFieldsList] = useState<string[]>([])
+  const [turnstileToken, setTurnstileToken] = useState('')
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0)
 
   const [loggedUser, setLoggedUser] = useState<{
     id: string
@@ -313,6 +318,7 @@ function BuyersPageContent() {
 
     setErrors({})
     setMissingFieldsList([])
+    setTurnstileToken('')
     window.scrollTo({ top: 0, behavior: 'smooth' })
     setStep(3)
   }
@@ -365,7 +371,10 @@ function BuyersPageContent() {
         validatedE164Phone = phoneCheck.e164
       }
 
-      if (!data.email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) {
+      if (
+        !data.email.trim() ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)
+      ) {
         nextErrors.email = bVal.invalidEmail
         missing.push(cleanLabel(b.stepThree.emailLabel))
       }
@@ -401,6 +410,13 @@ function BuyersPageContent() {
           .getElementById('field-wrap-buyer-agreedTerms')
           ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       }
+      return
+    }
+
+    if (HAS_TURNSTILE && !turnstileToken) {
+      setError(
+        authCommonT.turnstileWaitMessage || authCommonT.turnstileText || ''
+      )
       return
     }
 
@@ -440,7 +456,8 @@ function BuyersPageContent() {
           data.contactMessengers && data.contactMessengers.length > 0
             ? data.contactMessengers
             : ['whatsapp'],
-      })
+        ...(turnstileToken ? { turnstileToken } : {}),
+      } as any)
 
       if (res.status === 'ok') {
         showWhatsAppSuccessScreen({
@@ -449,6 +466,9 @@ function BuyersPageContent() {
         })
         return
       }
+
+      // تجديد توكن Cloudflare تلقائياً بعد أي محاولة لم تكتمل
+      setTurnstileResetKey((k) => k + 1)
 
       if (res.status === 'email_exists_need_password') {
         setConflictState({
@@ -470,6 +490,9 @@ function BuyersPageContent() {
       }
 
       setError(res.error ?? bVal.submitFailed)
+    } catch {
+      setTurnstileResetKey((k) => k + 1)
+      setError(bVal.submitFailed)
     } finally {
       setIsSubmitting(false)
     }
@@ -491,7 +514,7 @@ function BuyersPageContent() {
     return (
       <main
         dir={dir}
-        className="min-h-screen bg-[var(--brand-surface,#f5f6f8)] px-4 py-10 text-[var(--brand-navy-text,#0a1128)] sm:px-6 lg:py-16"
+        className="min-h-screen bg-[#f6f8fc] px-4 py-10 text-[#0f1d40] sm:px-6 lg:py-16"
       >
         <div className="mx-auto max-w-2xl">
           <section className="rounded-3xl border-2 border-[#007a5a] bg-white p-5 text-center shadow-md sm:p-10">
@@ -503,7 +526,7 @@ function BuyersPageContent() {
               {bSuccess.orderRefPrefix} #{submittedOrder.orderRef}
             </span>
 
-            <h1 className="mt-3 text-xl font-black text-[#0a1122] sm:text-3xl">
+            <h1 className="mt-3 text-xl font-black text-[#0f1d40] sm:text-3xl">
               {bSuccess.title}
             </h1>
 
@@ -511,9 +534,9 @@ function BuyersPageContent() {
               {bSuccess.subtitle}
             </p>
 
-            <div className="mt-5 grid grid-cols-2 gap-3 rounded-2xl border border-gray-100 bg-[#f8faf9] p-4 text-start text-xs sm:grid-cols-3">
+            <div className="mt-5 grid grid-cols-2 gap-3 rounded-2xl border border-slate-100 bg-[#f8faf9] p-4 text-start text-xs sm:grid-cols-3">
               <div>
-                <span className="block text-[11px] text-gray-400">
+                <span className="block text-[11px] text-slate-400">
                   {b.stepOne.availableCashLabel}
                 </span>
                 <strong className="mt-1 block text-sm font-black text-[#007a5a]">
@@ -525,10 +548,10 @@ function BuyersPageContent() {
               </div>
 
               <div>
-                <span className="block text-[11px] text-gray-400">
+                <span className="block text-[11px] text-slate-400">
                   {b.stepOne.budgetLabel}
                 </span>
-                <strong className="mt-1 block text-sm font-black text-[#0a1122]">
+                <strong className="mt-1 block text-sm font-black text-[#0f1d40]">
                   <span dir="ltr" className="inline-block tabular-nums">
                     {currency}
                     {submittedOrder.budget.toLocaleString('en-US')}
@@ -537,10 +560,10 @@ function BuyersPageContent() {
               </div>
 
               <div className="col-span-2 sm:col-span-1">
-                <span className="block text-[11px] text-gray-400">
+                <span className="block text-[11px] text-slate-400">
                   {b.stepTwo.areasLabelPrefix}
                 </span>
-                <strong className="mt-1 block truncate text-xs font-extrabold text-[#0a1122]">
+                <strong className="mt-1 block truncate text-xs font-extrabold text-[#0f1d40]">
                   📍 {areasText}
                 </strong>
               </div>
@@ -551,7 +574,7 @@ function BuyersPageContent() {
                 href={`https://wa.me/${waPhone}?text=${encodeURIComponent(waConfirmMessage)}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#25D366] px-6 text-xs font-extrabold text-white shadow-md transition hover:opacity-95 sm:w-auto sm:text-sm"
+                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#25D366] px-6 text-xs font-extrabold text-white shadow-md transition hover:opacity-95 sm:w-auto sm:text-sm"
               >
                 <MessageCircle className="size-4 shrink-0" />
                 <span>{bSuccess.confirmWaBtn}</span>
@@ -559,7 +582,7 @@ function BuyersPageContent() {
 
               <Link
                 href="/account?view=buyer"
-                className="inline-flex h-12 w-full items-center justify-center rounded-xl bg-[#0a1122] px-6 text-xs font-extrabold text-white transition hover:bg-[#16223f] sm:w-auto sm:text-sm"
+                className="inline-flex h-12 w-full items-center justify-center rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-6 text-xs font-extrabold text-white shadow-[0_8px_20px_rgba(242,140,22,0.3)] transition hover:brightness-105 sm:w-auto sm:text-sm"
               >
                 {bSuccess.goToAccountBtn}
               </Link>
@@ -573,11 +596,11 @@ function BuyersPageContent() {
   return (
     <main
       dir={dir}
-      className="min-h-screen bg-[var(--brand-surface,#f5f6f8)] px-3 py-8 text-[var(--brand-navy-text,#0a1128)] sm:px-6 sm:py-12 lg:py-16"
+      className="min-h-screen bg-[#f6f8fc] px-3 py-8 text-[#0f1d40] sm:px-6 sm:py-12 lg:py-16"
     >
       <div className="mx-auto max-w-3xl">
         <header className="px-1 text-center">
-          <h1 className="text-2xl font-black tracking-tight text-[#0c513f] sm:text-4xl">
+          <h1 className="text-2xl font-black tracking-tight text-[#0f1d40] sm:text-4xl">
             {b.header.title}
           </h1>
           <p className="mx-auto mt-3 max-w-2xl text-xs leading-6 text-slate-600 sm:mt-4 sm:text-sm sm:leading-7">
@@ -589,27 +612,33 @@ function BuyersPageContent() {
           <>
             <div className="mt-6 flex flex-col gap-3 sm:mt-8 sm:gap-4">
               {b.header.benefits.map((rawItem, index) => {
-                const item = String(rawItem).replace(/1\.25%/g, `${commPct}%`)
+                const item = String(rawItem)
+                  .replace(/1\.25%/g, `${commPct}%`)
+                  .replace(/3%/g, `${commPct}%`)
                 return (
                   <div
                     key={rawItem}
                     className={`flex items-start gap-2.5 rounded-xl border px-4 py-3 text-start text-xs leading-relaxed sm:items-center sm:gap-3 sm:px-5 sm:text-sm ${
                       index === 3
-                        ? 'border-teal-300 bg-teal-50 font-bold text-teal-700'
+                        ? 'border-amber-300/80 bg-amber-50/70 font-bold text-[#0f1d40]'
                         : index === 4
-                          ? 'border-slate-500 bg-transparent font-semibold'
+                          ? 'border-slate-300 bg-slate-100/60 font-semibold text-[#0f1d40]'
                           : 'border-slate-200 bg-white text-slate-700'
                     }`}
                   >
-                    <Check className="mt-0.5 size-4 shrink-0 text-teal-700 sm:mt-0" />
+                    <Check
+                      className={`mt-0.5 size-4 shrink-0 sm:mt-0 ${
+                        index === 3 ? 'text-[#e06d10]' : 'text-[#007a5a]'
+                      }`}
+                    />
                     <span>{item}</span>
                   </div>
                 )
               })}
             </div>
-            <div className="mt-5 rounded-2xl border border-slate-300 bg-white p-4 text-start shadow-2xs sm:mt-8 sm:p-5">
-              <div className="flex items-center gap-2 text-xs font-extrabold text-[#0a1122] sm:text-sm">
-                <UserRound className="size-4 shrink-0 text-[#007a5a]" />
+            <div className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 text-start shadow-2xs sm:mt-8 sm:p-5">
+              <div className="flex items-center gap-2 text-xs font-extrabold text-[#0f1d40] sm:text-sm">
+                <UserRound className="size-4 shrink-0 text-[#e06d10]" />
                 <span>{b.header.directBuyerTitle}</span>
               </div>
               <p className="mt-1.5 text-xs leading-6 text-slate-600">
@@ -619,9 +648,9 @@ function BuyersPageContent() {
           </>
         )}
 
-        <div className="mt-6 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-7">
+        <div className="mt-6 rounded-[24px] border border-slate-200/85 bg-white p-4 shadow-sm sm:p-7">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-base font-black text-[#0a1122] sm:text-xl">
+            <h2 className="text-base font-black text-[#0f1d40] sm:text-xl">
               {b.header.stepTitles[step - 1]}
             </h2>
             <span className="shrink-0 rounded-full bg-slate-100 px-3 py-1 text-[11px] font-bold text-slate-700 sm:text-xs">
@@ -635,7 +664,7 @@ function BuyersPageContent() {
                 key={item}
                 className={`h-1.5 flex-1 rounded-full transition-colors ${
                   item <= step
-                    ? 'bg-[var(--brand-primary,#007a5a)]'
+                    ? 'bg-gradient-to-r from-[#f2a516] to-[#e06d10]'
                     : 'bg-slate-200'
                 }`}
               />
@@ -673,6 +702,7 @@ function BuyersPageContent() {
                   setErrors({})
                   setMissingFieldsList([])
                   setError('')
+                  setTurnstileToken('')
                 }}
                 agreedTerms={agreedTerms}
                 setAgreedTerms={(val) => {
@@ -683,6 +713,8 @@ function BuyersPageContent() {
                 commissionPct={commPct}
                 conflictState={conflictState}
                 setConflictState={setConflictState}
+                turnstileResetKey={turnstileResetKey}
+                onTurnstileTokenChange={setTurnstileToken}
                 onSuccessRedirect={(info) => {
                   showWhatsAppSuccessScreen(info)
                 }}
@@ -715,10 +747,11 @@ function BuyersPageContent() {
                     setMissingFieldsList([])
                     setErrors({})
                     setError('')
+                    setTurnstileToken('')
                     window.scrollTo({ top: 0, behavior: 'smooth' })
                     setStep((step - 1) as 1 | 2)
                   }}
-                  className="h-12 rounded-xl border border-slate-300 bg-white px-5 text-xs font-bold text-[#0a1122] transition hover:bg-slate-50 sm:px-7 sm:text-sm"
+                  className="h-12 rounded-full border border-slate-300 bg-white px-5 text-xs font-bold text-[#0f1d40] transition hover:bg-slate-50 sm:px-7 sm:text-sm"
                 >
                   {b.actions.backBtn}
                 </button>
@@ -734,10 +767,10 @@ function BuyersPageContent() {
                       ? nextFromTwo
                       : handleFinalSubmit
                 }
-                className={`h-12 flex-1 rounded-xl px-4 text-xs font-extrabold text-white transition active:scale-[0.98] sm:px-5 sm:text-sm ${
+                className={`h-12 flex-1 rounded-full px-4 text-xs font-extrabold text-white transition active:scale-[0.98] disabled:opacity-60 sm:px-5 sm:text-sm ${
                   step === 3
-                    ? 'bg-[var(--brand-primary,#007a5a)] hover:bg-[var(--brand-primary-hover,#006248)]'
-                    : 'bg-[var(--brand-navy,#0a1122)] hover:bg-[var(--brand-navy-hover,#16223f)]'
+                    ? 'bg-gradient-to-r from-[#f2a516] to-[#e06d10] shadow-[0_8px_20px_rgba(242,140,22,0.3)] hover:brightness-105'
+                    : 'bg-[#112447] hover:bg-[#1e3a8a]'
                 }`}
               >
                 {isSubmitting ? (
@@ -760,7 +793,7 @@ function BuyersPageContent() {
         </div>
 
         {step <= 2 && (
-          <div className="mt-6 flex flex-col items-stretch justify-between gap-3.5 rounded-2xl border border-[#1e293b] bg-[var(--brand-navy,#0a1122)] p-4 text-white shadow-sm sm:flex-row sm:items-center sm:px-6 sm:py-4">
+          <div className="mt-6 flex flex-col items-stretch justify-between gap-3.5 rounded-2xl border border-[#1e293b] bg-gradient-to-r from-[#112447] to-[#172554] p-4 text-white shadow-sm sm:flex-row sm:items-center sm:px-6 sm:py-4">
             <div className="flex items-center gap-3 text-start">
               <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#25D366]/15 text-[#25D366]">
                 <MessageCircle className="size-5" />
@@ -773,7 +806,7 @@ function BuyersPageContent() {
               href={`https://wa.me/${waPhone}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#25D366] px-5 text-xs font-extrabold text-white shadow-xs transition active:scale-[0.98] hover:bg-[#20bd5a] sm:h-10 sm:rounded-full sm:text-sm"
+              className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-[#25D366] px-5 text-xs font-extrabold text-white shadow-xs transition active:scale-[0.98] hover:bg-[#20bd5a] sm:h-10 sm:text-sm"
             >
               <MessageCircle className="size-4 shrink-0" />
               <span>{b.header.whatsappBarBtn}</span>
@@ -835,8 +868,8 @@ function BuyerStepOne({
               key={item}
               className={`flex cursor-pointer items-center justify-between rounded-xl border px-4 py-3 text-xs transition sm:text-sm ${
                 data.payment_plan === item
-                  ? 'border-[var(--brand-primary,#007a5a)] bg-[var(--brand-primary-light,#eaf8f2)] font-bold text-[var(--brand-primary,#007a5a)]'
-                  : 'border-slate-200 bg-white hover:border-teal-300'
+                  ? 'border-[#007a5a] bg-[#eaf8f2] font-bold text-[#007a5a]'
+                  : 'border-slate-200 bg-white hover:border-[#f2a516]/60'
               }`}
             >
               <span>{item}</span>
@@ -852,7 +885,7 @@ function BuyerStepOne({
                     }
                   }
                 }}
-                className="accent-[var(--brand-primary,#007a5a)]"
+                className="accent-[#007a5a]"
               />
             </label>
           ))}
@@ -953,8 +986,8 @@ function BuyerStepTwo({
                 onClick={() => update('min_rooms', active ? 0 : rm)}
                 className={`h-11 min-w-[56px] rounded-xl border px-3 text-sm font-extrabold transition sm:min-w-[60px] sm:px-3.5 ${
                   active
-                    ? 'border-[var(--brand-primary,#007a5a)] bg-[var(--brand-primary-light,#eaf8f2)] text-[var(--brand-primary,#007a5a)]'
-                    : 'border-slate-200 bg-white text-slate-700 hover:border-teal-400'
+                    ? 'border-[#007a5a] bg-[#eaf8f2] text-[#007a5a]'
+                    : 'border-slate-200 bg-white text-slate-700 hover:border-[#f2a516]/60'
                 }`}
               >
                 <span dir="ltr">+{rm}</span>
@@ -999,8 +1032,8 @@ function BuyerStepTwo({
               key={item}
               className={`flex cursor-pointer items-center justify-between rounded-xl border px-4 py-3 text-xs transition sm:text-sm ${
                 data.delivery_status === item
-                  ? 'border-[var(--brand-primary,#007a5a)] bg-[var(--brand-primary-light,#eaf8f2)] font-bold text-[var(--brand-primary,#007a5a)]'
-                  : 'border-slate-200 bg-white hover:border-teal-300'
+                  ? 'border-[#007a5a] bg-[#eaf8f2] font-bold text-[#007a5a]'
+                  : 'border-slate-200 bg-white hover:border-[#f2a516]/60'
               }`}
             >
               <span>{item}</span>
@@ -1008,7 +1041,7 @@ function BuyerStepTwo({
                 type="radio"
                 checked={data.delivery_status === item}
                 onChange={() => update('delivery_status', item)}
-                className="accent-[var(--brand-primary,#007a5a)]"
+                className="accent-[#007a5a]"
               />
             </label>
           ))}

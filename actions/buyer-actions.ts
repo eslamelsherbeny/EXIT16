@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache'
 import { getServerI18n } from '@/lib/get-server-dictionary'
 import { validateInternationalE164Phone } from '@/lib/phone-validation'
 import { saveUserPreferredLocale } from '@/lib/user-locale'
+import { verifyTurnstileOnServer } from '@/lib/admin-auth-helpers'
 import {
   ACTIVE_COUNTRY_CODE,
   createMagicToken,
@@ -44,6 +45,7 @@ export type BuyRequestPayload = {
   email: string
   password: string
   contactMessengers?: string[]
+  turnstileToken?: string
 }
 
 function isSuspendedStatus(status?: string | null): boolean {
@@ -89,12 +91,16 @@ export async function processBuyerStep3Action(payload: {
   password?: string
   loginIdentifier?: string
   contactMessengers?: string[]
+  turnstileToken?: string
 }): Promise<Step2AuthResponse> {
   const [{ t: msg, dir }, { locale, dict }] = await Promise.all([
     getFormsDict(),
     getServerI18n(),
   ])
   const phoneMessages = (dict.common as Record<string, any>)?.phoneValidation
+  const turnstileErr =
+    ((dict.serverActions as Record<string, any>)?.auth?.turnstile as string) ||
+    msg.unexpected
 
   try {
     const supabase = await getSupabase()
@@ -266,13 +272,13 @@ export async function processBuyerStep3Action(payload: {
           to: contact.email,
           senderName: msg.emailSenderName,
           subject: `${msg.buyOrderSubjectPrefix} ${orderRef}`,
-          html: `<div dir="${dir}" style="font-family: Arial, sans-serif; line-height: 1.8; color: #0a1122;">
+          html: `<div dir="${dir}" style="font-family: Arial, sans-serif; line-height: 1.8; color: #0f1d40;">
                   <p style="font-size: 16px;">${msg.greetingWord} <strong>${escapeEmailHtml(contact.name)}</strong>${comma}</p>
                   <p>${msg.orderRefLabel}: <strong>${orderRef}</strong>.</p>
                   <p>${msg.registeredCashLabel}: <strong>$${cashFormatted}</strong>.</p>
                   <p>${msg.orderMagicLinkPrompt}:</p>
                   <p style="margin: 18px 0;">
-                    <a href="${verifyAndOpenBuyerLink}" style="color: #0b6954; font-weight: bold; word-break: break-all;">${verifyAndOpenBuyerLink}</a>
+                    <a href="${verifyAndOpenBuyerLink}" style="color: #007a5a; font-weight: bold; word-break: break-all;">${verifyAndOpenBuyerLink}</a>
                   </p>
                  </div>`,
         }).catch(() => {})
@@ -287,10 +293,6 @@ export async function processBuyerStep3Action(payload: {
         return { status: 'error', error: msg.sessionExpired }
       }
 
-      await saveUserPreferredLocale(supabase, currentUser.id, locale, {
-        onlyIfEmpty: true,
-      })
-
       let resolvedPhone = currentUser.phone || ''
       if (payload.phone && payload.phone.trim()) {
         const phoneCheck = validateInternationalE164Phone(
@@ -304,6 +306,17 @@ export async function processBuyerStep3Action(payload: {
         }
         resolvedPhone = phoneCheck.e164
       }
+
+      if (payload.turnstileToken) {
+        const isHuman = await verifyTurnstileOnServer(payload.turnstileToken)
+        if (!isHuman) {
+          return { status: 'error', error: turnstileErr }
+        }
+      }
+
+      await saveUserPreferredLocale(supabase, currentUser.id, locale, {
+        onlyIfEmpty: true,
+      })
 
       const reqId = await insertBuyRequestRecord(currentUser.id, {
         name: payload.name || currentUser.name || msg.buyerFallback,
@@ -334,6 +347,13 @@ export async function processBuyerStep3Action(payload: {
         return {
           status: 'error',
           error: msg.enterLogin,
+        }
+      }
+
+      if (payload.turnstileToken !== undefined) {
+        const isHuman = await verifyTurnstileOnServer(payload.turnstileToken)
+        if (!isHuman) {
+          return { status: 'error', error: turnstileErr }
         }
       }
 
@@ -431,6 +451,13 @@ export async function processBuyerStep3Action(payload: {
       return {
         status: 'error',
         error: phoneCheck.error || msg.fillAll,
+      }
+    }
+
+    if (payload.turnstileToken !== undefined) {
+      const isHuman = await verifyTurnstileOnServer(payload.turnstileToken)
+      if (!isHuman) {
+        return { status: 'error', error: turnstileErr }
       }
     }
 
@@ -615,6 +642,10 @@ export async function submitBuyRequest(
       parsedAreas = list(input, 'preferred_areas')
     }
 
+    const rawTurnstile = input.get('cf_turnstile_response')
+    const turnstileToken =
+      typeof rawTurnstile === 'string' ? rawTurnstile : undefined
+
     const res = await processBuyerStep3Action({
       mode: 'register',
       country: ACTIVE_COUNTRY_CODE,
@@ -630,6 +661,7 @@ export async function submitBuyRequest(
       phone: text(input, 'phone'),
       email: text(input, 'email'),
       password: text(input, 'password'),
+      ...(turnstileToken !== undefined ? { turnstileToken } : {}),
     })
     if (res.status === 'ok') {
       return { success: true, orderRef: res.orderRef }

@@ -22,7 +22,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { CountrySelector } from '@/components/shared/country-selector'
-import { TurnstileBox } from '@/components/layouts/auth-layout'
+import { TurnstileWidget } from '@/components/shared/turnstile-widget'
 import { useTranslation } from '@/lib/i18n'
 import {
   getContactPrefillProfileAction,
@@ -30,6 +30,7 @@ import {
 } from '@/actions/contact-actions'
 
 const required = <span className="text-red-500">*</span>
+const HAS_TURNSTILE = Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY)
 
 const KNOWN_DIAL_CODES = [
   '995',
@@ -114,6 +115,8 @@ function splitPhoneWithDialCode(rawPhone: string): {
 export default function ContactPage() {
   const { t: dict, dir, isRtl, siteSettings, hasSession } = useTranslation()
   const t = dict.publicPages.contact as Record<string, any>
+  const authCommonT = ((dict.authPages as Record<string, any>)?.common ||
+    {}) as Record<string, string>
 
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
@@ -123,6 +126,8 @@ export default function ContactPage() {
   const [countryCode, setCountryCode] = useState('995')
   const [sent, setSent] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [turnstileToken, setTurnstileToken] = useState('')
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0)
   const [isPending, startTransition] = useTransition()
 
   useEffect(() => {
@@ -181,25 +186,47 @@ export default function ContactPage() {
     setErrorMsg(null)
 
     const formData = new FormData(e.currentTarget)
+    const token =
+      turnstileToken ||
+      String(formData.get('cf_turnstile_response') || '').trim()
+
+    if (HAS_TURNSTILE && !token) {
+      setErrorMsg(authCommonT.turnstileWaitMessage || authCommonT.turnstileText || '')
+      return
+    }
+
     formData.set('countryCode', countryCode)
     formData.set('subject', selectedSubject)
+    if (token) {
+      formData.set('cf_turnstile_response', token)
+    }
 
     startTransition(async () => {
-      const res = await submitContactFormAction(formData)
-      if (res.success) {
-        setSent(true)
-        setMessage('')
-        if (!hasSession) {
-          setName('')
-          setPhone('')
-          setEmail('')
+      try {
+        const res = await submitContactFormAction(formData)
+        if (res.success) {
+          setSent(true)
+          setMessage('')
+          setTurnstileToken('')
+          if (!hasSession) {
+            setName('')
+            setPhone('')
+            setEmail('')
+          }
+        } else {
+          setErrorMsg(
+            res.error ||
+              (dict.serverActions as Record<string, any>)?.contact?.sendFailed ||
+              t.errorSendMsg
+          )
+          setTurnstileResetKey((k) => k + 1)
         }
-      } else {
+      } catch {
         setErrorMsg(
-          res.error ||
-            (dict.serverActions as Record<string, any>)?.contact?.sendFailed ||
+          (dict.serverActions as Record<string, any>)?.contact?.sendFailed ||
             t.errorSendMsg
         )
+        setTurnstileResetKey((k) => k + 1)
       }
     })
   }
@@ -207,13 +234,22 @@ export default function ContactPage() {
   return (
     <div
       dir={dir}
-      className="min-h-screen bg-[var(--brand-surface,#f6f8fc)] text-[var(--brand-navy-text,#0f1d40)]"
+      className="min-h-screen bg-[#f6f8fc] text-[#0f1d40]"
     >
       {/* Hero Banner */}
-      <section className="relative overflow-hidden bg-gradient-to-b from-[#0a1128] to-[#132147] text-white">
-        <div className="mx-auto max-w-5xl px-5 pt-14 pb-20 text-center sm:px-6 lg:px-8 lg:pt-20 lg:pb-24">
-          <span className="inline-flex items-center gap-2 rounded-full border border-teal-400/30 bg-teal-400/10 px-4 py-1.5 text-xs font-extrabold text-teal-300">
-            <Sparkles className="size-3.5 shrink-0" />
+      <section className="relative overflow-hidden bg-gradient-to-br from-[#112447] via-[#172554] to-[#0f1d40] text-white">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-20 end-1/4 size-80 rounded-full bg-[#2ee59d]/12 blur-[100px]"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-24 start-1/4 size-80 rounded-full bg-[#f2a516]/15 blur-[100px]"
+        />
+
+        <div className="relative z-10 mx-auto max-w-5xl px-5 pt-14 pb-20 text-center sm:px-6 lg:px-8 lg:pt-20 lg:pb-24">
+          <span className="inline-flex items-center gap-2 rounded-full border border-[#f2a516]/40 bg-white/10 px-4 py-1.5 text-xs font-extrabold text-[#fde68a] backdrop-blur-md">
+            <Sparkles className="size-3.5 shrink-0 text-[#f2a516]" />
             <span>{t.eyebrow}</span>
           </span>
 
@@ -221,26 +257,26 @@ export default function ContactPage() {
             {t.title}
           </h1>
 
-          <p className="mx-auto mt-4 max-w-2xl text-sm leading-8 text-slate-300 sm:text-base">
+          <p className="mx-auto mt-4 max-w-2xl text-sm leading-8 text-blue-100/85 sm:text-base">
             {t.subtitle}
           </p>
 
-          <div className="mt-7 flex flex-wrap items-center justify-center gap-2.5 text-xs font-semibold text-slate-200">
+          <div className="mt-7 flex flex-wrap items-center justify-center gap-2.5 text-xs font-semibold text-blue-100">
             {t.trustBadge1 && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 backdrop-blur-xs">
-                <ShieldCheck className="size-3.5 text-teal-300" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.08] px-3.5 py-1.5 backdrop-blur-xs">
+                <ShieldCheck className="size-3.5 text-[#f2a516]" />
                 <span>{t.trustBadge1}</span>
               </span>
             )}
             {t.trustBadge2 && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 backdrop-blur-xs">
-                <MapPin className="size-3.5 text-teal-300" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.08] px-3.5 py-1.5 backdrop-blur-xs">
+                <MapPin className="size-3.5 text-[#f2a516]" />
                 <span>{t.trustBadge2}</span>
               </span>
             )}
             {t.trustBadge3 && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 backdrop-blur-xs">
-                <Clock3 className="size-3.5 text-teal-300" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.08] px-3.5 py-1.5 backdrop-blur-xs">
+                <Clock3 className="size-3.5 text-[#f2a516]" />
                 <span>{t.trustBadge3}</span>
               </span>
             )}
@@ -328,19 +364,19 @@ export default function ContactPage() {
             {/* Helpful Quick Links Card */}
             <div className="rounded-[24px] border border-slate-200/80 bg-white p-6 text-start shadow-sm">
               <div className="flex items-center gap-2 text-sm font-extrabold text-[#0f1d40]">
-                <HelpCircle className="size-4 text-[#007a5a]" />
+                <HelpCircle className="size-4 text-[#e06d10]" />
                 <span>{t.quickLinksTitle}</span>
               </div>
               <div className="mt-4 grid grid-cols-2 gap-2.5">
                 <Link
                   href="/faq"
-                  className="inline-flex h-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-xs font-bold text-[#0f1d40] transition hover:border-[#007a5a] hover:bg-[#eaf8f2]/60 hover:text-[#007a5a]"
+                  className="inline-flex h-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-xs font-bold text-[#0f1d40] transition hover:border-[#f2a516] hover:bg-amber-50/50 hover:text-[#0f1d40]"
                 >
                   {t.faqLinkLabel}
                 </Link>
                 <Link
                   href="/how-it-works"
-                  className="inline-flex h-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-xs font-bold text-[#0f1d40] transition hover:border-[#007a5a] hover:bg-[#eaf8f2]/60 hover:text-[#007a5a]"
+                  className="inline-flex h-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-xs font-bold text-[#0f1d40] transition hover:border-[#f2a516] hover:bg-amber-50/50 hover:text-[#0f1d40]"
                 >
                   {t.howItWorksLinkLabel}
                 </Link>
@@ -351,7 +387,7 @@ export default function ContactPage() {
           {/* Contact Form Card */}
           <div className="order-1 rounded-[24px] border border-slate-200/80 bg-white p-6 text-start shadow-sm sm:p-9 lg:order-2 lg:col-span-7">
             <div className="flex items-start gap-3.5 border-b border-slate-100 pb-6">
-              <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#eaf8f2] text-[#007a5a]">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-[#e06d10]">
                 <Send className="size-5" />
               </span>
               <div>
@@ -379,14 +415,18 @@ export default function ContactPage() {
                   <Button
                     type="button"
                     variant="outline"
-                    onClick={() => setSent(false)}
-                    className="h-10 rounded-xl border-slate-300 px-5 text-xs font-bold"
+                    onClick={() => {
+                      setSent(false)
+                      setTurnstileToken('')
+                      setTurnstileResetKey(0)
+                    }}
+                    className="h-10 rounded-full border-slate-300 px-5 text-xs font-bold"
                   >
                     {t.sendAnotherBtn}
                   </Button>
                   <Link
                     href="/opportunities"
-                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#007a5a] px-5 text-xs font-bold text-white transition hover:bg-[#006248]"
+                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-5 text-xs font-bold text-white shadow-xs transition hover:brightness-105"
                   >
                     <span>{t.browseOppsBtn}</span>
                     <ArrowIcon className="size-3.5" />
@@ -417,7 +457,7 @@ export default function ContactPage() {
                       onChange={(e) => setName(e.target.value)}
                       placeholder={t.namePlaceholder}
                       disabled={isPending}
-                      className="h-11 rounded-xl border-slate-200 bg-slate-50/40 focus:bg-white"
+                      className="h-11 rounded-xl border-slate-200 bg-slate-50/40 focus:border-[#f2a516] focus:bg-white focus-visible:ring-[#f2a516]/25"
                     />
                   </Field>
 
@@ -428,7 +468,7 @@ export default function ContactPage() {
                       dir="ltr"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      className="h-11 rounded-xl border-slate-200 bg-slate-50/40 text-left focus:bg-white"
+                      className="h-11 rounded-xl border-slate-200 bg-slate-50/40 text-left focus:border-[#f2a516] focus:bg-white focus-visible:ring-[#f2a516]/25"
                       placeholder="name@example.com"
                       disabled={isPending}
                     />
@@ -453,7 +493,7 @@ export default function ContactPage() {
                         required
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
-                        className="h-11 flex-1 rounded-xl border-slate-200 bg-slate-50/40 text-left focus:bg-white"
+                        className="h-11 flex-1 rounded-xl border-slate-200 bg-slate-50/40 text-left focus:border-[#f2a516] focus:bg-white focus-visible:ring-[#f2a516]/25"
                         type="tel"
                         dir="ltr"
                         placeholder={t.phonePlaceholder}
@@ -475,7 +515,7 @@ export default function ContactPage() {
                         value={selectedSubject}
                         onChange={(e) => setSubject(e.target.value)}
                         disabled={isPending}
-                        className="h-11 w-full appearance-none rounded-xl border border-slate-200 bg-slate-50/40 px-4 pe-10 text-sm text-slate-700 outline-none transition focus:border-[var(--brand-primary,#007a5a)] focus:bg-white"
+                        className="h-11 w-full appearance-none rounded-xl border border-slate-200 bg-slate-50/40 px-4 pe-10 text-sm text-slate-700 outline-none transition focus:border-[#f2a516] focus:bg-white focus:ring-2 focus:ring-[#f2a516]/25"
                       >
                         {subjectsList.map((sub: string) => (
                           <option key={sub} value={sub}>
@@ -504,19 +544,22 @@ export default function ContactPage() {
                     onChange={(event) => setMessage(event.target.value)}
                     placeholder={t.messagePlaceholder}
                     disabled={isPending}
-                    className="rounded-xl border-slate-200 bg-slate-50/40 focus:bg-white"
+                    className="rounded-xl border-slate-200 bg-slate-50/40 focus:border-[#f2a516] focus:bg-white focus-visible:ring-[#f2a516]/25"
                   />
                   <div className="text-end text-xs text-slate-400">
                     {message.length} / 4000
                   </div>
                 </Field>
 
-                <TurnstileBox />
+                <TurnstileWidget
+                  resetKey={turnstileResetKey}
+                  onTokenChange={setTurnstileToken}
+                />
 
                 <Button
                   type="submit"
                   disabled={isPending}
-                  className="h-12 w-full rounded-xl bg-[var(--brand-primary,#007a5a)] text-sm font-bold text-white shadow-xs transition hover:bg-[var(--brand-primary-hover,#006248)]"
+                  className="h-12 w-full rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] text-sm font-extrabold text-white shadow-[0_8px_20px_rgba(242,140,22,0.3)] transition hover:brightness-105"
                 >
                   {isPending ? (
                     <span className="inline-flex items-center gap-2">
@@ -577,8 +620,8 @@ function InfoCard({
   ltrValue?: boolean
 }) {
   const content = (
-    <div className="flex items-start gap-3.5 rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 text-start transition hover:border-slate-300 hover:bg-white hover:shadow-xs">
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#eaf8f2] text-[#007a5a]">
+    <div className="flex items-start gap-3.5 rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 text-start transition hover:border-amber-300/80 hover:bg-white hover:shadow-xs">
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-[#e06d10]">
         {icon}
       </span>
       <div className="min-w-0 flex-1">

@@ -72,10 +72,12 @@ export function BuyerContactStep({
   setAuthTab,
   agreedTerms,
   setAgreedTerms,
-  commissionPct = '1.25',
+  commissionPct = '3',
   conflictState,
   setConflictState,
   onSuccessRedirect,
+  turnstileResetKey = 0,
+  onTurnstileTokenChange,
 }: {
   data: BuyerFormState
   update: <K extends keyof BuyerFormState>(
@@ -96,6 +98,8 @@ export function BuyerContactStep({
   conflictState: BuyerConflictState
   setConflictState: (val: BuyerConflictState) => void
   onSuccessRedirect: (info?: { reqId?: string; orderRef?: string }) => void
+  turnstileResetKey?: number
+  onTurnstileTokenChange?: (token: string) => void
 }) {
   const { t: dict, locale, dir } = useTranslation()
   const t = dict.buy.stepThree as Record<string, any>
@@ -149,8 +153,8 @@ export function BuyerContactStep({
               onClick={() => toggleMessenger(msgApp.id)}
               className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-extrabold transition ${
                 active
-                  ? 'border-[#2563eb] bg-[#2563eb] text-white shadow-2xs'
-                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                  ? 'border-[#112447] bg-[#112447] text-white shadow-2xs'
+                  : 'border-slate-200 bg-white text-slate-600 hover:border-[#f2a516] hover:bg-slate-50'
               }`}
             >
               <MessageCircle className="size-3.5" />
@@ -234,19 +238,19 @@ export function BuyerContactStep({
   if (conflictState?.type === 'email_exists') {
     return (
       <div className="rounded-2xl border border-slate-200 bg-white p-5 text-start sm:p-7">
-        <h3 className="text-xl font-extrabold text-[var(--brand-navy,#0a1122)]">
+        <h3 className="text-xl font-extrabold text-[#0f1d40]">
           {t.emailExistsTitle}
         </h3>
         <p className="mt-2 text-sm leading-7 text-slate-600">
           {t.emailExistsDesc2}{' '}
-          <span className="font-semibold text-[var(--brand-navy,#0a1122)]">
+          <span className="font-semibold text-[#0f1d40]">
             {conflictState.email}
           </span>
           .
         </p>
 
         <div className="mt-5">
-          <Label className="mb-2 block text-start text-sm font-bold text-[var(--brand-navy,#0a1122)]">
+          <Label className="mb-2 block text-start text-sm font-bold text-[#0f1d40]">
             {t.yourPasswordLabel}
           </Label>
           <div className="relative">
@@ -255,12 +259,12 @@ export function BuyerContactStep({
               dir="ltr"
               value={existingPass}
               onChange={(e) => setExistingPass(e.target.value)}
-              className="h-12 w-full rounded-xl border-slate-200 pr-4 pl-16 text-left"
+              className="h-12 w-full rounded-xl border-slate-200 pr-4 pl-16 text-left focus:border-[#f2a516] focus-visible:ring-[#f2a516]/25"
             />
             <button
               type="button"
               onClick={() => setShowExistingPass(!showExistingPass)}
-              className="absolute top-1/2 left-3.5 -translate-y-1/2 text-xs font-bold text-[#1e3a8a] hover:underline"
+              className="absolute top-1/2 left-3.5 -translate-y-1/2 text-xs font-bold text-[#2563eb] hover:underline"
             >
               {showExistingPass ? t.hidePass : t.showPass}
             </button>
@@ -274,7 +278,7 @@ export function BuyerContactStep({
         )}
 
         {recoveryLinkSent && (
-          <p className="mt-3 text-start text-xs font-bold text-[var(--brand-primary,#007a5a)]">
+          <p className="mt-3 text-start text-xs font-bold text-[#007a5a]">
             {t.recoverySentNote}
           </p>
         )}
@@ -283,7 +287,7 @@ export function BuyerContactStep({
           type="button"
           disabled={isLoading}
           onClick={handleVerifyExistingEmail}
-          className="mt-5 h-12 w-full rounded-xl bg-[var(--brand-primary,#007a5a)] text-sm font-bold text-white hover:bg-[var(--brand-primary-hover,#006248)]"
+          className="mt-5 h-12 w-full rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] text-sm font-extrabold text-white shadow-[0_8px_20px_rgba(242,140,22,0.28)] hover:brightness-105"
         >
           {isLoading ? (
             <span className="inline-flex items-center gap-2">
@@ -307,7 +311,7 @@ export function BuyerContactStep({
             type="button"
             disabled={isLoading}
             onClick={handleSendRecoveryEmail}
-            className="text-xs font-bold text-[#1e3a8a] hover:underline"
+            className="text-xs font-bold text-[#2563eb] hover:underline"
           >
             {t.forgotPassBtn}
           </button>
@@ -319,7 +323,7 @@ export function BuyerContactStep({
   if (conflictState?.type === 'phone_exists') {
     return (
       <div className="rounded-2xl border border-slate-200 bg-white p-5 text-start sm:p-7">
-        <h3 className="text-xl font-extrabold text-[var(--brand-navy,#0a1122)]">
+        <h3 className="text-xl font-extrabold text-[#0f1d40]">
           {t.phoneExistsTitle}
         </h3>
         <p className="mt-2 text-sm leading-7 text-slate-600">
@@ -338,13 +342,13 @@ export function BuyerContactStep({
               type="button"
               disabled={isLoading}
               onClick={handleSendRecoveryEmail}
-              className="h-11 rounded-xl bg-[var(--brand-primary,#007a5a)] px-6 text-sm font-bold text-white hover:bg-[var(--brand-primary-hover,#006248)]"
+              className="h-11 rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-6 text-sm font-extrabold text-white shadow-[0_8px_20px_rgba(242,140,22,0.28)] hover:brightness-105"
             >
               {isLoading ? t.sendingLinkBtn : t.sendRecoveryBtn}
             </Button>
           </div>
         ) : (
-          <p className="mt-5 text-sm font-bold text-[var(--brand-primary,#007a5a)]">
+          <p className="mt-5 text-sm font-bold text-[#007a5a]">
             {t.phoneRecoverySentNote}
           </p>
         )}
@@ -363,7 +367,7 @@ export function BuyerContactStep({
               setConflictState(null)
               setAuthTab('login')
             }}
-            className="text-xs font-bold text-[#1e3a8a] hover:underline"
+            className="text-xs font-bold text-[#2563eb] hover:underline"
           >
             {t.orLoginPageBtn}
           </button>
@@ -385,7 +389,7 @@ export function BuyerContactStep({
             onClick={() => setAuthTab('session')}
             className={`flex flex-1 items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-bold transition sm:text-sm ${
               authTab === 'session'
-                ? 'bg-[var(--brand-primary,#007a5a)] text-white shadow-xs'
+                ? 'bg-[#007a5a] text-white shadow-xs'
                 : 'text-slate-600 hover:bg-white'
             }`}
           >
@@ -401,7 +405,7 @@ export function BuyerContactStep({
           onClick={() => setAuthTab('register')}
           className={`flex flex-1 items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-bold transition sm:text-sm ${
             authTab === 'register'
-              ? 'bg-[var(--brand-navy,#0a1122)] text-white shadow-xs'
+              ? 'bg-[#112447] text-white shadow-xs'
               : 'text-slate-600 hover:bg-white'
           }`}
         >
@@ -414,7 +418,7 @@ export function BuyerContactStep({
           onClick={() => setAuthTab('login')}
           className={`flex flex-1 items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-bold transition sm:text-sm ${
             authTab === 'login'
-              ? 'bg-[var(--brand-navy,#0a1122)] text-white shadow-xs'
+              ? 'bg-[#112447] text-white shadow-xs'
               : 'text-slate-600 hover:bg-white'
           }`}
         >
@@ -424,12 +428,12 @@ export function BuyerContactStep({
       </div>
 
       {authTab === 'session' && loggedUser && (
-        <div className="space-y-4 rounded-2xl border border-[var(--brand-primary,#007a5a)]/30 bg-[var(--brand-primary-light,#eaf8f2)] p-5 text-start">
+        <div className="space-y-4 rounded-2xl border border-[#007a5a]/30 bg-[#eaf8f2] p-5 text-start">
           <div className="flex items-center justify-between">
-            <span className="rounded-full bg-[var(--brand-primary,#007a5a)]/10 px-3 py-1 text-xs font-bold text-[var(--brand-primary,#007a5a)]">
+            <span className="rounded-full bg-[#007a5a]/10 px-3 py-1 text-xs font-bold text-[#007a5a]">
               {t.connectedBadge}
             </span>
-            <p className="text-sm font-extrabold text-[var(--brand-navy,#0a1122)]">
+            <p className="text-sm font-extrabold text-[#0f1d40]">
               {t.welcomeUser} {loggedUser.name}
             </p>
           </div>
@@ -439,7 +443,7 @@ export function BuyerContactStep({
           <div className="grid grid-cols-1 gap-2 rounded-xl bg-white p-3.5 text-xs sm:grid-cols-2">
             <div>
               <span className="text-slate-400">{t.phoneLabelShort} </span>
-              <strong className="text-[var(--brand-navy,#0a1122)]">
+              <strong className="text-[#0f1d40]">
                 <span dir="ltr" className="inline-block font-mono">
                   {loggedUser.phone}
                 </span>
@@ -447,7 +451,7 @@ export function BuyerContactStep({
             </div>
             <div>
               <span className="text-slate-400">{t.emailLabelShort} </span>
-              <strong className="text-[var(--brand-navy,#0a1122)]">
+              <strong className="text-[#0f1d40]">
                 <span dir="ltr" className="inline-block">
                   {loggedUser.email}
                 </span>
@@ -507,7 +511,7 @@ export function BuyerContactStep({
                 dir="ltr"
                 maxLength={dynamicMaxLength}
                 placeholder={dynamicPlaceholder}
-                className={`h-12 flex-1 rounded-xl px-3 text-left font-bold ${
+                className={`h-12 flex-1 rounded-xl px-3 text-left font-bold focus:border-[#f2a516] focus-visible:ring-[#f2a516]/25 ${
                   errors?.phone
                     ? 'border-red-500 bg-red-50/20'
                     : 'border-slate-200'
@@ -546,7 +550,7 @@ export function BuyerContactStep({
                   onChange={(event) => update('password', event.target.value)}
                   type={passwordVisible ? 'text' : 'password'}
                   dir="ltr"
-                  className={`h-12 rounded-xl pr-12 pl-4 text-left ${
+                  className={`h-12 rounded-xl pr-12 pl-4 text-left focus:border-[#f2a516] focus-visible:ring-[#f2a516]/25 ${
                     errors?.password
                       ? 'border-red-500 bg-red-50/20'
                       : 'border-slate-200'
@@ -555,7 +559,7 @@ export function BuyerContactStep({
                 <button
                   type="button"
                   onClick={() => setPasswordVisible(!passwordVisible)}
-                  className="absolute top-1/2 right-3 -translate-y-1/2 text-slate-500 hover:text-[var(--brand-primary,#007a5a)]"
+                  className="absolute top-1/2 right-3 -translate-y-1/2 text-slate-500 hover:text-[#0f1d40]"
                 >
                   {passwordVisible ? (
                     <EyeOff className="size-4" />
@@ -586,7 +590,7 @@ export function BuyerContactStep({
                   }
                   type={showConfirmPass ? 'text' : 'password'}
                   dir="ltr"
-                  className={`h-12 rounded-xl pr-12 pl-4 text-left ${
+                  className={`h-12 rounded-xl pr-12 pl-4 text-left focus:border-[#f2a516] focus-visible:ring-[#f2a516]/25 ${
                     errors?.confirmPassword
                       ? 'border-red-500 bg-red-50/20'
                       : 'border-slate-200'
@@ -595,7 +599,7 @@ export function BuyerContactStep({
                 <button
                   type="button"
                   onClick={() => setShowConfirmPass(!showConfirmPass)}
-                  className="absolute top-1/2 right-3 -translate-y-1/2 text-slate-500 hover:text-[var(--brand-primary,#007a5a)]"
+                  className="absolute top-1/2 right-3 -translate-y-1/2 text-slate-500 hover:text-[#0f1d40]"
                 >
                   {showConfirmPass ? (
                     <EyeOff className="size-4" />
@@ -638,7 +642,7 @@ export function BuyerContactStep({
                 }
                 type={passwordVisible ? 'text' : 'password'}
                 dir="ltr"
-                className={`h-12 rounded-xl bg-white pr-12 pl-4 text-left ${
+                className={`h-12 rounded-xl bg-white pr-12 pl-4 text-left focus:border-[#f2a516] focus-visible:ring-[#f2a516]/25 ${
                   errors?.loginPassword
                     ? 'border-red-500 bg-red-50/20'
                     : 'border-slate-200'
@@ -647,7 +651,7 @@ export function BuyerContactStep({
               <button
                 type="button"
                 onClick={() => setPasswordVisible(!passwordVisible)}
-                className="absolute top-1/2 right-3 -translate-y-1/2 text-slate-500 hover:text-[var(--brand-primary,#007a5a)]"
+                className="absolute top-1/2 right-3 -translate-y-1/2 text-slate-500 hover:text-[#0f1d40]"
               >
                 {passwordVisible ? (
                   <EyeOff className="size-4" />
@@ -715,7 +719,10 @@ export function BuyerContactStep({
         )}
       </div>
 
-      <TurnstileBox />
+      <TurnstileBox
+        resetKey={turnstileResetKey}
+        onTokenChange={onTurnstileTokenChange}
+      />
     </div>
   )
 }

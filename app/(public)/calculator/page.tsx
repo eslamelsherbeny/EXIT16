@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import {
   AlertCircle,
@@ -21,6 +21,7 @@ import {
   TrendingUp,
   X,
 } from 'lucide-react'
+import { TurnstileWidget } from '@/components/shared/turnstile-widget'
 import {
   getContactPrefillProfileAction,
   submitContractReviewAction,
@@ -28,6 +29,7 @@ import {
 import { useTranslation, getCurrencySymbol, type LocaleCode } from '@/lib/i18n'
 
 const QUICK_MONTHS = [6, 12, 18, 24, 36]
+const HAS_TURNSTILE = Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY)
 
 const DIAL_OPTIONS = [
   { code: 'GE', dial: '995' },
@@ -43,27 +45,6 @@ const DIAL_OPTIONS = [
   { code: 'US', dial: '1' },
   { code: 'DE', dial: '49' },
 ] as const
-
-const TURNSTILE_SITE_KEY =
-  process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || ''
-
-declare global {
-  interface Window {
-    turnstile?: {
-      render: (
-        el: HTMLElement,
-        opts: {
-          sitekey: string
-          callback: (token: string) => void
-          'expired-callback'?: () => void
-          'error-callback'?: () => void
-          theme?: 'light' | 'dark' | 'auto'
-        }
-      ) => string
-      remove?: (widgetId: string) => void
-    }
-  }
-}
 
 function formatNumberInput(val: string) {
   const digits = val.replace(/\D/g, '')
@@ -192,9 +173,7 @@ export default function CalculatorPage() {
   const [revError, setRevError] = useState('')
   const [revSuccessRef, setRevSuccessRef] = useState<string | null>(null)
   const [turnstileToken, setTurnstileToken] = useState('')
-
-  const turnstileBoxRef = useRef<HTMLDivElement>(null)
-  const turnstileWidgetIdRef = useRef<string | null>(null)
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0)
 
   // Prefill logged-in user details ONLY for the contact review modal
   useEffect(() => {
@@ -215,63 +194,6 @@ export default function CalculatorPage() {
       active = false
     }
   }, [])
-
-  // Mount Cloudflare Turnstile inside review modal when opened
-  useEffect(() => {
-    if (!reviewOpen || !TURNSTILE_SITE_KEY || revSuccessRef) return
-
-    let cancelled = false
-    setTurnstileToken('')
-
-    const renderWidget = () => {
-      if (cancelled || !turnstileBoxRef.current || !window.turnstile) return
-      if (turnstileWidgetIdRef.current && window.turnstile.remove) {
-        try {
-          window.turnstile.remove(turnstileWidgetIdRef.current)
-        } catch {}
-        turnstileWidgetIdRef.current = null
-      }
-      turnstileWidgetIdRef.current = window.turnstile.render(
-        turnstileBoxRef.current,
-        {
-          sitekey: TURNSTILE_SITE_KEY,
-          theme: 'light',
-          callback: (token: string) => setTurnstileToken(token),
-          'expired-callback': () => setTurnstileToken(''),
-          'error-callback': () => setTurnstileToken(''),
-        }
-      )
-    }
-
-    if (window.turnstile) {
-      renderWidget()
-    } else {
-      const existing = document.querySelector(
-        'script[src*="challenges.cloudflare.com/turnstile"]'
-      )
-      if (!existing) {
-        const script = document.createElement('script')
-        script.src =
-          'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
-        script.async = true
-        script.defer = true
-        script.onload = renderWidget
-        document.head.appendChild(script)
-      } else {
-        existing.addEventListener('load', renderWidget)
-      }
-    }
-
-    return () => {
-      cancelled = true
-      if (turnstileWidgetIdRef.current && window.turnstile?.remove) {
-        try {
-          window.turnstile.remove(turnstileWidgetIdRef.current)
-        } catch {}
-        turnstileWidgetIdRef.current = null
-      }
-    }
-  }, [reviewOpen, revSuccessRef])
 
   function getAmountHint(num: number) {
     if (!num || num < 10000) return null
@@ -475,7 +397,12 @@ export default function CalculatorPage() {
     e.preventDefault()
     setRevError('')
 
-    if (TURNSTILE_SITE_KEY && !turnstileToken) {
+    const formData = new FormData(e.currentTarget)
+    const token =
+      turnstileToken ||
+      String(formData.get('cf_turnstile_response') || '').trim()
+
+    if (HAS_TURNSTILE && !token) {
       setRevError(authCommonT.turnstileWaitMessage || '')
       return
     }
@@ -493,18 +420,20 @@ export default function CalculatorPage() {
       fd.set('contractPrice', String(contractPrice))
       fd.set('paidAmount', String(paidAmount))
       fd.set('monthsPaid', String(monthsPaid))
-      if (turnstileToken) {
-        fd.set('cf_turnstile_response', turnstileToken)
+      if (token) {
+        fd.set('cf_turnstile_response', token)
       }
 
       const res = await submitContractReviewAction(fd)
       if (!res.success) {
         setRevError(res.error || contactT.errorSendMsg || '')
+        setTurnstileResetKey((k) => k + 1)
       } else {
         setRevSuccessRef(res.refCode || 'DD-REV')
       }
     } catch {
       setRevError(contactT.errorSendMsg || '')
+      setTurnstileResetKey((k) => k + 1)
     } finally {
       setRevSubmitting(false)
     }
@@ -628,7 +557,7 @@ export default function CalculatorPage() {
                       onChange={(e) => {
                         setContractPriceStr(formatNumberInput(e.target.value))
                       }}
-                      className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/40 pr-4 pl-9 text-base font-bold text-[#0f1d40] tabular-nums transition focus:border-[#007a5a] focus:bg-white focus:outline-none"
+                      className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/40 pr-4 pl-9 text-base font-bold text-[#0f1d40] tabular-nums transition focus:border-[#f2a516] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f2a516]/25"
                     />
                   </div>
                   {getAmountHint(contractPrice) && (
@@ -658,10 +587,10 @@ export default function CalculatorPage() {
                       onChange={(e) => {
                         setPaidAmountStr(formatNumberInput(e.target.value))
                       }}
-                      className={`h-12 w-full rounded-xl border pr-4 pl-9 text-base font-bold text-[#0f1d40] tabular-nums transition focus:bg-white focus:outline-none ${
+                      className={`h-12 w-full rounded-xl border pr-4 pl-9 text-base font-bold text-[#0f1d40] tabular-nums transition focus:bg-white focus:outline-none focus:ring-2 ${
                         isPaidExceedingContract
-                          ? 'border-red-500 bg-red-50/30'
-                          : 'border-slate-200 bg-slate-50/40 focus:border-[#007a5a]'
+                          ? 'border-red-500 bg-red-50/30 focus:ring-red-500/25'
+                          : 'border-slate-200 bg-slate-50/40 focus:border-[#f2a516] focus:ring-[#f2a516]/25'
                       }`}
                     />
                   </div>
@@ -695,7 +624,7 @@ export default function CalculatorPage() {
                       placeholder="18"
                       value={monthsPaidStr}
                       onChange={(e) => setMonthsPaidStr(e.target.value)}
-                      className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/40 pr-16 pl-4 text-base font-bold text-[#0f1d40] tabular-nums transition focus:border-[#007a5a] focus:bg-white focus:outline-none"
+                      className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/40 pr-16 pl-4 text-base font-bold text-[#0f1d40] tabular-nums transition focus:border-[#f2a516] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f2a516]/25"
                     />
                     <span className="pointer-events-none absolute right-3.5 text-xs font-bold text-slate-400">
                       {t.monthUnit}
@@ -769,7 +698,7 @@ export default function CalculatorPage() {
                       onChange={(e) =>
                         setDeveloperTodayStr(formatNumberInput(e.target.value))
                       }
-                      className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/40 pr-4 pl-9 text-base font-bold text-[#0f1d40] tabular-nums transition focus:border-[#007a5a] focus:bg-white focus:outline-none"
+                      className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/40 pr-4 pl-9 text-base font-bold text-[#0f1d40] tabular-nums transition focus:border-[#f2a516] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f2a516]/25"
                     />
                   </div>
                   {getAmountHint(developerToday) && (
@@ -800,7 +729,7 @@ export default function CalculatorPage() {
                       onChange={(e) =>
                         setOldContractStr(formatNumberInput(e.target.value))
                       }
-                      className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/40 pr-4 pl-9 text-base font-bold text-[#0f1d40] tabular-nums transition focus:border-[#007a5a] focus:bg-white focus:outline-none"
+                      className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/40 pr-4 pl-9 text-base font-bold text-[#0f1d40] tabular-nums transition focus:border-[#f2a516] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f2a516]/25"
                     />
                   </div>
                   {getAmountHint(oldContract) && (
@@ -1069,6 +998,8 @@ export default function CalculatorPage() {
                         onClick={() => {
                           setRevError('')
                           setRevSuccessRef(null)
+                          setTurnstileToken('')
+                          setTurnstileResetKey(0)
                           setReviewOpen(true)
                         }}
                         className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-center text-xs font-bold leading-snug text-white backdrop-blur-xs transition hover:border-[#f2a516]/60 hover:bg-white/15"
@@ -1350,7 +1281,7 @@ export default function CalculatorPage() {
                     value={revName}
                     onChange={(e) => setRevName(e.target.value)}
                     placeholder={contactT.namePlaceholder}
-                    className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-[#0f1d40] focus:border-[#007a5a] focus:outline-none"
+                    className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-[#0f1d40] transition focus:border-[#f2a516] focus:outline-none focus:ring-2 focus:ring-[#f2a516]/25"
                   />
                 </div>
 
@@ -1363,7 +1294,7 @@ export default function CalculatorPage() {
                     <select
                       value={revCountryCode}
                       onChange={(e) => setRevCountryCode(e.target.value)}
-                      className="h-11 w-[112px] shrink-0 rounded-xl border border-slate-200 bg-slate-50 px-2 text-xs font-bold text-[#0f1d40] focus:border-[#007a5a] focus:outline-none"
+                      className="h-11 w-[112px] shrink-0 rounded-xl border border-slate-200 bg-slate-50 px-2 text-xs font-bold text-[#0f1d40] transition focus:border-[#f2a516] focus:outline-none"
                     >
                       {DIAL_OPTIONS.map((opt) => (
                         <option key={opt.code} value={opt.dial}>
@@ -1381,7 +1312,7 @@ export default function CalculatorPage() {
                       value={revPhone}
                       onChange={(e) => setRevPhone(e.target.value)}
                       placeholder={contactT.phonePlaceholder}
-                      className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-[#0f1d40] focus:border-[#007a5a] focus:outline-none"
+                      className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-[#0f1d40] transition focus:border-[#f2a516] focus:outline-none focus:ring-2 focus:ring-[#f2a516]/25"
                     />
                   </div>
                 </div>
@@ -1396,7 +1327,7 @@ export default function CalculatorPage() {
                     value={revEmail}
                     onChange={(e) => setRevEmail(e.target.value)}
                     placeholder="name@example.com"
-                    className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-[#0f1d40] focus:border-[#007a5a] focus:outline-none"
+                    className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-[#0f1d40] transition focus:border-[#f2a516] focus:outline-none focus:ring-2 focus:ring-[#f2a516]/25"
                   />
                 </div>
 
@@ -1410,7 +1341,7 @@ export default function CalculatorPage() {
                       value={revDeveloper}
                       onChange={(e) => setRevDeveloper(e.target.value)}
                       placeholder={t.developerInputPlaceholder}
-                      className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-[#0f1d40] focus:border-[#007a5a] focus:outline-none sm:text-sm"
+                      className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-[#0f1d40] transition focus:border-[#f2a516] focus:outline-none focus:ring-2 focus:ring-[#f2a516]/25 sm:text-sm"
                     />
                   </div>
                   <div>
@@ -1422,7 +1353,7 @@ export default function CalculatorPage() {
                       value={revProject}
                       onChange={(e) => setRevProject(e.target.value)}
                       placeholder={t.projectInputPlaceholder}
-                      className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-[#0f1d40] focus:border-[#007a5a] focus:outline-none sm:text-sm"
+                      className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-[#0f1d40] transition focus:border-[#f2a516] focus:outline-none focus:ring-2 focus:ring-[#f2a516]/25 sm:text-sm"
                     />
                   </div>
                 </div>
@@ -1436,15 +1367,14 @@ export default function CalculatorPage() {
                     value={revNotes}
                     onChange={(e) => setRevNotes(e.target.value)}
                     placeholder={t.notesInputPlaceholder}
-                    className="w-full rounded-xl border border-slate-200 bg-white p-3 text-xs font-semibold text-[#0f1d40] focus:border-[#007a5a] focus:outline-none sm:text-sm"
+                    className="w-full rounded-xl border border-slate-200 bg-white p-3 text-xs font-semibold text-[#0f1d40] transition focus:border-[#f2a516] focus:outline-none focus:ring-2 focus:ring-[#f2a516]/25 sm:text-sm"
                   />
                 </div>
 
-                {TURNSTILE_SITE_KEY && (
-                  <div className="flex justify-center pt-1">
-                    <div ref={turnstileBoxRef} />
-                  </div>
-                )}
+                <TurnstileWidget
+                  resetKey={turnstileResetKey}
+                  onTokenChange={setTurnstileToken}
+                />
 
                 {revError && (
                   <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-bold text-red-700">

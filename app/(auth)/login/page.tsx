@@ -4,14 +4,13 @@ import { Suspense, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Eye, EyeOff, Loader2, ShieldCheck } from 'lucide-react'
-import {
-  AuthCard,
-  AuthLayout,
-  TurnstileBox,
-} from '@/components/layouts/auth-layout'
+import { AuthCard, AuthLayout } from '@/components/layouts/auth-layout'
+import { TurnstileWidget } from '@/components/shared/turnstile-widget'
 import { toEnglishDigits } from '@/components/features/seller/seller-shared'
 import { loginAction, verifyAccountAction } from '@/actions/auth-actions'
 import { useTranslation } from '@/lib/i18n'
+
+const HAS_TURNSTILE = Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY)
 
 function getSafeInternalNext(raw: string | null): string {
   const clean = String(raw || '').trim()
@@ -44,6 +43,8 @@ function LoginContent() {
   const [verifiedSuccess, setVerifiedSuccess] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const [pending, setPending] = useState(false)
+  const [turnstileToken, setTurnstileToken] = useState('')
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0)
 
   useEffect(() => {
     if (defaultEmail) setIdentifier(defaultEmail)
@@ -55,7 +56,6 @@ function LoginContent() {
 
   useEffect(() => {
     if (isVerifiedParam && defaultEmail && verifyToken) {
-      // إزالة توكن التفعيل من شريط العنوان فوراً لمنع تسريبه في الـ History أو Referer
       if (typeof window !== 'undefined') {
         const cleanUrl = nextUrl
           ? `/login?next=${encodeURIComponent(nextUrl)}`
@@ -74,11 +74,11 @@ function LoginContent() {
     setError('')
 
     const formData = new FormData(e.currentTarget)
-    const turnstileToken = String(
-      formData.get('cf_turnstile_response') || ''
-    ).trim()
+    const token =
+      turnstileToken ||
+      String(formData.get('cf_turnstile_response') || '').trim()
 
-    if (!turnstileToken) {
+    if (HAS_TURNSTILE && !token) {
       setError(c.turnstileWaitMessage || c.turnstileText || '')
       return
     }
@@ -88,6 +88,9 @@ function LoginContent() {
     try {
       const normalizedId = toEnglishDigits(identifier).trim()
       formData.set('emailOrPhone', normalizedId)
+      if (token) {
+        formData.set('cf_turnstile_response', token)
+      }
       if (nextUrl) {
         formData.set('nextUrl', nextUrl)
       }
@@ -102,10 +105,12 @@ function LoginContent() {
         return
       } else {
         setError(result.error || t.invalidCredentialsError)
+        setTurnstileResetKey((k) => k + 1)
         setPending(false)
       }
     } catch {
       setError(t.connectionError)
+      setTurnstileResetKey((k) => k + 1)
       setPending(false)
     }
   }
@@ -115,8 +120,8 @@ function LoginContent() {
       <AuthCard>
         <div dir={dir}>
           {isAdminRedirect && (
-            <div className="mb-4 flex items-center justify-center gap-2 rounded-xl border border-[#007a5a]/25 bg-[#eaf8f2] px-3.5 py-2.5 text-xs font-extrabold text-[#007a5a]">
-              <ShieldCheck className="size-4 shrink-0" />
+            <div className="mb-4 flex items-center justify-center gap-2 rounded-xl border border-[#f2a516]/35 bg-amber-50/80 px-3.5 py-2.5 text-xs font-extrabold text-[#0f1d40]">
+              <ShieldCheck className="size-4 shrink-0 text-[#e06d10]" />
               <span>
                 {t.adminLoginBanner ||
                   dict.admin?.accessDenied?.staffLoginBtn}
@@ -125,7 +130,7 @@ function LoginContent() {
           )}
 
           <div className="text-center">
-            <h1 className="text-2xl font-extrabold tracking-tight text-[var(--brand-navy,#0a1122)] sm:text-3xl">
+            <h1 className="text-2xl font-extrabold tracking-tight text-[#0f1d40] sm:text-3xl">
               {t.title}
             </h1>
             <p className="mt-2 text-xs text-muted-foreground sm:text-sm">
@@ -134,7 +139,7 @@ function LoginContent() {
           </div>
 
           {verifiedSuccess && !error && (
-            <div className="mt-4 rounded-xl bg-emerald-50 p-3 text-center text-xs font-bold text-emerald-700">
+            <div className="mt-4 rounded-xl border border-emerald-200 bg-[#eaf8f2] p-3 text-center text-xs font-bold text-[#007a5a]">
               {t.verifiedBanner}
             </div>
           )}
@@ -154,7 +159,7 @@ function LoginContent() {
             <div>
               <label
                 htmlFor="emailOrPhone"
-                className="mb-2 block text-start text-xs font-bold text-foreground"
+                className="mb-2 block text-start text-xs font-bold text-[#0f1d40]"
               >
                 {t.identifierLabel}
               </label>
@@ -169,7 +174,7 @@ function LoginContent() {
                   setIdentifier(toEnglishDigits(e.target.value))
                 }
                 required
-                className="h-12 w-full rounded-xl border border-input bg-background px-4 text-left text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary,#007a5a)]"
+                className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/40 px-4 text-left text-sm font-medium text-[#0f1d40] transition focus:border-[#f2a516] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f2a516]/25"
                 placeholder={t.identifierPlaceholder}
               />
             </div>
@@ -178,13 +183,13 @@ function LoginContent() {
               <div className="mb-2 flex items-center justify-between">
                 <label
                   htmlFor="password"
-                  className="text-xs font-bold text-foreground"
+                  className="text-xs font-bold text-[#0f1d40]"
                 >
                   {t.passwordLabel}
                 </label>
                 <Link
                   href="/reset-password"
-                  className="text-xs font-bold text-[var(--brand-primary,#007a5a)] hover:underline"
+                  className="text-xs font-bold text-[#2563eb] transition hover:text-[#1e3a8a] hover:underline"
                 >
                   {t.forgotPassLink}
                 </Link>
@@ -197,7 +202,7 @@ function LoginContent() {
                   dir="ltr"
                   maxLength={128}
                   required
-                  className={`h-12 w-full rounded-xl border border-input bg-background pr-11 pl-4 text-left text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary,#007a5a)] ${
+                  className={`h-12 w-full rounded-xl border border-slate-200 bg-slate-50/40 pr-11 pl-4 text-left text-sm font-medium text-[#0f1d40] transition focus:border-[#f2a516] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f2a516]/25 ${
                     showPassword ? 'tracking-normal' : 'tracking-widest'
                   }`}
                   placeholder="••••••••"
@@ -205,7 +210,7 @@ function LoginContent() {
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
-                  className="absolute top-1/2 right-3.5 -translate-y-1/2 text-muted-foreground transition hover:text-foreground"
+                  className="absolute top-1/2 right-3.5 -translate-y-1/2 text-slate-400 transition hover:text-[#0f1d40]"
                   aria-label={showPassword ? c.hidePassAria : c.showPassAria}
                 >
                   {showPassword ? (
@@ -217,12 +222,15 @@ function LoginContent() {
               </div>
             </div>
 
-            <TurnstileBox />
+            <TurnstileWidget
+              resetKey={turnstileResetKey}
+              onTokenChange={setTurnstileToken}
+            />
 
             <button
               type="submit"
               disabled={pending}
-              className="mt-1 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary,#007a5a)] px-5 text-sm font-bold text-white shadow-xs transition active:scale-[0.98] hover:bg-[var(--brand-primary-hover,#006248)] disabled:opacity-60"
+              className="mt-1 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-5 text-sm font-extrabold text-white shadow-[0_8px_20px_rgba(242,140,22,0.3)] transition hover:brightness-105 active:scale-[0.98] disabled:opacity-60"
             >
               {pending ? (
                 <>
@@ -239,7 +247,7 @@ function LoginContent() {
             {t.noAccountText}{' '}
             <Link
               href="/register"
-              className="font-bold text-[var(--brand-primary,#007a5a)] hover:underline"
+              className="font-bold text-[#2563eb] transition hover:text-[#1e3a8a] hover:underline"
             >
               {t.registerNowLink}
             </Link>

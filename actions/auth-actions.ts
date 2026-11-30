@@ -168,14 +168,6 @@ export type AuthResult = {
 
 export async function loginAction(formData: FormData): Promise<AuthResult> {
   const { t: msg, dir, locale } = await getAuthActionsDict()
-  const turnstileToken = formData.get("cf_turnstile_response") as string | null
-  const isHuman = await verifyTurnstileOnServer(turnstileToken)
-  if (!isHuman) {
-    return {
-      success: false,
-      error: msg.turnstile,
-    }
-  }
 
   const rawInput = sanitizeText(
     formData.get("emailOrPhone") || formData.get("email"),
@@ -196,6 +188,15 @@ export async function loginAction(formData: FormData): Promise<AuthResult> {
     return {
       success: false,
       error: msg.turnstile || msg.wrongPassword,
+    }
+  }
+
+  const turnstileToken = formData.get("cf_turnstile_response") as string | null
+  const isHuman = await verifyTurnstileOnServer(turnstileToken)
+  if (!isHuman) {
+    return {
+      success: false,
+      error: msg.turnstile,
     }
   }
 
@@ -316,14 +317,6 @@ export async function registerAction(formData: FormData): Promise<AuthResult> {
     getAuthActionsDict(),
     getServerI18n(),
   ])
-  const turnstileToken = formData.get("cf_turnstile_response") as string | null
-  const isHuman = await verifyTurnstileOnServer(turnstileToken)
-  if (!isHuman) {
-    return {
-      success: false,
-      error: msg.turnstile,
-    }
-  }
 
   const name = sanitizeText(
     formData.get("name") || formData.get("full-name"),
@@ -360,6 +353,15 @@ export async function registerAction(formData: FormData): Promise<AuthResult> {
     return {
       success: false,
       error: phoneCheck.error || msg.fillAllRegister,
+    }
+  }
+
+  const turnstileToken = formData.get("cf_turnstile_response") as string | null
+  const isHuman = await verifyTurnstileOnServer(turnstileToken)
+  if (!isHuman) {
+    return {
+      success: false,
+      error: msg.turnstile,
     }
   }
 

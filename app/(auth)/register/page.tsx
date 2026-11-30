@@ -4,11 +4,8 @@ import { useEffect, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Eye, EyeOff, Loader2 } from 'lucide-react'
-import {
-  AuthCard,
-  AuthLayout,
-  TurnstileBox,
-} from '@/components/layouts/auth-layout'
+import { AuthCard, AuthLayout } from '@/components/layouts/auth-layout'
+import { TurnstileWidget } from '@/components/shared/turnstile-widget'
 import { CountrySelector } from '@/components/shared/country-selector'
 import { registerAction } from '@/actions/auth-actions'
 import {
@@ -18,6 +15,8 @@ import {
   validatePhoneForCountry,
 } from '@/lib/phone-validation'
 import { useTranslation } from '@/lib/i18n'
+
+const HAS_TURNSTILE = Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY)
 
 export default function RegisterPage() {
   const router = useRouter()
@@ -34,6 +33,8 @@ export default function RegisterPage() {
   const [phoneCode, setPhoneCode] = useState('995')
   const [countryIso, setCountryIso] = useState('GE')
   const [phoneNumber, setPhoneNumber] = useState('')
+  const [turnstileToken, setTurnstileToken] = useState('')
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0)
 
   useEffect(() => {
     setError('')
@@ -67,24 +68,27 @@ export default function RegisterPage() {
       return
     }
 
-    const turnstileToken = String(
-      formData.get('cf_turnstile_response') || ''
-    ).trim()
+    const password = String(formData.get('password') || '')
+    const confirmPassword = String(formData.get('confirmPassword') || '')
 
-    if (!turnstileToken) {
+    if (password !== confirmPassword) {
+      setError(t.passwordsMismatchError)
+      return
+    }
+
+    const token =
+      turnstileToken ||
+      String(formData.get('cf_turnstile_response') || '').trim()
+
+    if (HAS_TURNSTILE && !token) {
       setError(c.turnstileWaitMessage || c.turnstileText || '')
       return
     }
 
     formData.set('phone', phoneCheck.e164)
     formData.set('country', countryIso || 'GE')
-
-    const password = formData.get('password') as string
-    const confirmPassword = formData.get('confirmPassword') as string
-
-    if (password !== confirmPassword) {
-      setError(t.passwordsMismatchError)
-      return
+    if (token) {
+      formData.set('cf_turnstile_response', token)
     }
 
     startTransition(async () => {
@@ -94,6 +98,7 @@ export default function RegisterPage() {
         router.refresh()
       } else {
         setError(result.error || t.genericError)
+        setTurnstileResetKey((k) => k + 1)
       }
     })
   }
@@ -103,7 +108,7 @@ export default function RegisterPage() {
       <AuthCard>
         <div dir={dir}>
           <div className="text-center">
-            <h1 className="text-2xl font-extrabold tracking-tight text-[var(--brand-navy,#0a1122)] sm:text-3xl">
+            <h1 className="text-2xl font-extrabold tracking-tight text-[#0f1d40] sm:text-3xl">
               {t.title}
             </h1>
             <p className="mt-2 text-xs text-muted-foreground sm:text-sm">
@@ -124,7 +129,7 @@ export default function RegisterPage() {
             <div>
               <label
                 htmlFor="name"
-                className="mb-2 block text-start text-xs font-bold text-foreground"
+                className="mb-2 block text-start text-xs font-bold text-[#0f1d40]"
               >
                 {t.nameLabel}
               </label>
@@ -134,7 +139,7 @@ export default function RegisterPage() {
                 type="text"
                 maxLength={120}
                 required
-                className="h-12 w-full rounded-xl border border-input bg-background px-4 text-start text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary,#007a5a)]"
+                className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/40 px-4 text-start text-sm font-medium text-[#0f1d40] transition focus:border-[#f2a516] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f2a516]/25"
                 placeholder={t.namePlaceholder}
               />
             </div>
@@ -142,7 +147,7 @@ export default function RegisterPage() {
             <div>
               <label
                 htmlFor="phone"
-                className="mb-2 block text-start text-xs font-bold text-foreground"
+                className="mb-2 block text-start text-xs font-bold text-[#0f1d40]"
               >
                 {t.phoneLabel}
               </label>
@@ -177,10 +182,10 @@ export default function RegisterPage() {
                     )
                   }}
                   required
-                  className={`h-12 min-w-0 flex-1 rounded-xl border bg-background px-3.5 text-left text-sm font-medium focus:outline-none focus:ring-2 ${
+                  className={`h-12 min-w-0 flex-1 rounded-xl border px-3.5 text-left text-sm font-medium text-[#0f1d40] transition focus:bg-white focus:outline-none focus:ring-2 ${
                     phoneError
-                      ? 'border-red-500 focus:ring-red-500'
-                      : 'border-input focus:ring-[var(--brand-primary,#007a5a)]'
+                      ? 'border-red-500 bg-red-50/20 focus:ring-red-500/25'
+                      : 'border-slate-200 bg-slate-50/40 focus:border-[#f2a516] focus:ring-[#f2a516]/25'
                   }`}
                   placeholder={dynamicPlaceholder}
                 />
@@ -195,7 +200,7 @@ export default function RegisterPage() {
             <div>
               <label
                 htmlFor="email"
-                className="mb-2 block text-start text-xs font-bold text-foreground"
+                className="mb-2 block text-start text-xs font-bold text-[#0f1d40]"
               >
                 {t.emailLabel}
               </label>
@@ -206,7 +211,7 @@ export default function RegisterPage() {
                 dir="ltr"
                 maxLength={160}
                 required
-                className="h-12 w-full rounded-xl border border-input bg-background px-4 text-left text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary,#007a5a)]"
+                className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/40 px-4 text-left text-sm font-medium text-[#0f1d40] transition focus:border-[#f2a516] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f2a516]/25"
                 placeholder="name@example.com"
               />
             </div>
@@ -214,7 +219,7 @@ export default function RegisterPage() {
             <div>
               <label
                 htmlFor="password"
-                className="mb-2 block text-start text-xs font-bold text-foreground"
+                className="mb-2 block text-start text-xs font-bold text-[#0f1d40]"
               >
                 {t.passwordLabel}
               </label>
@@ -227,7 +232,7 @@ export default function RegisterPage() {
                   required
                   minLength={8}
                   maxLength={128}
-                  className={`h-12 w-full rounded-xl border border-input bg-background pr-11 pl-4 text-left text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary,#007a5a)] ${
+                  className={`h-12 w-full rounded-xl border border-slate-200 bg-slate-50/40 pr-11 pl-4 text-left text-sm font-medium text-[#0f1d40] transition focus:border-[#f2a516] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f2a516]/25 ${
                     showPassword ? 'tracking-normal' : 'tracking-widest'
                   }`}
                   placeholder={t.passwordPlaceholder}
@@ -235,7 +240,7 @@ export default function RegisterPage() {
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
-                  className="absolute top-1/2 right-3.5 -translate-y-1/2 text-muted-foreground transition hover:text-foreground"
+                  className="absolute top-1/2 right-3.5 -translate-y-1/2 text-slate-400 transition hover:text-[#0f1d40]"
                   aria-label={showPassword ? c.hidePassAria : c.showPassAria}
                 >
                   {showPassword ? (
@@ -250,7 +255,7 @@ export default function RegisterPage() {
             <div>
               <label
                 htmlFor="confirmPassword"
-                className="mb-2 block text-start text-xs font-bold text-foreground"
+                className="mb-2 block text-start text-xs font-bold text-[#0f1d40]"
               >
                 {t.confirmPasswordLabel}
               </label>
@@ -263,7 +268,7 @@ export default function RegisterPage() {
                   required
                   minLength={8}
                   maxLength={128}
-                  className={`h-12 w-full rounded-xl border border-input bg-background pr-11 pl-4 text-left text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary,#007a5a)] ${
+                  className={`h-12 w-full rounded-xl border border-slate-200 bg-slate-50/40 pr-11 pl-4 text-left text-sm font-medium text-[#0f1d40] transition focus:border-[#f2a516] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f2a516]/25 ${
                     showConfirmPassword ? 'tracking-normal' : 'tracking-widest'
                   }`}
                   placeholder={t.confirmPasswordPlaceholder}
@@ -271,7 +276,7 @@ export default function RegisterPage() {
                 <button
                   type="button"
                   onClick={() => setShowConfirmPassword((prev) => !prev)}
-                  className="absolute top-1/2 right-3.5 -translate-y-1/2 text-muted-foreground transition hover:text-foreground"
+                  className="absolute top-1/2 right-3.5 -translate-y-1/2 text-slate-400 transition hover:text-[#0f1d40]"
                   aria-label={
                     showConfirmPassword ? c.hidePassAria : c.showPassAria
                   }
@@ -285,12 +290,15 @@ export default function RegisterPage() {
               </div>
             </div>
 
-            <TurnstileBox />
+            <TurnstileWidget
+              resetKey={turnstileResetKey}
+              onTokenChange={setTurnstileToken}
+            />
 
             <button
               type="submit"
               disabled={pending}
-              className="mt-1 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary,#007a5a)] px-5 text-sm font-bold text-white shadow-xs transition active:scale-[0.98] hover:bg-[var(--brand-primary-hover,#006248)] disabled:opacity-60"
+              className="mt-1 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-5 text-sm font-extrabold text-white shadow-[0_8px_20px_rgba(242,140,22,0.3)] transition hover:brightness-105 active:scale-[0.98] disabled:opacity-60"
             >
               {pending ? (
                 <>
@@ -311,7 +319,7 @@ export default function RegisterPage() {
             {t.haveAccountText}{' '}
             <Link
               href="/login"
-              className="font-bold text-[var(--brand-primary,#007a5a)] hover:underline"
+              className="font-bold text-[#2563eb] transition hover:text-[#1e3a8a] hover:underline"
             >
               {t.loginHereLink}
             </Link>

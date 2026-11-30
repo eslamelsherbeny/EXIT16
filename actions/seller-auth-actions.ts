@@ -6,6 +6,7 @@ import { revalidatePath } from 'next/cache'
 import { getServerI18n } from '@/lib/get-server-dictionary'
 import { validateInternationalE164Phone } from '@/lib/phone-validation'
 import { saveUserPreferredLocale } from '@/lib/user-locale'
+import { verifyTurnstileOnServer } from '@/lib/admin-auth-helpers'
 import {
   ACTIVE_COUNTRY_CODE,
   createMagicToken,
@@ -306,7 +307,7 @@ export async function sendSellerReviewOtpAction(_payload?: {
       to: targetEmail,
       senderName: msg.emailSenderName,
       subject: `${otp} — ${msg.otpSubjectPrefix} ${otp}`,
-      html: `<div dir="${dir}" style="font-family: Arial, sans-serif; line-height: 1.8; color: #0a1122;">
+      html: `<div dir="${dir}" style="font-family: Arial, sans-serif; line-height: 1.8; color: #0f1d40;">
                <p style="font-size: 15px;">${msg.greetingWord} <strong>${escapeEmailHtml(sessionUser.name || '')}</strong>${comma}</p>
                <p>${msg.otpSubjectPrefix}</p>
                <div style="background: #eaf8f2; border: 1px solid #aae3cb; padding: 16px; border-radius: 12px; text-align: center; margin: 18px 0;">
@@ -577,12 +578,16 @@ export async function processSellerStep2Action(payload: {
   password?: string
   loginIdentifier?: string
   existingUnitId?: string
+  turnstileToken?: string
 }): Promise<Step2AuthResponse> {
   const [{ t: msg, dir }, { locale, dict }] = await Promise.all([
     getFormsDict(),
     getServerI18n(),
   ])
   const phoneMessages = (dict.common as Record<string, any>)?.phoneValidation
+  const turnstileErr =
+    ((dict.serverActions as Record<string, any>)?.auth?.turnstile as string) ||
+    msg.unexpected
 
   try {
     const supabase = await getSupabase()
@@ -779,7 +784,7 @@ export async function processSellerStep2Action(payload: {
         to: userEmail,
         senderName: msg.emailSenderName,
         subject: `${msg.orderReceivedSubjectPrefix} ${orderRef}`,
-        html: `<div dir="${dir}" style="font-family: Arial, sans-serif; line-height: 1.8; color: #0a1122;">
+        html: `<div dir="${dir}" style="font-family: Arial, sans-serif; line-height: 1.8; color: #0f1d40;">
                  <p style="font-size: 16px;">${msg.greetingWord} <strong>${escapeEmailHtml(userName)}</strong>${comma}</p>
                  <p>${msg.orderRefLabel}: <strong>${orderRef}</strong>.</p>
                  <p>${msg.orderPaidConfirmText}: <strong>$${paidFormatted}</strong>.</p>
@@ -851,6 +856,13 @@ export async function processSellerStep2Action(payload: {
 
       if (!rawIdentifier || !password) {
         return { status: 'error', error: msg.enterLogin }
+      }
+
+      if (payload.turnstileToken !== undefined) {
+        const isHuman = await verifyTurnstileOnServer(payload.turnstileToken)
+        if (!isHuman) {
+          return { status: 'error', error: turnstileErr }
+        }
       }
 
       let candidates: any[] = []
@@ -941,6 +953,13 @@ export async function processSellerStep2Action(payload: {
 
     if (!phoneCheck.valid) {
       return { status: 'error', error: phoneCheck.error || msg.fillAll }
+    }
+
+    if (payload.turnstileToken !== undefined) {
+      const isHuman = await verifyTurnstileOnServer(payload.turnstileToken)
+      if (!isHuman) {
+        return { status: 'error', error: turnstileErr }
+      }
     }
 
     const formattedPhone = phoneCheck.e164
@@ -1212,10 +1231,10 @@ export async function sendSellerRecoveryLinkAction(payload: {
       to: targetUser.email,
       senderName: msg.emailSenderName,
       subject: msg.recoveryEmailSubject,
-      html: `<div dir="${dir}" style="font-family: Arial, sans-serif; line-height: 1.8; color: #0a1122;">
+      html: `<div dir="${dir}" style="font-family: Arial, sans-serif; line-height: 1.8; color: #0f1d40;">
                <p>${msg.recoveryEmailPrompt}:</p>
                <p style="margin: 18px 0;">
-                 <a href="${resetLink}" style="color: #0b6954; font-weight: bold; word-break: break-all;">${resetLink}</a>
+                 <a href="${resetLink}" style="color: #007a5a; font-weight: bold; word-break: break-all;">${resetLink}</a>
                </p>
              </div>`,
     })

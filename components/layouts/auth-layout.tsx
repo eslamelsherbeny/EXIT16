@@ -1,19 +1,61 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import Script from 'next/script'
 import Link from 'next/link'
 import { Check } from 'lucide-react'
 import { Navbar } from '@/components/layouts/site-shell'
 import { useTranslation } from '@/lib/i18n'
 
+let turnstileScriptPromise: Promise<void> | null = null
+
+function loadTurnstileScript(): Promise<void> {
+  if (typeof window === 'undefined') return Promise.resolve()
+  if ((window as any).turnstile) return Promise.resolve()
+  if (turnstileScriptPromise) return turnstileScriptPromise
+
+  turnstileScriptPromise = new Promise<void>((resolve) => {
+    const existing = document.querySelector<HTMLScriptElement>(
+      'script[src*="challenges.cloudflare.com/turnstile"]'
+    )
+
+    const waitForGlobal = () => {
+      let tries = 0
+      const interval = window.setInterval(() => {
+        tries += 1
+        if ((window as any).turnstile || tries > 80) {
+          window.clearInterval(interval)
+          resolve()
+        }
+      }, 100)
+    }
+
+    if (existing) {
+      if ((window as any).turnstile) {
+        resolve()
+      } else {
+        existing.addEventListener('load', () => waitForGlobal(), { once: true })
+        waitForGlobal()
+      }
+      return
+    }
+
+    const script = document.createElement('script')
+    script.src =
+      'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
+    script.async = true
+    script.defer = true
+    script.onload = () => waitForGlobal()
+    script.onerror = () => resolve()
+    document.head.appendChild(script)
+  })
+
+  return turnstileScriptPromise
+}
+
 export function AuthLayout({ children }: { children: React.ReactNode }) {
   const { dir } = useTranslation()
   return (
-    <div
-      className="flex min-h-screen flex-col bg-[var(--brand-surface,#f5f6f8)]"
-      dir={dir}
-    >
+    <div className="flex min-h-screen flex-col bg-[#f6f8fc]" dir={dir}>
       <Navbar />
       <main className="flex flex-1 items-center justify-center px-3 py-6 sm:px-6 sm:py-12">
         <div className="w-full max-w-[440px]">{children}</div>
@@ -31,7 +73,7 @@ export function AuthCard({
 }) {
   return (
     <section
-      className={`w-full rounded-2xl border border-slate-200/80 bg-white px-4 py-5 shadow-[0_14px_45px_rgba(20,20,24,0.06)] sm:p-8 ${className}`}
+      className={`w-full rounded-[24px] border border-slate-200/85 bg-white px-4 py-5 shadow-[0_14px_45px_rgba(15,29,64,0.07)] sm:p-8 ${className}`}
     >
       {children}
     </section>
@@ -60,13 +102,18 @@ function CloudflareOfficialLogo() {
 
 export function TurnstileBox({
   onTokenChange,
+  resetKey = 0,
 }: {
   onTokenChange?: (token: string) => void
+  resetKey?: number
 }) {
   const { t: dict, locale, dir } = useTranslation()
   const c = (dict.authPages?.common as Record<string, any>) || {}
   const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() || ''
+
   const containerRef = useRef<HTMLDivElement>(null)
+  const widgetIdRef = useRef<string | null>(null)
+  const onTokenChangeRef = useRef(onTokenChange)
 
   const [token, setToken] = useState<string>('')
   const [status, setStatus] = useState<'verifying' | 'verified'>('verifying')
@@ -77,77 +124,135 @@ export function TurnstileBox({
   const termsText = c.turnstileTerms || ''
 
   useEffect(() => {
+    onTokenChangeRef.current = onTokenChange
+  }, [onTokenChange])
+
+  useEffect(() => {
     if (!siteKey) {
       setToken('')
       setStatus('verifying')
-      onTokenChange?.('')
+      onTokenChangeRef.current?.('')
       const timer = setTimeout(() => {
         setToken('dev-bypass-token')
         setStatus('verified')
-        onTokenChange?.('dev-bypass-token')
-      }, 450)
+        onTokenChangeRef.current?.('dev-bypass-token')
+      }, 400)
       return () => clearTimeout(timer)
     }
 
-    let widgetId: string | undefined
+    let cancelled = false
     setToken('')
     setStatus('verifying')
-    onTokenChange?.('')
+    onTokenChangeRef.current?.('')
 
-    const renderWidget = () => {
-      if (
-        typeof window !== 'undefined' &&
-        (window as any).turnstile &&
-        containerRef.current &&
-        !containerRef.current.hasChildNodes()
-      ) {
-        widgetId = (window as any).turnstile.render(containerRef.current, {
-          sitekey: siteKey,
-          theme: 'light',
-          size: 'flexible',
-          language: locale === 'ar' ? 'ar' : locale === 'ru' ? 'ru' : 'en',
-          callback: (tk: string) => {
-            setToken(tk)
-            setStatus('verified')
-            onTokenChange?.(tk)
-          },
-          'expired-callback': () => {
-            setToken('')
-            setStatus('verifying')
-            onTokenChange?.('')
-          },
-          'error-callback': () => {
-            setToken('')
-            setStatus('verifying')
-            onTokenChange?.('')
-          },
-        })
-      }
+    const updateToken = (tk: string, nextStatus: 'verifying' | 'verified') => {
+      if (cancelled) return
+      setToken(tk)
+      setStatus(nextStatus)
+      onTokenChangeRef.current?.(tk)
     }
 
-    renderWidget()
-    const timer = setInterval(renderWidget, 350)
-    return () => {
-      clearInterval(timer)
+    loadTurnstileScript().then(() => {
       if (
-        widgetId &&
+        cancelled ||
+        !containerRef.current ||
+        !(window as any).turnstile
+      ) {
+        return
+      }
+
+      if (widgetIdRef.current && (window as any).turnstile.remove) {
+        try {
+          ;(window as any).turnstile.remove(widgetIdRef.current)
+        } catch {}
+        widgetIdRef.current = null
+      }
+
+      containerRef.current.innerHTML = ''
+      try {
+        widgetIdRef.current = (window as any).turnstile.render(
+          containerRef.current,
+          {
+            sitekey: siteKey,
+            theme: 'light',
+            size: 'flexible',
+            language:
+              locale === 'ar'
+                ? 'ar'
+                : locale === 'ru'
+                  ? 'ru'
+                  : locale === 'en'
+                    ? 'en'
+                    : 'auto',
+            callback: (tk: string) => {
+              updateToken(tk, 'verified')
+            },
+            'expired-callback': () => {
+              updateToken('', 'verifying')
+              if (widgetIdRef.current && (window as any).turnstile?.reset) {
+                try {
+                  ;(window as any).turnstile.reset(widgetIdRef.current)
+                } catch {}
+              }
+            },
+            'timeout-callback': () => {
+              updateToken('', 'verifying')
+              if (widgetIdRef.current && (window as any).turnstile?.reset) {
+                try {
+                  ;(window as any).turnstile.reset(widgetIdRef.current)
+                } catch {}
+              }
+            },
+            'error-callback': () => {
+              updateToken('', 'verifying')
+            },
+          }
+        )
+      } catch {}
+    })
+
+    return () => {
+      cancelled = true
+      if (
+        widgetIdRef.current &&
         typeof window !== 'undefined' &&
-        (window as any).turnstile
+        (window as any).turnstile?.remove
       ) {
         try {
-          ;(window as any).turnstile.remove(widgetId)
+          ;(window as any).turnstile.remove(widgetIdRef.current)
         } catch {}
+        widgetIdRef.current = null
       }
     }
   }, [siteKey, locale])
 
+  // تجديد تلقائي للتوكن عند زيادة resetKey بدون إعادة تحميل الصفحة
+  useEffect(() => {
+    if (!resetKey) return
+
+    setToken('')
+    setStatus('verifying')
+    onTokenChangeRef.current?.('')
+
+    if (!siteKey) {
+      const timer = setTimeout(() => {
+        setToken('dev-bypass-token')
+        setStatus('verified')
+        onTokenChangeRef.current?.('dev-bypass-token')
+      }, 300)
+      return () => clearTimeout(timer)
+    }
+
+    if (widgetIdRef.current && (window as any).turnstile?.reset) {
+      try {
+        ;(window as any).turnstile.reset(widgetIdRef.current)
+      } catch {}
+    }
+  }, [resetKey, siteKey])
+
   if (siteKey) {
     return (
       <div className="my-1.5 flex w-full flex-col items-center justify-center overflow-hidden">
-        <Script
-          src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
-          strategy="afterInteractive"
-        />
         <div
           dir="ltr"
           className="flex min-h-[65px] w-full max-w-full items-center justify-center overflow-hidden rounded-[10px]"
@@ -184,10 +289,10 @@ export function TurnstileBox({
         <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
           {status === 'verifying' ? (
             <span className="relative flex size-5 shrink-0 items-center justify-center sm:size-6">
-              <span className="size-5 animate-spin rounded-full border-[2.5px] border-slate-200 border-t-[#03875b] sm:size-6" />
+              <span className="size-5 animate-spin rounded-full border-[2.5px] border-slate-200 border-t-[#e06d10] sm:size-6" />
             </span>
           ) : (
-            <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-[#03875b] text-white shadow-2xs animate-in zoom-in-75 duration-200 sm:size-6">
+            <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-[#007a5a] text-white shadow-2xs animate-in zoom-in-75 duration-200 sm:size-6">
               <Check className="size-3.5 stroke-[3.2] sm:size-4" />
             </span>
           )}

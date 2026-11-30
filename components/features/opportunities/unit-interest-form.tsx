@@ -156,7 +156,7 @@ export function UnitGalleryWithLightbox({
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
 
             {resolvedTier === 'super_vip' && (
-              <span className="pointer-events-none absolute top-3.5 start-3.5 z-10 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#ff6437] to-[#ff4f69] px-3 py-1 text-[11px] font-extrabold text-white shadow-md">
+              <span className="pointer-events-none absolute top-3.5 start-3.5 z-10 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-3 py-1 text-[11px] font-extrabold text-white shadow-md">
                 <Crown className="size-3.5" />
                 <span>SUPER VIP</span>
               </span>
@@ -190,7 +190,7 @@ export function UnitGalleryWithLightbox({
                     type="button"
                     onClick={handlePrev}
                     aria-label={t.prevImageAria}
-                    className="flex size-8 items-center justify-center rounded-full bg-white/95 text-[#0a1122] shadow-md transition hover:scale-105 hover:bg-white sm:size-9"
+                    className="flex size-8 items-center justify-center rounded-full bg-white/95 text-[#0f1d40] shadow-md transition hover:scale-105 hover:bg-white sm:size-9"
                   >
                     {isRtl ? (
                       <ChevronRight className="size-4" />
@@ -202,7 +202,7 @@ export function UnitGalleryWithLightbox({
                     type="button"
                     onClick={handleNext}
                     aria-label={t.nextImageAria}
-                    className="flex size-8 items-center justify-center rounded-full bg-white/95 text-[#0a1122] shadow-md transition hover:scale-105 hover:bg-white sm:size-9"
+                    className="flex size-8 items-center justify-center rounded-full bg-white/95 text-[#0f1d40] shadow-md transition hover:scale-105 hover:bg-white sm:size-9"
                   >
                     {isRtl ? (
                       <ChevronLeft className="size-4" />
@@ -231,7 +231,7 @@ export function UnitGalleryWithLightbox({
                       setZoomed(false)
                     }}
                     className={`group relative h-16 cursor-pointer overflow-hidden rounded-[14px] bg-slate-100 sm:h-full ${
-                      isCurrent ? 'ring-2 ring-[#007a5a]' : ''
+                      isCurrent ? 'ring-2 ring-[#f2a516]' : ''
                     }`}
                   >
                     <img
@@ -254,19 +254,19 @@ export function UnitGalleryWithLightbox({
           )}
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-gray-200/80 bg-white px-4 py-2.5 text-xs font-semibold text-gray-500 shadow-2xs">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-white px-4 py-2.5 text-xs font-semibold text-slate-500 shadow-2xs">
           <div className="flex flex-wrap items-center gap-3 sm:gap-4">
             <span className="inline-flex items-center gap-1.5">
-              <Calendar className="size-3.5 text-[#007a5a]" />
+              <Calendar className="size-3.5 text-[#e06d10]" />
               <span>{publishedAgo}</span>
             </span>
 
-            <span className="text-gray-300">|</span>
+            <span className="text-slate-300">|</span>
 
             <span className="inline-flex items-center gap-1.5">
               <Eye className="size-3.5 text-[#2563eb]" />
               <span>
-                <strong className="font-extrabold text-[#0a1122] tabular-nums">
+                <strong className="font-extrabold text-[#0f1d40] tabular-nums">
                   {viewsTotal.toLocaleString('en-US')}
                 </strong>{' '}
                 {t.viewsWord || uT.viewsWord}
@@ -279,13 +279,13 @@ export function UnitGalleryWithLightbox({
               type="button"
               onClick={onCopyCode}
               title={t.copyCodeTitle}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-gray-50 px-2.5 py-1 font-mono text-[11px] font-extrabold text-[#0a1122] transition hover:border-[#007a5a] hover:bg-[#eaf8f2]"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 font-mono text-[11px] font-extrabold text-[#0f1d40] transition hover:border-[#f2a516] hover:bg-amber-50/50"
             >
               <span dir="ltr">ID: {unitCode}</span>
               {copied ? (
                 <Check className="size-3.5 text-[#007a5a]" />
               ) : (
-                <Copy className="size-3 text-gray-400" />
+                <Copy className="size-3 text-slate-400" />
               )}
               {copied && (
                 <span className="font-sans text-[10px] font-bold text-[#007a5a]">
@@ -409,7 +409,7 @@ export function UnitGalleryWithLightbox({
                   }}
                   className={`h-14 w-20 shrink-0 overflow-hidden rounded-lg border-2 transition ${
                     activeIndex === idx
-                      ? 'scale-105 border-[#2ee59d] opacity-100'
+                      ? 'scale-105 border-[#f2a516] opacity-100'
                       : 'border-transparent opacity-50 hover:opacity-85'
                   }`}
                 >
@@ -473,7 +473,7 @@ export function UnitInterestForm({
   const authCommon = (dict.authPages?.common as Record<string, any>) || {}
   const phoneMessages = (dict.common as Record<string, any>)?.phoneValidation
   const cur = '$'
-  const commPct = String(siteSettings?.buyerCommission || '1.25')
+  const commPct = String(siteSettings?.buyerCommission || '3')
   const supportWhatsApp = String(
     siteSettings?.whatsappNumber || dict.footer?.phone || '+201018595959'
   ).replace(/\D/g, '')
@@ -501,6 +501,8 @@ export function UnitInterestForm({
     Partial<Record<OfferFieldErrorKey, string>>
   >({})
   const [submittingOffer, setSubmittingOffer] = useState(false)
+  const [turnstileToken, setTurnstileToken] = useState('')
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0)
   const [submittedOfferData, setSubmittedOfferData] = useState<{
     offerId: string
     offerRef: string
@@ -533,10 +535,9 @@ export function UnitInterestForm({
     dict.buy?.stepThree?.emailLabel?.replace('*', '').trim() ||
     ''
 
-  const commissionAgreeText = String(f.commissionAgree || '').replace(
-    /1\.25%/g,
-    `${commPct}%`
-  )
+  const commissionAgreeText = String(f.commissionAgree || '')
+    .replace(/1\.25%/g, `${commPct}%`)
+    .replace(/3%/g, `${commPct}%`)
 
   const clearFieldError = (key: OfferFieldErrorKey) => {
     setFieldErrors((prev) => {
@@ -553,9 +554,9 @@ export function UnitInterestForm({
     setOfferError('')
 
     const formData = new FormData(e.currentTarget)
-    const turnstileToken = String(
-      formData.get('cf_turnstile_response') || ''
-    ).trim()
+    const token =
+      turnstileToken ||
+      String(formData.get('cf_turnstile_response') || '').trim()
 
     const nextErrors: Partial<Record<OfferFieldErrorKey, string>> = {}
     const cleanEmail = buyerEmail.trim().toLowerCase()
@@ -613,7 +614,7 @@ export function UnitInterestForm({
       return
     }
 
-    if (!turnstileToken) {
+    if (!token) {
       setOfferError(
         authCommon.turnstileWaitMessage ||
           authCommon.turnstileText ||
@@ -635,11 +636,12 @@ export function UnitInterestForm({
         guestPhone: validatedGuestPhone,
         guestEmail: cleanEmail,
         buyerNotes: buyerNotes.trim(),
-        turnstileToken,
+        turnstileToken: token,
       })
 
       if (!res.success) {
         setOfferError(res.error || f.errorSubmit)
+        setTurnstileResetKey((k) => k + 1)
       } else {
         setSubmittedOfferData({
           offerId: res.offerId || '',
@@ -651,6 +653,7 @@ export function UnitInterestForm({
       }
     } catch {
       setOfferError(f.errorUnexpected)
+      setTurnstileResetKey((k) => k + 1)
     } finally {
       setSubmittingOffer(false)
     }
@@ -668,19 +671,19 @@ export function UnitInterestForm({
   return (
     <section
       id="make-offer-section"
-      className="mt-8 rounded-[20px] border border-gray-200/90 bg-white p-5 text-start shadow-sm sm:p-8"
+      className="mt-8 rounded-[24px] border border-slate-200/90 bg-white p-5 text-start shadow-sm sm:p-8"
     >
-      <div className="flex items-center gap-2">
-        <span className="flex size-8 items-center justify-center rounded-xl bg-[#eaf8f2] text-[#007a5a]">
-          <Wallet className="size-4" />
+      <div className="flex items-center gap-2.5">
+        <span className="flex size-9 items-center justify-center rounded-xl bg-amber-50 text-[#e06d10]">
+          <Wallet className="size-4.5" />
         </span>
-        <h2 className="text-lg font-extrabold text-[var(--brand-navy,#0a1122)] sm:text-xl">
+        <h2 className="text-lg font-extrabold text-[#0f1d40] sm:text-xl">
           {isUnderContractDeal
             ? oT.waitlistBtnLabel
             : oT.makeOfferBtn || f.title}
         </h2>
       </div>
-      <p className="mt-1.5 text-xs leading-relaxed text-gray-500">
+      <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
         {isUnderContractDeal
           ? oT.waitlistModalSubtitle
           : `${f.subtitlePrefix} (${unitCode}) ${f.subtitleSuffix}`}
@@ -691,7 +694,7 @@ export function UnitInterestForm({
           <div className="mx-auto mb-3 flex size-12 items-center justify-center rounded-full bg-[#007a5a] text-white shadow-sm">
             <CheckCircle2 className="size-6" />
           </div>
-          <p className="text-base font-black text-[#0a1122] sm:text-lg">
+          <p className="text-base font-black text-[#0f1d40] sm:text-lg">
             {submittedOfferData.isBackupWaitlist
               ? oT.waitlistSubmittedSuccess
               : `${f.successTitlePrefix} (${projectName}) ${f.successTitleSuffix}`}
@@ -700,7 +703,7 @@ export function UnitInterestForm({
             Ref: #{submittedOfferData.offerRef} · $
             {submittedOfferData.amount.toLocaleString('en-US')}
           </p>
-          <p className="mx-auto mt-2.5 max-w-md text-xs leading-relaxed font-bold text-[#0a1122]">
+          <p className="mx-auto mt-2.5 max-w-md text-xs leading-relaxed font-bold text-[#0f1d40]">
             {submittedOfferData.isBackupWaitlist
               ? oT.waitlistBuyerCardNote
               : f.salesCallExpectText}
@@ -719,7 +722,7 @@ export function UnitInterestForm({
                 href={`https://wa.me/${supportWhatsApp}?text=${encodeURIComponent(whatsappConfirmMsg)}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#25D366] px-6 text-xs font-extrabold text-white shadow-md transition hover:opacity-95 sm:w-auto sm:text-sm"
+                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#25D366] px-6 text-xs font-extrabold text-white shadow-md transition hover:opacity-95 sm:w-auto sm:text-sm"
               >
                 <MessageCircle className="size-4 shrink-0" />
                 <span>{f.confirmOfferWaBtn}</span>
@@ -728,14 +731,18 @@ export function UnitInterestForm({
 
             <Link
               href="/account/offers?role=buyer"
-              className="inline-flex h-12 w-full items-center justify-center rounded-xl border border-gray-300 bg-white px-5 text-xs font-extrabold text-[#0a1122] hover:bg-gray-50 sm:w-auto"
+              className="inline-flex h-12 w-full items-center justify-center rounded-full border border-slate-300 bg-white px-5 text-xs font-extrabold text-[#0f1d40] transition hover:bg-slate-50 sm:w-auto"
             >
               {f.viewMyOffersBtn}
             </Link>
           </div>
         </div>
       ) : (
-        <form onSubmit={handleInterestSubmit} noValidate className="mt-6 space-y-5">
+        <form
+          onSubmit={handleInterestSubmit}
+          noValidate
+          className="mt-6 space-y-5"
+        >
           {offerError && (
             <div
               role="alert"
@@ -751,7 +758,7 @@ export function UnitInterestForm({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="size-4 shrink-0 text-[#007a5a]" />
-                  <span className="text-xs font-extrabold text-[#0a1122]">
+                  <span className="text-xs font-extrabold text-[#0f1d40]">
                     {f.requiredExitCashPrefix?.replace(/[:：]\s*$/, '')}
                   </span>
                 </div>
@@ -771,9 +778,9 @@ export function UnitInterestForm({
           ) : (
             <div
               id="offer-field-offeredCash"
-              className="rounded-2xl border border-gray-200/90 bg-[#f8faf9] p-4"
+              className="rounded-2xl border border-slate-200/90 bg-[#f8fafc] p-4"
             >
-              <label className="mb-3 block text-xs font-extrabold text-[#0a1122]">
+              <label className="mb-3 block text-xs font-extrabold text-[#0f1d40]">
                 {oT.selectOfferTypeLabel || f.selectCashOfferLabel}
               </label>
 
@@ -787,7 +794,7 @@ export function UnitInterestForm({
                   className={`flex flex-col justify-between rounded-xl border p-3.5 text-start transition ${
                     offerMode === 'full'
                       ? 'border-2 border-[#007a5a] bg-[#eaf8f2] text-[#007a5a]'
-                      : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
+                      : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
                   }`}
                 >
                   <span className="block text-xs font-extrabold">
@@ -813,22 +820,22 @@ export function UnitInterestForm({
                   }}
                   className={`flex flex-col justify-between rounded-xl border p-3.5 text-start transition ${
                     offerMode === 'negotiate'
-                      ? 'border-2 border-amber-500 bg-amber-50 text-amber-950'
-                      : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
+                      ? 'border-2 border-[#f2a516] bg-amber-50 text-amber-950'
+                      : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
                   }`}
                 >
                   <span className="block text-xs font-extrabold">
                     💬 {oT.negotiateOptionTitle || f.negotiateOptionTitle}
                   </span>
-                  <span className="mt-1.5 block text-[11px] leading-relaxed font-semibold text-gray-600">
+                  <span className="mt-1.5 block text-[11px] leading-relaxed font-semibold text-slate-600">
                     {oT.negotiateOptionSubHint}
                   </span>
                 </button>
               </div>
 
               {isNegotiatingCustom && (
-                <div className="mt-3.5 border-t border-gray-200/80 pt-3.5">
-                  <label className="mb-1.5 block text-[11px] font-bold text-gray-700">
+                <div className="mt-3.5 border-t border-slate-200/80 pt-3.5">
+                  <label className="mb-1.5 block text-[11px] font-bold text-slate-700">
                     {oT.maxNegotiableCashInputLabel} (
                     <span dir="ltr" className="inline-block font-extrabold">
                       {cur}
@@ -854,15 +861,15 @@ export function UnitInterestForm({
                         )
                         clearFieldError('offeredCash')
                       }}
-                      className={`h-12 w-full rounded-xl border bg-white pr-4 pl-10 text-left text-base font-black text-[#0a1122] tabular-nums placeholder:text-xs placeholder:font-semibold placeholder:text-gray-400 focus:outline-none ${
+                      className={`h-12 w-full rounded-xl border bg-white pr-4 pl-10 text-left text-base font-black text-[#0f1d40] tabular-nums placeholder:text-xs placeholder:font-semibold placeholder:text-slate-400 focus:outline-none ${
                         fieldErrors.offeredCash ||
                         isOverPaidError ||
                         isSanityIncompleteError
                           ? 'border-2 border-red-500 bg-red-50/20'
-                          : 'border-gray-300 focus:border-[#007a5a]'
+                          : 'border-slate-300 focus:border-[#f2a516] focus:ring-2 focus:ring-[#f2a516]/25'
                       }`}
                     />
-                    <span className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-sm font-extrabold text-gray-400">
+                    <span className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-sm font-extrabold text-slate-400">
                       {cur}
                     </span>
                   </div>
@@ -891,7 +898,7 @@ export function UnitInterestForm({
                     </div>
                   ) : (
                     <div className="mt-2.5 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-[11px] leading-relaxed font-bold text-amber-900">
-                      <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
+                      <AlertTriangle className="mt-0.5 size-4 shrink-0 text-[#e06d10]" />
                       <span>
                         {oT.fomoNegotiationWarning || f.fomoNegotiationWarning}
                       </span>
@@ -905,7 +912,7 @@ export function UnitInterestForm({
           {!currentUserId && (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div id="offer-field-buyerName">
-                <label className="mb-2 block text-xs font-bold text-[var(--brand-navy,#0a1122)]">
+                <label className="mb-2 block text-xs font-bold text-[#0f1d40]">
                   {f.nameLabel} <span className="text-red-500">*</span>
                 </label>
                 <input
@@ -917,10 +924,10 @@ export function UnitInterestForm({
                   }}
                   placeholder={f.namePlaceholder}
                   maxLength={120}
-                  className={`h-11 w-full rounded-xl border bg-white px-4 text-xs text-[var(--brand-navy,#0a1122)] focus:outline-none sm:text-sm ${
+                  className={`h-11 w-full rounded-xl border bg-slate-50/40 px-4 text-xs text-[#0f1d40] transition focus:bg-white focus:outline-none sm:text-sm ${
                     fieldErrors.buyerName
                       ? 'border-2 border-red-500 bg-red-50/20'
-                      : 'border-gray-200 focus:border-[var(--brand-primary,#007a5a)]'
+                      : 'border-slate-200 focus:border-[#f2a516] focus:ring-2 focus:ring-[#f2a516]/25'
                   }`}
                 />
                 {fieldErrors.buyerName && (
@@ -931,7 +938,7 @@ export function UnitInterestForm({
               </div>
 
               <div id="offer-field-buyerPhone">
-                <label className="mb-2 block text-xs font-bold text-[var(--brand-navy,#0a1122)]">
+                <label className="mb-2 block text-xs font-bold text-[#0f1d40]">
                   {f.whatsappLabel} <span className="text-red-500">*</span>
                 </label>
                 <div dir="ltr" className="flex items-center gap-2">
@@ -965,10 +972,10 @@ export function UnitInterestForm({
                     }}
                     placeholder={dynamicPhonePlaceholder}
                     maxLength={dynamicPhoneMaxLength}
-                    className={`h-11 flex-1 rounded-xl border bg-white px-4 text-left text-xs font-medium text-[var(--brand-navy,#0a1122)] focus:outline-none sm:text-sm ${
+                    className={`h-11 flex-1 rounded-xl border bg-slate-50/40 px-4 text-left text-xs font-medium text-[#0f1d40] transition focus:bg-white focus:outline-none sm:text-sm ${
                       fieldErrors.buyerPhone
                         ? 'border-2 border-red-500 bg-red-50/20'
-                        : 'border-gray-200 focus:border-[var(--brand-primary,#007a5a)]'
+                        : 'border-slate-200 focus:border-[#f2a516] focus:ring-2 focus:ring-[#f2a516]/25'
                     }`}
                   />
                 </div>
@@ -980,7 +987,7 @@ export function UnitInterestForm({
               </div>
 
               <div id="offer-field-buyerEmail" className="sm:col-span-2">
-                <label className="mb-2 block text-xs font-bold text-[var(--brand-navy,#0a1122)]">
+                <label className="mb-2 block text-xs font-bold text-[#0f1d40]">
                   {emailFieldLabel} <span className="text-red-500">*</span>
                 </label>
                 <input
@@ -993,10 +1000,10 @@ export function UnitInterestForm({
                   }}
                   placeholder="name@example.com"
                   maxLength={140}
-                  className={`h-11 w-full rounded-xl border bg-white px-4 text-left text-xs font-medium text-[var(--brand-navy,#0a1122)] focus:outline-none sm:text-sm ${
+                  className={`h-11 w-full rounded-xl border bg-slate-50/40 px-4 text-left text-xs font-medium text-[#0f1d40] transition focus:bg-white focus:outline-none sm:text-sm ${
                     fieldErrors.buyerEmail
                       ? 'border-2 border-red-500 bg-red-50/20'
-                      : 'border-gray-200 focus:border-[var(--brand-primary,#007a5a)]'
+                      : 'border-slate-200 focus:border-[#f2a516] focus:ring-2 focus:ring-[#f2a516]/25'
                   }`}
                 />
                 {fieldErrors.buyerEmail && (
@@ -1010,7 +1017,7 @@ export function UnitInterestForm({
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-2 block text-xs font-bold text-[var(--brand-navy,#0a1122)]">
+              <label className="mb-2 block text-xs font-bold text-[#0f1d40]">
                 {oT.buyerReadinessLabel || f.readinessLegend}
               </label>
               <div className="grid grid-cols-3 gap-2">
@@ -1027,8 +1034,8 @@ export function UnitInterestForm({
                     onClick={() => setReadiness(key)}
                     className={`flex min-h-[42px] items-center justify-center rounded-xl border px-2 py-1.5 text-center text-[11px] font-extrabold transition ${
                       readiness === key
-                        ? 'border-[#007a5a] bg-[#007a5a] text-white'
-                        : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+                        ? 'border-[#112447] bg-[#112447] text-white'
+                        : 'border-slate-200 bg-white text-slate-700 hover:border-[#f2a516]/60 hover:bg-slate-50'
                     }`}
                   >
                     {label}
@@ -1038,7 +1045,7 @@ export function UnitInterestForm({
             </div>
 
             <div>
-              <label className="mb-2 block text-xs font-bold text-[var(--brand-navy,#0a1122)]">
+              <label className="mb-2 block text-xs font-bold text-[#0f1d40]">
                 {f.paymentMethodLabel || oT.paymentMethodLabel}
               </label>
               <div className="grid grid-cols-2 gap-2">
@@ -1057,8 +1064,8 @@ export function UnitInterestForm({
                     onClick={() => setPaymentMethod(key)}
                     className={`flex min-h-[42px] items-center justify-center rounded-xl border px-2.5 py-1.5 text-center text-[11px] font-extrabold transition ${
                       paymentMethod === key
-                        ? 'border-[#0a1122] bg-[#0a1122] text-white'
-                        : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+                        ? 'border-[#112447] bg-[#112447] text-white'
+                        : 'border-slate-200 bg-white text-slate-700 hover:border-[#f2a516]/60 hover:bg-slate-50'
                     }`}
                   >
                     {label}
@@ -1069,7 +1076,7 @@ export function UnitInterestForm({
           </div>
 
           <div>
-            <label className="mb-2 block text-xs font-bold text-[var(--brand-navy,#0a1122)]">
+            <label className="mb-2 block text-xs font-bold text-[#0f1d40]">
               {f.notesLabel}
             </label>
             <textarea
@@ -1078,17 +1085,17 @@ export function UnitInterestForm({
               onChange={(e) => setBuyerNotes(e.target.value)}
               placeholder={f.notesPlaceholder}
               maxLength={350}
-              className="w-full rounded-xl border border-gray-200 bg-white p-3.5 text-xs text-[var(--brand-navy,#0a1122)] placeholder:text-gray-400 focus:border-[var(--brand-primary,#007a5a)] focus:outline-none sm:text-sm"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/40 p-3.5 text-xs text-[#0f1d40] transition placeholder:text-slate-400 focus:border-[#f2a516] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f2a516]/25 sm:text-sm"
             />
           </div>
 
-          <div className="space-y-2.5 rounded-xl border border-gray-200 bg-gray-50/70 p-3.5">
+          <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
             <div id="offer-field-agreedToCommission">
               <label
                 className={`flex cursor-pointer items-start gap-2.5 rounded-lg p-1 text-xs leading-relaxed transition ${
                   fieldErrors.agreedToCommission
                     ? 'bg-red-50/60 text-red-900'
-                    : 'text-gray-700'
+                    : 'text-slate-700'
                 }`}
               >
                 <input
@@ -1098,7 +1105,7 @@ export function UnitInterestForm({
                     setAgreedToCommission(e.target.checked)
                     clearFieldError('agreedToCommission')
                   }}
-                  className="mt-0.5 size-4 shrink-0 rounded accent-[var(--brand-primary,#007a5a)]"
+                  className="mt-0.5 size-4 shrink-0 rounded accent-[#007a5a]"
                 />
                 <span>
                   {commissionAgreeText}{' '}
@@ -1114,13 +1121,13 @@ export function UnitInterestForm({
 
             <div
               id="offer-field-agreedToTerms"
-              className="border-t border-gray-200/80 pt-2.5"
+              className="border-t border-slate-200/80 pt-2.5"
             >
               <label
                 className={`flex cursor-pointer items-start gap-2.5 rounded-lg p-1 text-xs leading-relaxed transition ${
                   fieldErrors.agreedToTerms
                     ? 'bg-red-50/60 text-red-900'
-                    : 'text-gray-700'
+                    : 'text-slate-700'
                 }`}
               >
                 <input
@@ -1130,7 +1137,7 @@ export function UnitInterestForm({
                     setAgreedToTerms(e.target.checked)
                     clearFieldError('agreedToTerms')
                   }}
-                  className="mt-0.5 size-4 shrink-0 rounded accent-[var(--brand-primary,#007a5a)]"
+                  className="mt-0.5 size-4 shrink-0 rounded accent-[#007a5a]"
                 />
                 <span>
                   {f.termsAgreePrefix}{' '}
@@ -1165,12 +1172,15 @@ export function UnitInterestForm({
             </div>
           </div>
 
-          <TurnstileBox />
+          <TurnstileBox
+            resetKey={turnstileResetKey}
+            onTokenChange={setTurnstileToken}
+          />
 
           <button
             type="submit"
             disabled={submittingOffer}
-            className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary,#007a5a)] text-sm font-bold text-white shadow-sm transition active:scale-[0.98] hover:bg-[var(--brand-primary-hover,#006248)] disabled:opacity-50"
+            className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] text-sm font-extrabold text-white shadow-[0_8px_20px_rgba(242,140,22,0.3)] transition hover:brightness-105 active:scale-[0.98] disabled:opacity-50"
           >
             {submittingOffer ? (
               <>
@@ -1186,7 +1196,7 @@ export function UnitInterestForm({
             )}
           </button>
 
-          <p className="text-center text-[10px] text-gray-400">
+          <p className="text-center text-[10px] text-slate-400">
             {f.privacyNote}
           </p>
         </form>

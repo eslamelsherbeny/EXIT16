@@ -763,7 +763,7 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
         <div className="flex min-w-0 items-center gap-4 xl:gap-6">
           <Logo compact={scrolled} />
           <nav
-            className="hidden items-center gap-1 lg:flex xl:gap-1.5"
+            className="hidden items-center gap-0.5 lg:flex"
             aria-label={labels.navbar?.menuTitle}
           >
             {navItems.map((item) => {
@@ -776,7 +776,7 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`whitespace-nowrap rounded-full px-3.5 py-1.5 text-[13px] font-semibold transition-colors ${
+                  className={`whitespace-nowrap rounded-full px-2.5 py-1.5 text-[13px] font-semibold transition-colors ${
                     isActive
                       ? 'bg-blue-50 font-bold text-[#2563eb]'
                       : 'text-[#334155] hover:bg-slate-100/80 hover:text-[#1e3a8a]'

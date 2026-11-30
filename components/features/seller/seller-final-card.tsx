@@ -51,7 +51,7 @@ export function SellerFinalReadinessCard({
   onSaveDraft: () => void
 }) {
   const { dir, siteSettings } = useTranslation()
-  const commPct = String(siteSettings?.buyerCommission || '1.25')
+  const commPct = String(siteSettings?.buyerCommission || '3')
   const sep = dir === 'rtl' ? ' ، ' : ', '
 
   const hasVisibleErrors =
@@ -64,7 +64,7 @@ export function SellerFinalReadinessCard({
   return (
     <section className="rounded-[24px] border border-slate-200/90 bg-white p-5 shadow-xs sm:p-7">
       <div className="text-start">
-        <h3 className="text-base font-black text-[#0a1122] sm:text-lg">
+        <h3 className="text-base font-black text-[#0f1d40] sm:text-lg">
           {loadT.finalCardTitle}
         </h3>
         <p className="mt-1 text-xs leading-relaxed font-semibold text-slate-500 sm:text-sm">
@@ -134,7 +134,7 @@ export function SellerFinalReadinessCard({
           type="button"
           disabled={pending || savingDraftLoading}
           onClick={onPublishListing}
-          className="inline-flex min-h-[52px] flex-1 items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-[#007a5a] to-[#00966e] px-6 py-3.5 text-sm font-black text-white shadow-md shadow-emerald-600/20 transition hover:opacity-95 active:scale-[0.99] disabled:opacity-60"
+          className="inline-flex min-h-[52px] flex-1 items-center justify-center gap-2.5 rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-6 py-3.5 text-sm font-black text-white shadow-[0_10px_24px_rgba(242,140,22,0.3)] transition hover:brightness-105 active:scale-[0.99] disabled:opacity-60"
         >
           {pending ? (
             <>
@@ -153,16 +153,16 @@ export function SellerFinalReadinessCard({
           type="button"
           disabled={pending || savingDraftLoading}
           onClick={onSaveDraft}
-          className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-2xl border-2 border-slate-200 bg-slate-50 px-5 py-3 text-sm font-extrabold text-[#0a1122] transition hover:border-[#0a1122] hover:bg-white disabled:opacity-60"
+          className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-full border-2 border-slate-200 bg-slate-50 px-5 py-3 text-sm font-extrabold text-[#0f1d40] transition hover:border-[#112447] hover:bg-white disabled:opacity-60"
         >
           {savingDraftLoading ? (
             <>
-              <Loader2 className="size-4 animate-spin text-[#007a5a]" />
+              <Loader2 className="size-4 animate-spin text-[#e06d10]" />
               <span>{loadT.savingLaterBtnText}</span>
             </>
           ) : (
             <>
-              <BookmarkCheck className="size-4 shrink-0 text-[#007a5a]" />
+              <BookmarkCheck className="size-4 shrink-0 text-[#e06d10]" />
               <span>{loadT.saveLaterBtnText}</span>
             </>
           )}
@@ -243,7 +243,7 @@ export function SellerMissingMediaConfirmModal({
         </button>
 
         <div className="flex items-center gap-2.5">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-amber-50 text-[#ea580c]">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-amber-50 text-[#e06d10]">
             <Sparkles className="size-5" />
           </div>
           <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-extrabold text-amber-800">
@@ -251,7 +251,7 @@ export function SellerMissingMediaConfirmModal({
           </span>
         </div>
 
-        <h3 className="mt-3.5 text-base font-black text-[#0a1122] sm:text-lg">
+        <h3 className="mt-3.5 text-base font-black text-[#0f1d40] sm:text-lg">
           {loadT.mediaDialogTitle}
         </h3>
         <p className="mt-1.5 text-xs leading-relaxed font-semibold text-slate-600">
@@ -261,7 +261,7 @@ export function SellerMissingMediaConfirmModal({
         <div className="mt-3.5 space-y-2 rounded-2xl border border-amber-200 bg-amber-50/60 p-3.5 text-xs font-extrabold text-amber-950">
           {!hasPhotos && (
             <div className="flex items-center gap-2">
-              <ImagePlus className="size-4 shrink-0 text-[#ea580c]" />
+              <ImagePlus className="size-4 shrink-0 text-[#e06d10]" />
               <span>{loadT.mediaDialogMissingPhotos}</span>
             </div>
           )}
@@ -285,7 +285,7 @@ export function SellerMissingMediaConfirmModal({
             type="button"
             disabled={pending}
             onClick={onConfirmSubmitAnyway}
-            className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-[#007a5a] px-5 py-3 text-xs font-black text-white shadow-md transition hover:bg-[#006248] disabled:opacity-60 sm:text-sm"
+            className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-5 py-3 text-xs font-black text-white shadow-[0_8px_20px_rgba(242,140,22,0.28)] transition hover:brightness-105 disabled:opacity-60 sm:text-sm"
           >
             {pending ? (
               <Loader2 className="size-4 animate-spin" />
@@ -299,7 +299,7 @@ export function SellerMissingMediaConfirmModal({
             type="button"
             disabled={pending}
             onClick={onGoToUploadNow}
-            className="flex min-h-[44px] w-full items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-extrabold text-slate-700 transition hover:bg-slate-100 disabled:opacity-60 sm:text-sm"
+            className="flex min-h-[44px] w-full items-center justify-center rounded-full border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-extrabold text-[#0f1d40] transition hover:bg-slate-100 disabled:opacity-60 sm:text-sm"
           >
             {dynamicUploadBtnLabel}
           </button>
@@ -359,7 +359,7 @@ export function SellerVerifyEmailModal({
         </button>
 
         <div className="flex items-center gap-2.5">
-          <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-[#007a5a]">
+          <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-amber-50 text-[#e06d10]">
             <ShieldAlert className="size-6" />
           </div>
           <span className="rounded-full bg-blue-50 px-3.5 py-1 text-xs font-extrabold text-[#2563eb]">
@@ -367,18 +367,18 @@ export function SellerVerifyEmailModal({
           </span>
         </div>
 
-        <h3 className="mt-4 text-lg font-black text-[#0a1122] sm:text-xl">
+        <h3 className="mt-4 text-lg font-black text-[#0f1d40] sm:text-xl">
           {extraT.verifyBoxTitle}
         </h3>
         <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
           {extraT.verifyBoxDescPrefix}{' '}
-          <strong dir="ltr" className="font-mono text-[#0a1122]">
+          <strong dir="ltr" className="font-mono text-[#0f1d40]">
             {maskEmailDisplay(activeModalEmail)}
           </strong>{' '}
           {extraT.verifyBoxDescSuffix}
         </p>
 
-        <div className="mt-4 rounded-2xl border border-emerald-200/80 bg-emerald-50/50 p-4 text-sm font-bold text-[#007a5a]">
+        <div className="mt-4 rounded-2xl border border-emerald-200/80 bg-[#eaf8f2]/70 p-4 text-sm font-bold text-[#007a5a]">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="size-4 shrink-0" />
             <span>{extraT.savedBadge}</span>
@@ -394,7 +394,7 @@ export function SellerVerifyEmailModal({
               type="button"
               disabled={otpLoading}
               onClick={onSendOtp}
-              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#007a5a] px-5 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#006248] disabled:opacity-60"
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-5 text-sm font-extrabold text-white shadow-[0_8px_20px_rgba(242,140,22,0.28)] transition hover:brightness-105 disabled:opacity-60"
             >
               {otpLoading ? (
                 <Loader2 className="size-4 animate-spin" />
@@ -406,7 +406,7 @@ export function SellerVerifyEmailModal({
           ) : (
             <div className="space-y-3">
               <div className="rounded-xl bg-slate-50 p-3.5 text-sm text-slate-600">
-                <strong className="block font-bold text-[#0a1122]">
+                <strong className="block font-bold text-[#0f1d40]">
                   {extraT.codeSentToPrefix}
                 </strong>
                 <span className="mt-0.5 block">{extraT.codeSentBody}</span>
@@ -425,13 +425,13 @@ export function SellerVerifyEmailModal({
                     )
                   }
                   placeholder="• • • • • •"
-                  className="h-12 flex-1 rounded-xl border-slate-300 bg-white text-center font-mono text-lg font-black tracking-[0.35em] placeholder:text-xs placeholder:font-normal placeholder:tracking-normal placeholder:text-slate-300"
+                  className="h-12 flex-1 rounded-xl border-slate-300 bg-white text-center font-mono text-lg font-black tracking-[0.35em] focus:border-[#f2a516] focus-visible:ring-[#f2a516]/25 placeholder:text-xs placeholder:font-normal placeholder:tracking-normal placeholder:text-slate-300"
                 />
                 <button
                   type="button"
                   disabled={otpLoading || otpCode.length < 6}
                   onClick={onVerifyOtp}
-                  className="inline-flex h-12 items-center justify-center gap-1.5 rounded-xl bg-[#007a5a] px-6 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#006248] disabled:opacity-50"
+                  className="inline-flex h-12 items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-6 text-sm font-extrabold text-white shadow-sm transition hover:brightness-105 disabled:opacity-50"
                 >
                   {otpLoading ? (
                     <Loader2 className="size-4 animate-spin" />
@@ -467,7 +467,7 @@ export function SellerVerifyEmailModal({
             type="button"
             disabled={otpLoading}
             onClick={onSaveAndContinueLater}
-            className="flex h-11 w-full items-center justify-center rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm font-extrabold text-slate-700 transition hover:bg-slate-100"
+            className="flex h-11 w-full items-center justify-center rounded-full border border-slate-200 bg-slate-50 px-4 text-sm font-extrabold text-[#0f1d40] transition hover:bg-slate-100"
           >
             {saveLaterLabel}
           </button>
@@ -496,7 +496,7 @@ export function SellerDocPreviewModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-slate-100 px-3 py-2">
-          <span className="text-xs font-bold text-[#0a1122]">
+          <span className="text-xs font-bold text-[#0f1d40]">
             {previewDoc.title}
           </span>
           <button

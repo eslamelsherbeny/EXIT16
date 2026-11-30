@@ -37,7 +37,7 @@ export default function OpportunitiesPage() {
 
   const rawCommPct = Number(siteSettings?.buyerCommission)
   const commissionRate =
-    Number.isFinite(rawCommPct) && rawCommPct >= 0 ? rawCommPct / 100 : 0.0125
+    Number.isFinite(rawCommPct) && rawCommPct >= 0 ? rawCommPct / 100 : 0.03
 
   const localizedTypes = useMemo(
     () => getLocalizedUnitTypes(dict, activeLocale),
@@ -124,6 +124,7 @@ export default function OpportunitiesPage() {
       const roomsParam = urlParams.get('rooms')
       const minPriceParam = urlParams.get('minPrice')
       const maxPriceParam = urlParams.get('maxPrice')
+      const maxContractParam = urlParams.get('maxContract')
       const minAreaParam = urlParams.get('minArea')
       const maxAreaParam = urlParams.get('maxArea')
       const viewParam = urlParams.get('view')
@@ -200,6 +201,13 @@ export default function OpportunitiesPage() {
       if (maxPriceParam) {
         updateSivrceFilter('maxPrice', maxPriceParam)
         setMaxCash(maxPriceParam)
+      }
+      if (maxContractParam) {
+        const cleanMaxContract = toEnglishDigits(maxContractParam).replace(
+          /\D/g,
+          ''
+        )
+        if (cleanMaxContract) setMaxContractPrice(cleanMaxContract)
       }
       if (minAreaParam) updateSivrceFilter('minArea', minAreaParam)
       if (maxAreaParam) updateSivrceFilter('maxArea', maxAreaParam)
@@ -725,17 +733,17 @@ export default function OpportunitiesPage() {
   return (
     <main
       dir={dir}
-      className="min-h-screen bg-[var(--brand-surface,#f5f6f8)] py-6 text-[var(--brand-navy,#0a1122)] sm:py-12"
+      className="min-h-screen bg-[#f6f8fc] py-6 text-[#0f1d40] sm:py-12"
     >
       <div className="layout-container">
         <div className="text-start">
-          <h1 className="text-xl font-bold tracking-tight text-[var(--brand-navy,#0a1122)] sm:text-3xl md:text-[34px]">
+          <h1 className="text-xl font-extrabold tracking-tight text-[#0f1d40] sm:text-3xl md:text-[34px]">
             {resolvedSearchHeading
               ? `${uT.searchResultsPrefix} ${resolvedSearchHeading} (${availableUnitsCount})`
               : t.header.title}
           </h1>
-          <p className="mt-1.5 flex items-center gap-1.5 text-xs leading-relaxed text-gray-500 sm:mt-2 sm:text-sm">
-            <MapPin className="size-3.5 text-[#2563eb]" />
+          <p className="mt-1.5 flex items-center gap-1.5 text-xs leading-relaxed text-slate-500 sm:mt-2 sm:text-sm">
+            <MapPin className="size-3.5 text-[#e06d10]" />
             <span>
               {areaQuery
                 ? getLocalizedGeorgiaAreaName(areaQuery, activeLocale)
@@ -796,8 +804,8 @@ export default function OpportunitiesPage() {
         <section ref={gridTopRef} className="mt-6 scroll-mt-24 sm:mt-8">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-start sm:mb-5">
             <div className="flex items-center gap-1.5">
-              <Star className="size-4 fill-amber-400 text-amber-500" />
-              <h2 className="text-base font-bold text-[var(--brand-navy,#0a1122)] sm:text-lg">
+              <Star className="size-4 fill-[#f2a516] text-[#f2a516]" />
+              <h2 className="text-base font-extrabold text-[#0f1d40] sm:text-lg">
                 {resolvedSearchHeading
                   ? `${resolvedSearchHeading} (${visibleProperties.length})`
                   : `${t.header.title} (${visibleProperties.length})`}
@@ -818,12 +826,12 @@ export default function OpportunitiesPage() {
               {[1, 2, 3, 4, 5, 6].map((n) => (
                 <div
                   key={n}
-                  className="h-[340px] animate-pulse rounded-[16px] border border-gray-200 bg-white p-4 sm:h-[400px] sm:rounded-[22px]"
+                  className="h-[340px] animate-pulse rounded-[16px] border border-slate-200 bg-white p-4 sm:h-[400px] sm:rounded-[22px]"
                 >
-                  <div className="h-[180px] w-full rounded-xl bg-gray-200" />
-                  <div className="mt-4 h-4 w-2/3 rounded bg-gray-200" />
-                  <div className="mt-2 h-3 w-1/2 rounded bg-gray-100" />
-                  <div className="mt-6 h-6 w-1/3 rounded bg-gray-200" />
+                  <div className="h-[180px] w-full rounded-xl bg-slate-200" />
+                  <div className="mt-4 h-4 w-2/3 rounded bg-slate-200" />
+                  <div className="mt-2 h-3 w-1/2 rounded bg-slate-100" />
+                  <div className="mt-6 h-6 w-1/3 rounded bg-slate-200" />
                 </div>
               ))}
             </div>
@@ -851,8 +859,8 @@ export default function OpportunitiesPage() {
                 uT={uT}
                 tierLabel={sivrceFilters.vipTier || 'SUPER VIP'}
               />
-              <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-gray-300 bg-white p-10 text-center sm:col-span-1 lg:col-span-2">
-                <p className="text-sm font-bold text-gray-600">
+              <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center sm:col-span-1 lg:col-span-2">
+                <p className="text-sm font-bold text-slate-600">
                   {t.grid.emptyInCountryPrefix} {t.countries.GE}.
                 </p>
                 {(activeFilterCount > 0 || search) && (
@@ -860,7 +868,7 @@ export default function OpportunitiesPage() {
                     <button
                       type="button"
                       onClick={clearAll}
-                      className="rounded-xl border border-gray-200 bg-white px-5 py-2 text-xs font-bold text-[var(--brand-navy,#0a1122)] hover:bg-gray-50"
+                      className="rounded-full border border-slate-200 bg-white px-5 py-2 text-xs font-extrabold text-[#0f1d40] transition hover:border-[#f2a516] hover:bg-amber-50/40"
                     >
                       {t.grid.resetFiltersBtn}
                     </button>

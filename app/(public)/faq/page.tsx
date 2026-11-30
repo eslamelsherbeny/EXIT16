@@ -60,7 +60,7 @@ export default function FaqPage() {
           </Link>
 
           <div className="mt-4 text-start">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#eaf8f2] px-3 py-1 text-[11px] font-extrabold text-[#007a5a]">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/80 bg-amber-50 px-3 py-1 text-[11px] font-extrabold text-[#e06d10]">
               <HelpCircle className="size-3.5" />
               <span>{content.eyebrow}</span>
             </span>
@@ -87,7 +87,7 @@ export default function FaqPage() {
                   }}
                   className={`rounded-full px-4 py-2 text-xs font-extrabold transition ${
                     isSelected
-                      ? 'bg-[#007a5a] text-white shadow-2xs'
+                      ? 'bg-[#112447] text-white shadow-2xs'
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80 hover:text-[#0f1d40]'
                   }`}
                 >
@@ -105,7 +105,7 @@ export default function FaqPage() {
                   key={item.q}
                   className={`overflow-hidden rounded-2xl border transition ${
                     isOpen
-                      ? 'border-[#007a5a]/40 bg-[#eaf8f2]/25 shadow-2xs'
+                      ? 'border-[#f2a516]/55 bg-amber-50/25 shadow-2xs'
                       : 'border-slate-200/85 bg-white hover:border-slate-300'
                   }`}
                 >
@@ -120,7 +120,7 @@ export default function FaqPage() {
                     <span
                       className={`flex size-7 shrink-0 items-center justify-center rounded-full transition ${
                         isOpen
-                          ? 'bg-[#007a5a] text-white'
+                          ? 'bg-gradient-to-r from-[#f2a516] to-[#e06d10] text-white'
                           : 'bg-slate-100 text-slate-500'
                       }`}
                     >
@@ -156,15 +156,15 @@ export default function FaqPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <Link
                   href="/opportunities"
-                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 text-xs font-extrabold text-[#0f1d40] transition hover:border-[#007a5a] hover:text-[#007a5a]"
+                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 text-xs font-extrabold text-[#0f1d40] transition hover:border-[#f2a516] hover:bg-amber-50/40"
                 >
-                  <Building2 className="size-3.5" />
+                  <Building2 className="size-3.5 text-[#e06d10]" />
                   <span>{content.browseBtn}</span>
                 </Link>
 
                 <Link
                   href="/contact"
-                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-full bg-[#007a5a] px-5 text-xs font-extrabold text-white shadow-2xs transition hover:bg-[#006248]"
+                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-5 text-xs font-extrabold text-white shadow-[0_6px_16px_rgba(242,140,22,0.28)] transition hover:brightness-105"
                 >
                   <MessageCircle className="size-3.5" />
                   <span>{content.contactBtn}</span>

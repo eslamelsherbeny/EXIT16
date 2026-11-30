@@ -106,6 +106,7 @@ export function HybridHomeClient({
   const isRtl = dir === 'rtl'
   const t = dict.home
   const cT = dict.home.carouselTitles
+  const heroT = (t?.hero || {}) as Record<string, string>
   const USD = '$'
 
   const [favorites, setFavorites] = useState<string[]>([])
@@ -202,19 +203,19 @@ export function HybridHomeClient({
           <ScrollReveal className="text-start">
             <span className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#f2a516]/45 bg-[#0f2544]/70 px-3.5 py-1.5 text-[11px] font-bold text-[#fde68a] backdrop-blur-md sm:mb-5 sm:px-4 sm:text-xs">
               <span className="size-2 animate-pulse rounded-full bg-[#f2a516]" />
-              <span>{t?.hero?.badge}</span>
+              <span>{heroT.badge}</span>
             </span>
 
             {/* العنوان كامل بالأبيض الصريح لفخامة وتباين عالي */}
             <h1 className="heading-hero text-white drop-shadow-[0_2px_14px_rgba(8,19,41,0.38)]">
-              {t?.hero?.titleLine1}
-              <br className="hidden sm:inline" /> {t?.hero?.titleLine2}{' '}
-              {t?.hero?.titleAccentLine1}
-              <br className="hidden sm:inline" /> {t?.hero?.titleAccentLine2}
+              {heroT.titleLine1}
+              <br className="hidden sm:inline" /> {heroT.titleLine2}{' '}
+              {heroT.titleAccentLine1}
+              <br className="hidden sm:inline" /> {heroT.titleAccentLine2}
             </h1>
 
             <p className="mt-4 max-w-[575px] text-[13.5px] font-medium leading-[1.85] text-slate-100/95 sm:mt-5 sm:text-[15px] sm:leading-[1.95] lg:text-[15.5px]">
-              {t?.hero?.description}
+              {heroT.description}
             </p>
 
             {/* أزرار متناسقة: زر البيع بلون الموقع الذهبي-الكهرماني */}
@@ -224,7 +225,7 @@ export function HybridHomeClient({
                 className="h-11 w-full rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-4 text-[13px] font-bold text-white shadow-[0_12px_28px_rgba(242,140,22,0.38)] transition-all hover:scale-[1.02] hover:brightness-105 sm:h-12 sm:w-auto sm:px-8 sm:text-[15px]"
                 render={<Link href="/sell" />}
               >
-                {t?.hero?.sellBtn}
+                {heroT.sellBtn}
               </Button>
               <Button
                 size="lg"
@@ -232,55 +233,86 @@ export function HybridHomeClient({
                 className="h-11 w-full rounded-full border border-white/30 bg-white/12 px-4 text-[13px] font-bold text-white backdrop-blur-md transition-all hover:border-[#f2a516]/75 hover:bg-white/20 hover:text-white sm:h-12 sm:w-auto sm:px-8 sm:text-[15px]"
                 render={<Link href="/opportunities" />}
               >
-                {t?.hero?.buyBtn}
+                {heroT.buyBtn}
               </Button>
             </div>
 
-            <div className="mt-5 flex items-start justify-start gap-2 text-[11px] font-medium leading-relaxed text-slate-200/95 sm:mt-6 sm:items-center sm:text-xs">
+            {/* سطر الضمان الخفيف بفاصل واضح بين البائع والمشتري */}
+            <div className="mt-5 flex items-start justify-start gap-2 text-[11px] font-medium leading-relaxed text-slate-200/90 sm:mt-6 sm:items-center sm:text-xs">
               <ShieldCheck className="mt-0.5 size-4 shrink-0 text-[#f2a516] sm:mt-0" />
-              <p>{t?.hero?.trustNote}</p>
+              <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
+                <span>
+                  <strong className="font-bold text-white">
+                    {heroT.sellerTrustTitle}:
+                  </strong>{' '}
+                  {heroT.sellerTrustDesc}
+                </span>
+                <span
+                  className="hidden text-white/30 sm:inline"
+                  aria-hidden="true"
+                >
+                  |
+                </span>
+                <span>
+                  <strong className="font-bold text-white">
+                    {heroT.buyerTrustTitle}:
+                  </strong>{' '}
+                  {heroT.buyerTrustDesc}
+                </span>
+              </div>
             </div>
           </ScrollReveal>
 
-          {/* كارتا المقارنة: البرواز والـ VS بلون الموقع الذهبي-الكهرماني */}
+          {/* كارتا المقارنة بشكل نظيف بدون شريط علوي */}
+          {/* كارتا المقارنة: كل أرقام المعادلة واضحة بدون أي زحمة */}
           <ScrollReveal
             delay={120}
             className="relative mx-auto flex w-full max-w-[460px] flex-col items-center gap-3.5 sm:gap-4 lg:me-0"
           >
             <div className="w-full rounded-[20px] border border-white/25 bg-white/97 p-4 text-[#0f1d40] shadow-[0_22px_50px_-14px_rgba(8,19,41,0.42)] backdrop-blur-sm transition duration-300 hover:-translate-y-1 sm:rounded-[22px] sm:p-6">
-              <div className="flex items-center justify-start gap-2.5 sm:gap-3">
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-rose-100 text-[11px] font-bold text-rose-600 sm:size-7 sm:text-xs">
-                  ✕
-                </span>
-                <p className="text-[13px] font-bold text-[#0f1d40] sm:text-sm">
-                  {t?.hero?.lossCardTitle}
-                </p>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 sm:gap-3">
+                  <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-rose-100 text-[11px] font-bold text-rose-600 sm:size-7 sm:text-xs">
+                    ✕
+                  </span>
+                  <p className="text-[13px] font-bold text-[#0f1d40] sm:text-sm">
+                    {heroT.lossCardTitle}
+                  </p>
+                </div>
+                {heroT.contractTag && (
+                  <span className="shrink-0 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[10.5px] font-extrabold text-[#0f1d40]">
+                    {heroT.contractTag}
+                  </span>
+                )}
               </div>
 
               <div className="mt-3.5 flex items-end justify-between gap-2 sm:mt-4">
                 <div className="text-start">
-                  <p className="text-[11px] font-medium text-slate-400 sm:text-xs">
-                    {t?.hero?.lossCardLabel}
+                  <p className="text-[11px] font-medium text-slate-500 sm:text-xs">
+                    {heroT.lossCardLabel}
                   </p>
                   <strong className="mt-1 block text-xl font-bold text-rose-600 tabular-nums sm:text-[26px]">
                     <span dir="ltr" className="inline-block">
                       -{USD}
-                      {t?.hero?.lossCardAmount}
+                      {heroT.lossCardAmount}
                     </span>
                   </strong>
                 </div>
                 <div className="shrink-0 text-end">
-                  <p className="text-[11px] font-medium text-slate-400 sm:text-xs">
-                    {t?.hero?.lossCardDurationLabel}
+                  <p className="text-[11px] font-medium text-slate-500 sm:text-xs">
+                    {heroT.lossCardDurationLabel}
                   </p>
-                  <p className="mt-1 text-xs font-bold text-slate-700 sm:text-base">
-                    {t?.hero?.lossCardDurationValue}
+                  <p
+                    dir="ltr"
+                    className="mt-1 text-base font-black text-[#0f1d40] tabular-nums sm:text-xl"
+                  >
+                    {heroT.lossCardDurationValue}
                   </p>
                 </div>
               </div>
 
               <div className="mt-3.5 rounded-xl bg-rose-50 px-3 py-2 text-center text-[11px] font-semibold text-rose-600 sm:mt-4 sm:px-4 sm:py-2.5 sm:text-xs">
-                {t?.hero?.lossCardFooter}
+                {heroT.lossCardFooter}
               </div>
             </div>
 
@@ -289,32 +321,39 @@ export function HybridHomeClient({
             </div>
 
             <div className="w-full rounded-[20px] border-2 border-[#f2a516] bg-white p-4 text-[#0f1d40] shadow-[0_24px_55px_-12px_rgba(242,140,22,0.34)] transition duration-300 hover:-translate-y-1 sm:rounded-[22px] sm:p-6">
-              <div className="flex items-center justify-start gap-2.5 sm:gap-3">
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-[#d8f3e5] text-[11px] font-bold text-[#007a5a] sm:size-7 sm:text-xs">
-                  ✓
-                </span>
-                <p className="text-[13px] font-bold text-[#0f1d40] sm:text-sm">
-                  {t?.hero?.winCardTitle}
-                </p>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 sm:gap-3">
+                  <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-[#d8f3e5] text-[11px] font-bold text-[#007a5a] sm:size-7 sm:text-xs">
+                    ✓
+                  </span>
+                  <p className="text-[13px] font-bold text-[#0f1d40] sm:text-sm">
+                    {heroT.winCardTitle}
+                  </p>
+                </div>
+                {heroT.zeroFeeTag && (
+                  <span className="shrink-0 rounded-full bg-[#eaf8f2] px-2.5 py-0.5 text-[10.5px] font-extrabold text-[#007a5a]">
+                    {heroT.zeroFeeTag}
+                  </span>
+                )}
               </div>
 
               <div className="mt-3.5 text-start sm:mt-4">
                 <p className="text-[11px] font-medium text-slate-500 sm:text-xs">
-                  {t?.hero?.winCardLabel}
+                  {heroT.winCardLabel}
                 </p>
                 <strong className="mt-1 block text-2xl font-bold text-[#007a5a] tabular-nums sm:text-[32px]">
                   <span dir="ltr" className="inline-block">
                     {USD}
-                    {t?.hero?.winCardAmount}
+                    {heroT.winCardAmount}
                   </span>
                 </strong>
                 <p className="mt-1 text-xs font-bold text-[#0f1d40]">
-                  {t?.hero?.winCardSub}
+                  {heroT.winCardSub}
                 </p>
               </div>
 
               <div className="mt-3.5 rounded-xl bg-[#eaf8f2] px-3 py-2 text-center text-[11px] font-bold text-[#007a5a] sm:mt-4 sm:px-4 sm:py-2.5 sm:text-xs">
-                {t?.hero?.winCardFooter}
+                {heroT.winCardFooter}
               </div>
             </div>
           </ScrollReveal>

@@ -72,11 +72,12 @@ function getOrCreateDeviceFingerprint(): string {
     return 'anon_device'
   }
 }
+
 function UnitDetailsPageSkeleton({ dir }: { dir: 'rtl' | 'ltr' }) {
   return (
     <main
       dir={dir}
-      className="min-h-screen bg-[var(--brand-surface,#f5f6f8)] py-6 text-[var(--brand-navy,#0a1122)] sm:py-10"
+      className="min-h-screen bg-[#f6f8fc] py-6 text-[#0f1d40] sm:py-10"
     >
       <div className="mx-auto w-full max-w-[780px] animate-pulse px-4 sm:px-6">
         <div className="h-4 w-28 rounded-md bg-slate-200/90" />
@@ -104,7 +105,7 @@ function UnitDetailsPageSkeleton({ dir }: { dir: 'rtl' | 'ltr' }) {
           </div>
         </div>
 
-        <div className="mt-3 flex items-center justify-between rounded-2xl border border-gray-200/80 bg-white px-4 py-3 shadow-2xs">
+        <div className="mt-3 flex items-center justify-between rounded-2xl border border-slate-200/80 bg-white px-4 py-3 shadow-2xs">
           <div className="flex items-center gap-4">
             <div className="h-4 w-36 rounded bg-slate-200" />
             <div className="h-4 w-24 rounded bg-slate-200" />
@@ -116,9 +117,9 @@ function UnitDetailsPageSkeleton({ dir }: { dir: 'rtl' | 'ltr' }) {
           {Array.from({ length: 9 }).map((_, idx) => (
             <div
               key={idx}
-              className="flex h-24 flex-col justify-between rounded-[18px] border border-gray-200/80 bg-white p-4 shadow-2xs"
+              className="flex h-24 flex-col justify-between rounded-[18px] border border-slate-200/80 bg-white p-4 shadow-2xs"
             >
-              <div className="size-4 rounded bg-blue-100" />
+              <div className="size-4 rounded bg-amber-100" />
               <div className="space-y-1.5">
                 <div className="h-4 w-20 rounded bg-slate-200" />
                 <div className="h-3 w-14 rounded bg-slate-100" />
@@ -127,7 +128,7 @@ function UnitDetailsPageSkeleton({ dir }: { dir: 'rtl' | 'ltr' }) {
           ))}
         </div>
 
-        <div className="mt-4 space-y-3 rounded-[20px] border border-gray-200/80 bg-white p-6 shadow-2xs">
+        <div className="mt-4 space-y-3 rounded-[20px] border border-slate-200/80 bg-white p-6 shadow-2xs">
           <div className="h-5 w-40 rounded bg-slate-200" />
           <div className="h-3.5 w-full rounded bg-slate-100" />
           <div className="h-3.5 w-4/5 rounded bg-slate-100" />
@@ -151,7 +152,7 @@ export default function PropertyDetailsPage() {
 
   const rawCommPct = Number(siteSettings?.buyerCommission)
   const commissionRate =
-    Number.isFinite(rawCommPct) && rawCommPct >= 0 ? rawCommPct / 100 : 0.0125
+    Number.isFinite(rawCommPct) && rawCommPct >= 0 ? rawCommPct / 100 : 0.03
 
   const params = useParams()
   const rawId = Array.isArray(params?.id)
@@ -606,17 +607,17 @@ export default function PropertyDetailsPage() {
     return (
       <main
         dir={dir}
-        className="min-h-screen bg-[var(--brand-surface,#f5f6f8)] py-10 text-[var(--brand-navy,#0a1122)]"
+        className="min-h-screen bg-[#f6f8fc] py-10 text-[#0f1d40]"
       >
         <div className="mx-auto w-full max-w-[780px] px-4 sm:px-6">
-          <div className="rounded-2xl border border-gray-200 bg-white p-10 text-center shadow-xs">
-            <h1 className="text-lg font-extrabold text-[var(--brand-navy,#0a1122)]">
+          <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center shadow-xs">
+            <h1 className="text-lg font-extrabold text-[#0f1d40]">
               {t.notFoundTitle}
             </h1>
-            <p className="mt-2 text-xs text-gray-500">{t.notFoundDesc}</p>
+            <p className="mt-2 text-xs text-slate-500">{t.notFoundDesc}</p>
             <Link
               href="/opportunities"
-              className="mt-5 inline-flex h-10 items-center justify-center rounded-xl bg-[var(--brand-primary,#007a5a)] px-6 text-xs font-bold text-white hover:bg-[var(--brand-primary-hover,#006248)]"
+              className="mt-5 inline-flex h-10 items-center justify-center rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-6 text-xs font-extrabold text-white shadow-xs transition hover:brightness-105"
             >
               {t.browseOpportunitiesBtn}
             </Link>
@@ -629,20 +630,20 @@ export default function PropertyDetailsPage() {
   return (
     <main
       dir={dir}
-      className="min-h-screen bg-[var(--brand-surface,#f5f6f8)] py-6 text-[var(--brand-navy,#0a1122)] sm:py-10"
+      className="min-h-screen bg-[#f6f8fc] py-6 text-[#0f1d40] sm:py-10"
     >
       <div className="mx-auto w-full max-w-[780px] px-4 sm:px-6">
         {computedUnit.isUnderContractDeal && (
-          <div className="mb-4 flex flex-col justify-between gap-3 rounded-2xl border-2 border-amber-400 bg-amber-50/95 p-4 text-start shadow-xs sm:flex-row sm:items-center">
+          <div className="mb-4 flex flex-col justify-between gap-3 rounded-2xl border-2 border-[#f2a516] bg-amber-50/95 p-4 text-start shadow-xs sm:flex-row sm:items-center">
             <div className="flex items-start gap-3">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-r from-[#f2a516] to-[#e06d10] text-white">
                 <Handshake className="size-5" />
               </span>
               <div>
                 <span className="inline-flex items-center gap-1 rounded-md bg-amber-200/80 px-2 py-0.5 text-[10.5px] font-black text-amber-950">
                   {uiL.underContractBadge}
                 </span>
-                <p className="mt-1 text-xs leading-relaxed font-bold text-[#0a1122]">
+                <p className="mt-1 text-xs leading-relaxed font-bold text-[#0f1d40]">
                   {computedUnit.isAcceptedBuyerViewing
                     ? oT.dealLockedBannerForBuyer
                     : uiL.underContractTopBannerDesc}
@@ -654,9 +655,9 @@ export default function PropertyDetailsPage() {
               <button
                 type="button"
                 onClick={scrollToOfferSection}
-                className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#0a1122] px-4 py-2 text-xs font-extrabold text-white shadow-2xs transition hover:bg-[#16223f]"
+                className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-full bg-[#112447] px-4 py-2 text-xs font-extrabold text-white shadow-2xs transition hover:bg-[#1e3a8a]"
               >
-                <Clock className="size-3.5 text-amber-400" />
+                <Clock className="size-3.5 text-[#f2a516]" />
                 <span>{oT.waitlistBtnLabel}</span>
               </button>
             )}
@@ -697,24 +698,24 @@ export default function PropertyDetailsPage() {
         />
 
         {sameProjectCount > 0 && (
-          <section className="mt-4 flex items-center justify-between rounded-[16px] border border-gray-200/80 bg-white px-5 py-4 shadow-sm">
+          <section className="mt-4 flex items-center justify-between rounded-[16px] border border-slate-200/80 bg-white px-5 py-4 shadow-sm">
             <div className="flex items-center gap-3 text-start">
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[var(--brand-primary-light,#eaf8f2)] text-[var(--brand-primary,#007a5a)]">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-[#e06d10]">
                 <Building2 className="size-4" />
               </span>
               <div>
-                <p className="text-xs font-extrabold text-[var(--brand-navy,#0a1122)] sm:text-[13px]">
+                <p className="text-xs font-extrabold text-[#0f1d40] sm:text-[13px]">
                   {t.sameAreaBanner.prefix} {sameProjectCount}{' '}
                   {t.sameAreaBanner.middle} {computedUnit.areaName}
                 </p>
-                <p className="mt-0.5 text-[11px] text-gray-400">
+                <p className="mt-0.5 text-[11px] text-slate-400">
                   {t.sameAreaBanner.sub}
                 </p>
               </div>
             </div>
             <Link
               href="/opportunities"
-              className="shrink-0 text-xs font-bold text-[var(--brand-primary,#007a5a)] hover:underline"
+              className="shrink-0 text-xs font-bold text-[#2563eb] hover:underline"
             >
               {t.sameAreaBanner.viewAllBtn}
             </Link>
@@ -728,20 +729,20 @@ export default function PropertyDetailsPage() {
             <div className="mx-auto mb-2 flex size-10 items-center justify-center rounded-full bg-[#007a5a] text-white">
               <ShieldCheck className="size-5" />
             </div>
-            <h3 className="text-base font-extrabold text-[#0a1122]">
+            <h3 className="text-base font-extrabold text-[#0f1d40]">
               {ownerBannerLabels.title}
             </h3>
             <div className="mt-4 flex flex-wrap justify-center gap-3">
               <Link
                 href={`/account?view=seller&unitId=${computedUnit.id}`}
-                className="inline-flex h-10 items-center justify-center rounded-xl bg-[#007a5a] px-5 text-xs font-extrabold text-white hover:bg-[#006248]"
+                className="inline-flex h-10 items-center justify-center rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-5 text-xs font-extrabold text-white shadow-xs transition hover:brightness-105"
               >
                 {ownerBannerLabels.manageBtn}
               </Link>
               {!computedUnit.isUnderContractDeal && (
                 <Link
                   href={`/sell?editUnitId=${computedUnit.id}`}
-                  className="inline-flex h-10 items-center justify-center rounded-xl border border-gray-300 bg-white px-5 text-xs font-bold text-[#0a1122] hover:bg-gray-50"
+                  className="inline-flex h-10 items-center justify-center rounded-full border border-slate-300 bg-white px-5 text-xs font-bold text-[#0f1d40] transition hover:bg-slate-50"
                 >
                   {ownerBannerLabels.editBtn}
                 </Link>

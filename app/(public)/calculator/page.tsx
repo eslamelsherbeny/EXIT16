@@ -28,11 +28,6 @@ import {
 import { useTranslation, getCurrencySymbol, type LocaleCode } from '@/lib/i18n'
 
 const QUICK_MONTHS = [6, 12, 18, 24, 36]
-const DEFAULT_SELLER_CONTRACT = '100,000'
-const DEFAULT_SELLER_PAID = '25,000'
-const DEFAULT_SELLER_MONTHS = '18'
-const DEFAULT_BUYER_TODAY = '125,000'
-const DEFAULT_BUYER_OLD = '95,000'
 
 const DIAL_OPTIONS = [
   { code: 'GE', dial: '995' },
@@ -136,6 +131,8 @@ export default function CalculatorPage() {
     {}) as Record<string, string>
   const authCommonT = ((dict.authPages as Record<string, any>)?.common ||
     {}) as Record<string, string>
+  const locationModalT = ((dict as Record<string, any>).locationModal ||
+    {}) as Record<string, string>
   const countryNames = (
     ((dict.common as Record<string, any>)?.countrySelector?.countries || {}) as Record<
       string,
@@ -171,17 +168,16 @@ export default function CalculatorPage() {
 
   const [mode, setMode] = useState<'seller' | 'buyer'>('seller')
 
-  // Seller inputs (pre-filled with a realistic Georgian market example for live calculation)
-  const [contractPriceStr, setContractPriceStr] = useState(
-    DEFAULT_SELLER_CONTRACT
-  )
-  const [paidAmountStr, setPaidAmountStr] = useState(DEFAULT_SELLER_PAID)
-  const [monthsPaidStr, setMonthsPaidStr] = useState(DEFAULT_SELLER_MONTHS)
+  // Seller inputs (تفتح فاضية بالكامل)
+  const [contractPriceStr, setContractPriceStr] = useState('')
+  const [paidAmountStr, setPaidAmountStr] = useState('')
+  const [monthsPaidStr, setMonthsPaidStr] = useState('')
+  const [sellerCalculated, setSellerCalculated] = useState(false)
 
-  // Buyer inputs (pre-filled with a realistic example)
-  const [developerTodayStr, setDeveloperTodayStr] =
-    useState(DEFAULT_BUYER_TODAY)
-  const [oldContractStr, setOldContractStr] = useState(DEFAULT_BUYER_OLD)
+  // Buyer inputs (تفتح فاضية بالكامل)
+  const [developerTodayStr, setDeveloperTodayStr] = useState('')
+  const [oldContractStr, setOldContractStr] = useState('')
+  const [buyerCalculated, setBuyerCalculated] = useState(false)
 
   // Free Contract Review Modal state
   const [reviewOpen, setReviewOpen] = useState(false)
@@ -200,7 +196,7 @@ export default function CalculatorPage() {
   const turnstileBoxRef = useRef<HTMLDivElement>(null)
   const turnstileWidgetIdRef = useRef<string | null>(null)
 
-  // Prefill logged-in user details once
+  // Prefill logged-in user details ONLY for the contact review modal
   useEffect(() => {
     let active = true
     getContactPrefillProfileAction()
@@ -290,15 +286,17 @@ export default function CalculatorPage() {
   // Seller calculations (accurate, month-based, capped at paidAmount)
   const contractPrice = parseNumberInput(contractPriceStr)
   const paidAmount = parseNumberInput(paidAmountStr)
-  const monthsPaid = Math.min(
-    120,
-    Math.max(1, Math.round(Number(monthsPaidStr) || 12))
-  )
+  const parsedMonths = Math.round(Number(monthsPaidStr) || 0)
+  const monthsPaid = Math.min(120, Math.max(1, parsedMonths || 12))
 
   const isPaidExceedingContract =
     contractPrice > 0 && paidAmount > contractPrice
-  const hasValidSeller =
-    contractPrice > 0 && paidAmount > 0 && !isPaidExceedingContract
+  const canCalcSeller =
+    contractPrice > 0 &&
+    paidAmount > 0 &&
+    parsedMonths > 0 &&
+    !isPaidExceedingContract
+  const showSellerResults = sellerCalculated && canCalcSeller
 
   const rawMinPenalty = Math.round(contractPrice * (minPenaltyPct / 100))
   const rawMaxPenalty = Math.round(contractPrice * (maxPenaltyPct / 100))
@@ -309,22 +307,22 @@ export default function CalculatorPage() {
   const minRefund = Math.max(0, paidAmount - rawMaxPenalty)
   const maxRefund = Math.max(0, paidAmount - rawMinPenalty)
 
-  const isDangerZone = hasValidSeller && rawMaxPenalty >= paidAmount
+  const isDangerZone = showSellerResults && rawMaxPenalty >= paidAmount
   const lossPctOfPaid =
     paidAmount > 0
       ? Math.min(100, Math.round((effectiveMaxLoss / paidAmount) * 100))
       : 0
-  const cancelRecoveryPct = Math.max(0, 100 - lossPctOfPaid)
 
   // Buyer calculations (transparent 3% commission breakdown)
   const developerToday = parseNumberInput(developerTodayStr)
   const oldContract = parseNumberInput(oldContractStr)
-  const hasValidBuyer = developerToday > 0 && oldContract > 0
+  const canCalcBuyer = developerToday > 0 && oldContract > 0
+  const showBuyerResults = buyerCalculated && canCalcBuyer
 
   const rawMarketDiff = developerToday - oldContract
   const buyerCommission = Math.round(oldContract * (commissionPct / 100))
   const netBuyerGain = rawMarketDiff - buyerCommission
-  const hasPositiveBuyerGain = hasValidBuyer && netBuyerGain > 0
+  const hasPositiveBuyerGain = showBuyerResults && netBuyerGain > 0
   const buyerSavingPct =
     developerToday > 0 && netBuyerGain > 0
       ? Math.round((netBuyerGain / developerToday) * 100)
@@ -347,16 +345,23 @@ export default function CalculatorPage() {
     ? `https://wa.me/${siteWaDigits}?text=${encodeURIComponent(buyerWaMsg)}`
     : '/contact'
 
-  const handleReset = () => {
+  const handleClear = () => {
     if (mode === 'seller') {
-      setContractPriceStr(DEFAULT_SELLER_CONTRACT)
-      setPaidAmountStr(DEFAULT_SELLER_PAID)
-      setMonthsPaidStr(DEFAULT_SELLER_MONTHS)
+      setContractPriceStr('')
+      setPaidAmountStr('')
+      setMonthsPaidStr('')
+      setSellerCalculated(false)
     } else {
-      setDeveloperTodayStr(DEFAULT_BUYER_TODAY)
-      setOldContractStr(DEFAULT_BUYER_OLD)
+      setDeveloperTodayStr('')
+      setOldContractStr('')
+      setBuyerCalculated(false)
     }
   }
+
+  const hasAnyInput =
+    mode === 'seller'
+      ? Boolean(contractPriceStr || paidAmountStr || monthsPaidStr)
+      : Boolean(developerTodayStr || oldContractStr)
 
   const handlePrintPdfSummary = () => {
     if (typeof window === 'undefined') return
@@ -543,7 +548,7 @@ export default function CalculatorPage() {
                 key={badge}
                 className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.08] px-3.5 py-1.5 backdrop-blur-xs"
               >
-                <ShieldCheck className="size-3.5 text-[#2ee59d]" />
+                <ShieldCheck className="size-3.5 text-[#f2a516]" />
                 <span>{badge}</span>
               </span>
             ))}
@@ -584,31 +589,34 @@ export default function CalculatorPage() {
         <div className="mt-7 grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
           {/* عمود المدخلات */}
           <div className="rounded-[24px] border border-slate-200/90 bg-white p-5 shadow-xs sm:p-7 lg:col-span-5">
-            <div className="mb-5 flex items-center justify-between gap-2 border-b border-slate-100 pb-3.5">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#eaf8f2] px-3 py-1 text-[11px] font-extrabold text-[#007a5a]">
-                <span className="size-2 animate-pulse rounded-full bg-[#007a5a]" />
-                <span>{t.liveBadge}</span>
-              </span>
-
-              <button
-                type="button"
-                onClick={handleReset}
-                className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold text-slate-500 transition hover:bg-slate-100 hover:text-[#0f1d40]"
-              >
-                <RotateCcw className="size-3.5" />
-                <span>{t.resetExampleBtn}</span>
-              </button>
-            </div>
+            {hasAnyInput && (
+              <div className="mb-4 flex items-center justify-end">
+                <button
+                  type="button"
+                  onClick={handleClear}
+                  className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold text-slate-500 transition hover:bg-slate-100 hover:text-[#0f1d40]"
+                >
+                  <RotateCcw className="size-3.5" />
+                  <span>{locationModalT.clearBtn}</span>
+                </button>
+              </div>
+            )}
 
             {mode === 'seller' ? (
-              <div className="space-y-5 text-start">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  if (canCalcSeller) setSellerCalculated(true)
+                }}
+                className="space-y-5 text-start"
+              >
                 <div>
                   <label className="mb-2 block text-xs font-extrabold text-[#0f1d40] sm:text-sm">
                     {t.contractPriceLabel}{' '}
                     <span className="text-red-500">*</span>
                   </label>
-                  <div className="relative flex items-center">
-                    <span className="pointer-events-none absolute start-3.5 text-sm font-black text-slate-400">
+                  <div dir="ltr" className="relative flex items-center">
+                    <span className="pointer-events-none absolute left-3.5 text-sm font-black text-slate-400">
                       {cur}
                     </span>
                     <input
@@ -617,10 +625,10 @@ export default function CalculatorPage() {
                       dir="ltr"
                       placeholder="100,000"
                       value={contractPriceStr}
-                      onChange={(e) =>
+                      onChange={(e) => {
                         setContractPriceStr(formatNumberInput(e.target.value))
-                      }
-                      className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/40 px-10 text-base font-bold text-[#0f1d40] tabular-nums transition focus:border-[#007a5a] focus:bg-white focus:outline-none"
+                      }}
+                      className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/40 pr-4 pl-9 text-base font-bold text-[#0f1d40] tabular-nums transition focus:border-[#007a5a] focus:bg-white focus:outline-none"
                     />
                   </div>
                   {getAmountHint(contractPrice) && (
@@ -637,8 +645,8 @@ export default function CalculatorPage() {
                   <label className="mb-2 block text-xs font-extrabold text-[#0f1d40] sm:text-sm">
                     {t.paidSoFarLabel} <span className="text-red-500">*</span>
                   </label>
-                  <div className="relative flex items-center">
-                    <span className="pointer-events-none absolute start-3.5 text-sm font-black text-slate-400">
+                  <div dir="ltr" className="relative flex items-center">
+                    <span className="pointer-events-none absolute left-3.5 text-sm font-black text-slate-400">
                       {cur}
                     </span>
                     <input
@@ -647,10 +655,10 @@ export default function CalculatorPage() {
                       dir="ltr"
                       placeholder="25,000"
                       value={paidAmountStr}
-                      onChange={(e) =>
+                      onChange={(e) => {
                         setPaidAmountStr(formatNumberInput(e.target.value))
-                      }
-                      className={`h-12 w-full rounded-xl border px-10 text-base font-bold text-[#0f1d40] tabular-nums transition focus:bg-white focus:outline-none ${
+                      }}
+                      className={`h-12 w-full rounded-xl border pr-4 pl-9 text-base font-bold text-[#0f1d40] tabular-nums transition focus:bg-white focus:outline-none ${
                         isPaidExceedingContract
                           ? 'border-red-500 bg-red-50/30'
                           : 'border-slate-200 bg-slate-50/40 focus:border-[#007a5a]'
@@ -678,7 +686,7 @@ export default function CalculatorPage() {
                   <label className="mb-2 block text-xs font-extrabold text-[#0f1d40] sm:text-sm">
                     {t.monthsPaidLabel} <span className="text-red-500">*</span>
                   </label>
-                  <div className="relative flex items-center">
+                  <div dir="ltr" className="relative flex items-center">
                     <input
                       type="number"
                       min={1}
@@ -687,14 +695,14 @@ export default function CalculatorPage() {
                       placeholder="18"
                       value={monthsPaidStr}
                       onChange={(e) => setMonthsPaidStr(e.target.value)}
-                      className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/40 px-4 pe-16 text-base font-bold text-[#0f1d40] tabular-nums transition focus:border-[#007a5a] focus:bg-white focus:outline-none"
+                      className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/40 pr-16 pl-4 text-base font-bold text-[#0f1d40] tabular-nums transition focus:border-[#007a5a] focus:bg-white focus:outline-none"
                     />
-                    <span className="pointer-events-none absolute end-3.5 text-xs font-bold text-slate-400">
+                    <span className="pointer-events-none absolute right-3.5 text-xs font-bold text-slate-400">
                       {t.monthUnit}
                     </span>
                   </div>
 
-                  {/* أزرار اختيار سريع بالشهور (مخصصة لسوق جورجيا) */}
+                  {/* أزرار اختيار سريع بالشهور (سوق جورجيا) */}
                   <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                     <span className="text-[11px] font-semibold text-slate-400">
                       {t.quickMonthsLabel}
@@ -722,16 +730,34 @@ export default function CalculatorPage() {
                     {t.monthsPaidHint}
                   </p>
                 </div>
-              </div>
+
+                <button
+                  type="submit"
+                  disabled={!canCalcSeller}
+                  className={`h-12 w-full rounded-full text-sm font-extrabold text-white transition ${
+                    canCalcSeller
+                      ? 'bg-gradient-to-r from-[#f2a516] to-[#e06d10] shadow-[0_8px_20px_rgba(242,140,22,0.3)] hover:brightness-105'
+                      : 'cursor-not-allowed bg-slate-300 text-slate-500'
+                  }`}
+                >
+                  {t.calcOwnerBtn}
+                </button>
+              </form>
             ) : (
-              <div className="space-y-5 text-start">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  if (canCalcBuyer) setBuyerCalculated(true)
+                }}
+                className="space-y-5 text-start"
+              >
                 <div>
                   <label className="mb-2 block text-xs font-extrabold text-[#0f1d40] sm:text-sm">
                     {t.devPriceTodayLabel}{' '}
                     <span className="text-red-500">*</span>
                   </label>
-                  <div className="relative flex items-center">
-                    <span className="pointer-events-none absolute start-3.5 text-sm font-black text-slate-400">
+                  <div dir="ltr" className="relative flex items-center">
+                    <span className="pointer-events-none absolute left-3.5 text-sm font-black text-slate-400">
                       {cur}
                     </span>
                     <input
@@ -743,7 +769,7 @@ export default function CalculatorPage() {
                       onChange={(e) =>
                         setDeveloperTodayStr(formatNumberInput(e.target.value))
                       }
-                      className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/40 px-10 text-base font-bold text-[#0f1d40] tabular-nums transition focus:border-[#007a5a] focus:bg-white focus:outline-none"
+                      className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/40 pr-4 pl-9 text-base font-bold text-[#0f1d40] tabular-nums transition focus:border-[#007a5a] focus:bg-white focus:outline-none"
                     />
                   </div>
                   {getAmountHint(developerToday) && (
@@ -761,8 +787,8 @@ export default function CalculatorPage() {
                     {t.oldContractPriceLabel}{' '}
                     <span className="text-red-500">*</span>
                   </label>
-                  <div className="relative flex items-center">
-                    <span className="pointer-events-none absolute start-3.5 text-sm font-black text-slate-400">
+                  <div dir="ltr" className="relative flex items-center">
+                    <span className="pointer-events-none absolute left-3.5 text-sm font-black text-slate-400">
                       {cur}
                     </span>
                     <input
@@ -774,7 +800,7 @@ export default function CalculatorPage() {
                       onChange={(e) =>
                         setOldContractStr(formatNumberInput(e.target.value))
                       }
-                      className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/40 px-10 text-base font-bold text-[#0f1d40] tabular-nums transition focus:border-[#007a5a] focus:bg-white focus:outline-none"
+                      className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/40 pr-4 pl-9 text-base font-bold text-[#0f1d40] tabular-nums transition focus:border-[#007a5a] focus:bg-white focus:outline-none"
                     />
                   </div>
                   {getAmountHint(oldContract) && (
@@ -786,13 +812,25 @@ export default function CalculatorPage() {
                     {t.oldContractPriceHint}
                   </p>
                 </div>
-              </div>
+
+                <button
+                  type="submit"
+                  disabled={!canCalcBuyer}
+                  className={`h-12 w-full rounded-full text-sm font-extrabold text-white transition ${
+                    canCalcBuyer
+                      ? 'bg-gradient-to-r from-[#f2a516] to-[#e06d10] shadow-[0_8px_20px_rgba(242,140,22,0.3)] hover:brightness-105'
+                      : 'cursor-not-allowed bg-slate-300 text-slate-500'
+                  }`}
+                >
+                  {t.calcBuyerBtn}
+                </button>
+              </form>
             )}
 
-            {/* زر تحميل ملخص الحسبة كـ PDF */}
-            {((mode === 'seller' && hasValidSeller) ||
-              (mode === 'buyer' && hasValidBuyer)) && (
-              <div className="mt-6 border-t border-slate-100 pt-4">
+            {/* زر تحميل ملخص الحسبة يظهر فقط بعد الحساب */}
+            {((mode === 'seller' && showSellerResults) ||
+              (mode === 'buyer' && showBuyerResults)) && (
+              <div className="mt-5 border-t border-slate-100 pt-4">
                 <button
                   type="button"
                   onClick={handlePrintPdfSummary}
@@ -808,9 +846,11 @@ export default function CalculatorPage() {
           {/* عمود النتائج */}
           <div className="lg:col-span-7">
             {mode === 'seller' ? (
-              !hasValidSeller ? (
-                <div className="flex min-h-[340px] flex-col items-center justify-center gap-3 rounded-[24px] border border-dashed border-slate-300 bg-white/75 p-8 text-center">
-                  <Calculator className="size-9 text-slate-300" />
+              !showSellerResults ? (
+                <div className="flex min-h-[340px] flex-col items-center justify-center gap-3 rounded-[24px] border border-dashed border-slate-300 bg-white/80 p-8 text-center">
+                  <div className="flex size-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+                    <Calculator className="size-6" />
+                  </div>
                   <p className="max-w-sm text-xs font-semibold leading-relaxed text-slate-500 sm:text-sm">
                     {isPaidExceedingContract
                       ? t.paidExceedsContractError
@@ -921,7 +961,7 @@ export default function CalculatorPage() {
                         </div>
                       </div>
 
-                      {/* شريط بصري لنسبة الخسارة */}
+                      {/* شريط بصري دقيق لنسبة الخسارة */}
                       <div className="mt-4 rounded-xl bg-rose-50/75 p-3">
                         <div className="flex items-center justify-between text-[11px] font-bold text-rose-700">
                           <span>{t.lossPctOfPaidLabel}</span>
@@ -932,14 +972,14 @@ export default function CalculatorPage() {
                         <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-rose-200/70">
                           <div
                             className="h-full rounded-full bg-rose-500 transition-all duration-500"
-                            style={{ width: `${cancelRecoveryPct}%` }}
+                            style={{ width: `${lossPctOfPaid}%` }}
                           />
                         </div>
                       </div>
                     </div>
 
                     {/* سيناريو التنازل عبر DualDealz */}
-                    <div className="flex flex-col justify-between rounded-[22px] border-2 border-[#2ee59d] bg-white p-5 shadow-sm">
+                    <div className="flex flex-col justify-between rounded-[22px] border-2 border-[#f2a516] bg-white p-5 shadow-sm">
                       <div>
                         <div className="flex items-center justify-between gap-2">
                           <h3 className="text-sm font-black text-[#0f1d40]">
@@ -1031,28 +1071,30 @@ export default function CalculatorPage() {
                           setRevSuccessRef(null)
                           setReviewOpen(true)
                         }}
-                        className="inline-flex h-10.5 items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 text-xs font-bold text-white backdrop-blur-xs transition hover:border-[#f2a516]/60 hover:bg-white/15"
+                        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-center text-xs font-bold leading-snug text-white backdrop-blur-xs transition hover:border-[#f2a516]/60 hover:bg-white/15"
                       >
                         <FileSearch className="size-4 shrink-0 text-[#f2a516]" />
-                        <span className="truncate">{t.reviewContractBtn}</span>
+                        <span>{t.reviewContractBtn}</span>
                       </button>
 
                       <a
                         href={sellerWaHref}
                         target={siteWaDigits ? '_blank' : undefined}
                         rel={siteWaDigits ? 'noreferrer' : undefined}
-                        className="inline-flex h-10.5 items-center justify-center gap-2 rounded-xl border border-emerald-400/30 bg-[#007a5a]/90 px-4 text-xs font-bold text-white transition hover:bg-[#007a5a]"
+                        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-emerald-400/30 bg-[#007a5a]/90 px-4 py-2 text-center text-xs font-bold leading-snug text-white transition hover:bg-[#007a5a]"
                       >
                         <MessageCircle className="size-4 shrink-0" />
-                        <span className="truncate">{t.whatsappDirectBtn}</span>
+                        <span>{t.whatsappDirectBtn}</span>
                       </a>
                     </div>
                   </div>
                 </div>
               )
-            ) : !hasValidBuyer ? (
-              <div className="flex min-h-[340px] flex-col items-center justify-center gap-3 rounded-[24px] border border-dashed border-slate-300 bg-white/75 p-8 text-center">
-                <TrendingUp className="size-9 text-slate-300" />
+            ) : !showBuyerResults ? (
+              <div className="flex min-h-[340px] flex-col items-center justify-center gap-3 rounded-[24px] border border-dashed border-slate-300 bg-white/80 p-8 text-center">
+                <div className="flex size-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+                  <TrendingUp className="size-6" />
+                </div>
                 <p className="max-w-sm text-xs font-semibold leading-relaxed text-slate-500 sm:text-sm">
                   {t.buyerEmptyPrompt}
                 </p>
@@ -1070,7 +1112,7 @@ export default function CalculatorPage() {
                     </p>
                   </div>
                 ) : (
-                  <div className="rounded-[22px] border-2 border-[#2ee59d] bg-white p-6 shadow-sm">
+                  <div className="rounded-[22px] border-2 border-[#f2a516] bg-white p-6 shadow-sm">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-xs font-extrabold text-slate-500 sm:text-sm">
                         {t.dayOneGainLabel}
@@ -1162,19 +1204,19 @@ export default function CalculatorPage() {
                   <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                     <Link
                       href={`/buy?budget=${oldContract}`}
-                      className="inline-flex h-10.5 items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 text-xs font-bold text-white transition hover:border-[#f2a516]/60 hover:bg-white/15"
+                      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-center text-xs font-bold leading-snug text-white transition hover:border-[#f2a516]/60 hover:bg-white/15"
                     >
-                      <span className="truncate">{t.registerBuyerBtn}</span>
+                      <span>{t.registerBuyerBtn}</span>
                     </Link>
 
                     <a
                       href={buyerWaHref}
                       target={siteWaDigits ? '_blank' : undefined}
                       rel={siteWaDigits ? 'noreferrer' : undefined}
-                      className="inline-flex h-10.5 items-center justify-center gap-2 rounded-xl border border-emerald-400/30 bg-[#007a5a]/90 px-4 text-xs font-bold text-white transition hover:bg-[#007a5a]"
+                      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-emerald-400/30 bg-[#007a5a]/90 px-4 py-2 text-center text-xs font-bold leading-snug text-white transition hover:bg-[#007a5a]"
                     >
                       <MessageCircle className="size-4 shrink-0" />
-                      <span className="truncate">
+                      <span>
                         {contactT.whatsappCta || contactT.whatsappTitle}
                       </span>
                     </a>

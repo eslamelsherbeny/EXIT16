@@ -3573,7 +3573,7 @@
       "emailAdminNoteIntro": "შემოწმების გუნდმა დაამატა შენიშვნა თქვენს ობიექტზე:",
       "notifWaDocsVerifiedTitle": "✅ დოკუმენტები დადასტურდა WhatsApp-ით",
       "notifWaDocsVerifiedMsg": "გუნდმა დაადასტურა თქვენი ობიექტის დოკუმენტების შემოწმება WhatsApp-ით.",
-      "fileTooLargeError": "ფაილის ზომა აღემატება დასაშვებ ლიმიტს (12 მბ).",
+      "fileTooLargeError": "ფაილის ზომა აღემატება დასაშვებ ლიმიტს (10 მბ).",
       "storageUploadError": "ფაილის ატვირთვა ვერ მოხერხდა. შეამოწმეთ Supabase Storage-ის უფლებები.",
       "missingFileOrUrlError": "აირჩიეთ ფაილი ან შეიყვანეთ ბმული.",
       "boostUnitNotPublishedError": "VIP პაკეტის ჩართვა შეუძლებელია ობიექტის გამოქვეყნებამდე.",
@@ -3670,6 +3670,14 @@
       "reviewMonthsPaidLabel": "გადახდის ვადა",
       "reviewMonthsUnit": "თვე",
       "reviewSuccessMsg": "კონტრაქტის შემოწმების მოთხოვნა მიღებულია. ჩვენი გუნდი მალე დაგიკავშირდებათ."
+    },
+    "storage": {
+      "invalidFileSize": "ფაილის ზომა უნდა იყოს 1 ბაიტიდან 10 მბ-მდე.",
+      "unsupportedFileType": "ფაილის ფორმატი მხარდაჭერილი არ არის.",
+      "invalidContentType": "ფაილის ტიპი არასწორია.",
+      "tooManyUploads": "ძალიან ბევრი ატვირთვა. გთხოვთ დაელოდოთ რამდენიმე წუთი.",
+      "unauthorizedUpload": "ფაილის ატვირთვის უფლება შეზღუდულია.",
+      "uploadPrepareFailed": "ფაილის ატვირთვის მომზადება ვერ მოხერხდა, სცადეთ თავიდან."
     }
   },
   "admin": {

@@ -17,7 +17,18 @@ const ALLOWED_DOC_KEY_SET = new Set<string>(REQUIRED_DOC_KEYS)
 const SAFE_PRIVATE_DOC_PATH_REGEX =
   /^documents\/[a-zA-Z0-9_-]{4,64}\/[a-zA-Z0-9._-]{4,120}$/
 
-function sanitizePrivateDocumentProxyUrl(rawUrl: unknown): string | null {
+export type DocOwnershipContext = {
+  isStaff?: boolean
+  allowedDocFolders?: Set<string>
+}
+
+function sanitizePrivateDocumentProxyUrl(
+  rawUrl: unknown,
+  opts?: {
+    prevUrl?: string
+    ownership?: DocOwnershipContext
+  }
+): string | null {
   const clean = String(rawUrl || '').trim()
   if (!clean.startsWith('/api/storage/document?')) return null
 
@@ -33,7 +44,24 @@ function sanitizePrivateDocumentProxyUrl(rawUrl: unknown): string | null {
     ) {
       return null
     }
-    return `/api/storage/document?path=${encodeURIComponent(docPath)}`
+
+    const normalizedUrl = `/api/storage/document?path=${encodeURIComponent(docPath)}`
+
+    // التحقق من ملكية مجلد المستند لمنع ربط مستندات مستخدم آخر
+    if (opts?.ownership && !opts.ownership.isStaff) {
+      const isSameAsPrev =
+        Boolean(opts.prevUrl) &&
+        (opts.prevUrl === normalizedUrl || opts.prevUrl === clean)
+
+      if (!isSameAsPrev) {
+        const folderId = docPath.split('/')[1]
+        if (!opts.ownership.allowedDocFolders?.has(folderId)) {
+          return null
+        }
+      }
+    }
+
+    return normalizedUrl
   } catch {
     return null
   }
@@ -77,9 +105,15 @@ function sanitizeSafeHttpUrl(
   }
 }
 
-function sanitizeSafeDocumentUrl(rawUrl: unknown): string | null {
+function sanitizeSafeDocumentUrl(
+  rawUrl: unknown,
+  opts?: {
+    prevUrl?: string
+    ownership?: DocOwnershipContext
+  }
+): string | null {
   return (
-    sanitizePrivateDocumentProxyUrl(rawUrl) ||
+    sanitizePrivateDocumentProxyUrl(rawUrl, opts) ||
     sanitizeSafeHttpUrl(rawUrl, { requireSupabaseStorage: true })
   )
 }
@@ -215,7 +249,8 @@ export function checkUnitHasCompleteMediaAndDetails(
 export function buildUnitPayloadWithMetaBackup(
   formData: FormData,
   existingDocuments?: Record<string, any> | null,
-  existingCode?: string | null
+  existingCode?: string | null,
+  docOwnership?: DocOwnershipContext
 ) {
   const existingMeta =
     existingDocuments &&
@@ -237,7 +272,7 @@ export function buildUnitPayloadWithMetaBackup(
     }
   }
 
-  // قراءة المستندات الـ 4 المسموح بها فقط ومنع حقن __unit_meta أو روابط خارجية خبيثة
+  // قراءة المستندات الـ 4 المسموح بها فقط ومنع حقن __unit_meta أو مسارات تخص مستخدمين آخرين
   const rawDocsJson = text(formData, 'documents_json')
   if (rawDocsJson) {
     try {
@@ -249,10 +284,16 @@ export function buildUnitPayloadWithMetaBackup(
           if (!ALLOWED_DOC_KEY_SET.has(normalizedKey)) continue
           if (!entry || typeof entry !== 'object') continue
 
-          const safeDocUrl = sanitizeSafeDocumentUrl((entry as any).url)
+          const prevEntry = parsedDocuments[normalizedKey]
+          const safeDocUrl = sanitizeSafeDocumentUrl((entry as any).url, {
+            prevUrl:
+              prevEntry && typeof prevEntry === 'object'
+                ? String(prevEntry.url || '')
+                : undefined,
+            ownership: docOwnership,
+          })
           if (!safeDocUrl) continue
 
-          const prevEntry = parsedDocuments[normalizedKey]
           const isUnchangedUrl =
             prevEntry &&
             typeof prevEntry === 'object' &&

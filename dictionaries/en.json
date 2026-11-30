@@ -3573,7 +3573,7 @@
       "emailAdminNoteIntro": "Our review team added a note to your unit:",
       "notifWaDocsVerifiedTitle": "✅ Your Unit Documents Were Verified via WhatsApp",
       "notifWaDocsVerifiedMsg": "Our review team confirmed receiving and verifying your unit documents via WhatsApp.",
-      "fileTooLargeError": "File size exceeds the maximum allowed limit (12 MB).",
+      "fileTooLargeError": "File size exceeds the maximum allowed limit (10 MB).",
       "storageUploadError": "Could not upload file to storage. Check Supabase Storage Bucket permissions.",
       "missingFileOrUrlError": "Please select a file or enter a document URL.",
       "boostUnitNotPublishedError": "Cannot activate boost before approving and publishing the unit on the marketplace first.",
@@ -3670,6 +3670,14 @@
       "reviewMonthsPaidLabel": "Paid Duration",
       "reviewMonthsUnit": "months",
       "reviewSuccessMsg": "Your contract review request was received. Our team will reach out shortly."
+    },
+    "storage": {
+      "invalidFileSize": "File size must be between 1 byte and 10 MB.",
+      "unsupportedFileType": "Unsupported file type.",
+      "invalidContentType": "Invalid file content type.",
+      "tooManyUploads": "Too many uploads. Please wait a few minutes and try again.",
+      "unauthorizedUpload": "Unauthorized upload request.",
+      "uploadPrepareFailed": "Could not prepare file upload right now. Please try again."
     }
   },
   "admin": {

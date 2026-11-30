@@ -59,8 +59,20 @@ export type { OfferRecord, OfferStatusType }
 
 const UUID_REGEX =
   /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/
+const SAFE_EMAIL_REGEX = /^[^\s@%*]+@[^\s@%*]+\.[^\s@%*]+$/
 const ALLOWED_READINESS = new Set(['48h', '1_week', '2_weeks'])
 const ALLOWED_PAYMENT_METHODS = new Set(['bank_check', 'bank_transfer'])
+const UNAVAILABLE_UNIT_STATUSES = new Set([
+  'sold',
+  'deleted_by_seller',
+  'paused_by_seller',
+  'paused_by_admin',
+  'paused_deletion',
+  'pending',
+  'under_review',
+  'rejected',
+  'draft_unverified',
+])
 
 const offerSubmitRateMap = new Map<string, { count: number; resetAt: number }>()
 
@@ -74,6 +86,10 @@ function checkOfferRateLimit(key: string, maxRequests = 12): boolean {
   if (rec.count >= maxRequests) return false
   rec.count += 1
   return true
+}
+
+function escapeLikePattern(val: string): string {
+  return val.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_')
 }
 
 function cleanPlainInput(val: unknown, maxLen = 180): string {
@@ -475,7 +491,7 @@ export async function submitBuyerOfferAction(payload: {
       if (
         !cleanGuestName ||
         cleanGuestName.length < 2 ||
-        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanGuestEmail)
+        !SAFE_EMAIL_REGEX.test(cleanGuestEmail)
       ) {
         return { success: false, error: oDict.errLoginRequired }
       }
@@ -495,76 +511,7 @@ export async function submitBuyerOfferAction(payload: {
       cleanGuestPhone = phoneCheck.e164
     }
 
-    if (!sessionId && cleanGuestPhone && cleanGuestEmail) {
-      const phoneTail = cleanGuestPhone.replace(/\D/g, '').slice(-8)
-      const [{ data: existingByEmail }, { data: existingByPhone }] =
-        await Promise.all([
-          supabase
-            .from('users')
-            .select('id')
-            .ilike('email', cleanGuestEmail)
-            .limit(1)
-            .maybeSingle(),
-          phoneTail.length >= 8
-            ? supabase
-                .from('users')
-                .select('id')
-                .ilike('phone', `%${phoneTail}`)
-                .limit(1)
-                .maybeSingle()
-            : Promise.resolve({ data: null }),
-        ])
-
-      if (existingByEmail) {
-        return {
-          success: false,
-          error: authDict.emailExists,
-        }
-      }
-      if (existingByPhone) {
-        return {
-          success: false,
-          error: authDict.phoneExists,
-        }
-      }
-
-      const autoPass =
-        cleanGuestPassword.length >= 8
-          ? cleanGuestPassword
-          : randomBytes(12).toString('hex')
-      const passHash = hashOfferPassword(autoPass)
-      setupPasswordToken = randomBytes(24).toString('hex')
-
-      const { data: createdUser } = await supabase
-        .from('users')
-        .insert({
-          name: cleanGuestName,
-          phone: cleanGuestPhone,
-          email: cleanGuestEmail,
-          password_hash: passHash,
-          country: 'GE',
-          role: 'user',
-          status: 'active',
-          is_verified: false,
-          otp_code: setupPasswordToken,
-          otp_expiry: new Date(
-            Date.now() + 7 * 24 * 60 * 60 * 1000
-          ).toISOString(),
-        })
-        .select(
-          'id, name, email, phone, role, status, is_verified, password_hash'
-        )
-        .maybeSingle()
-
-      if (createdUser) {
-        buyerUser = createdUser
-        sessionId = String(createdUser.id)
-        accountCreatedNow = true
-        await setBuyerSessionCookie(sessionId, passHash)
-        await saveUserPreferredLocale(supabase, sessionId, locale)
-      }
-    }
-
+    // 1. فحص الوحدة والحالة والسعر أولاً قبل إنشاء أي حساب ضيف
     const { data: unit } = await supabase
       .from('sell_requests')
       .select('*')
@@ -593,19 +540,7 @@ export async function submitBuyerOfferAction(payload: {
     }
 
     const cleanUnitStatus = String(unit.status || '').trim().toLowerCase()
-    if (
-      [
-        'sold',
-        'deleted_by_seller',
-        'paused_by_seller',
-        'paused_by_admin',
-        'paused_deletion',
-        'pending',
-        'under_review',
-        'rejected',
-        'draft_unverified',
-      ].includes(cleanUnitStatus)
-    ) {
+    if (UNAVAILABLE_UNIT_STATUSES.has(cleanUnitStatus)) {
       return { success: false, error: oDict.errUnitAlreadyLocked }
     }
 
@@ -714,6 +649,85 @@ export async function submitBuyerOfferAction(payload: {
     const finalOfferedCash = guardrails.allowNegotiation
       ? Math.min(requiredPaidCash, cleanOfferedCash)
       : requiredPaidCash
+
+    // 2. إنشاء حساب الضيف فقط بعد التأكد من صحة كل شروط الوحدة والعرض
+    if (!sessionId && cleanGuestPhone && cleanGuestEmail) {
+      const phoneTail = cleanGuestPhone.replace(/\D/g, '').slice(-8)
+      const [{ data: emailCandidates }, { data: phoneCandidates }] =
+        await Promise.all([
+          supabase
+            .from('users')
+            .select('id, email')
+            .ilike('email', escapeLikePattern(cleanGuestEmail))
+            .limit(5),
+          phoneTail.length >= 8
+            ? supabase
+                .from('users')
+                .select('id, phone')
+                .ilike('phone', `%${phoneTail}`)
+                .limit(5)
+            : Promise.resolve({ data: [] }),
+        ])
+
+      const existingByEmail = (emailCandidates || []).find(
+        (u: any) =>
+          String(u.email || '').trim().toLowerCase() === cleanGuestEmail
+      )
+      const existingByPhone = (phoneCandidates || []).find((u: any) =>
+        String(u.phone || '')
+          .replace(/\D/g, '')
+          .endsWith(phoneTail)
+      )
+
+      if (existingByEmail) {
+        return {
+          success: false,
+          error: authDict.emailExists,
+        }
+      }
+      if (existingByPhone) {
+        return {
+          success: false,
+          error: authDict.phoneExists,
+        }
+      }
+
+      const autoPass =
+        cleanGuestPassword.length >= 8
+          ? cleanGuestPassword
+          : randomBytes(12).toString('hex')
+      const passHash = hashOfferPassword(autoPass)
+      setupPasswordToken = randomBytes(24).toString('hex')
+
+      const { data: createdUser } = await supabase
+        .from('users')
+        .insert({
+          name: cleanGuestName,
+          phone: cleanGuestPhone,
+          email: cleanGuestEmail,
+          password_hash: passHash,
+          country: 'GE',
+          role: 'user',
+          status: 'active',
+          is_verified: false,
+          otp_code: setupPasswordToken,
+          otp_expiry: new Date(
+            Date.now() + 7 * 24 * 60 * 60 * 1000
+          ).toISOString(),
+        })
+        .select(
+          'id, name, email, phone, role, status, is_verified, password_hash'
+        )
+        .maybeSingle()
+
+      if (createdUser) {
+        buyerUser = createdUser
+        sessionId = String(createdUser.id)
+        accountCreatedNow = true
+        await setBuyerSessionCookie(sessionId, passHash)
+        await saveUserPreferredLocale(supabase, sessionId, locale)
+      }
+    }
 
     let activeLead: any = null
     if (sessionId) {
@@ -1246,9 +1260,17 @@ export async function respondToOfferBySellerAction(payload: {
 
     const normalizedCurrent = normalizeOfferRecord(offer)
 
+    // منع البائع من إلغاء صفقة مقبولة بالفعل بدون تدخل الإدارة
+    if (normalizedCurrent.status === 'accepted') {
+      return {
+        success: false,
+        error: oDict.errCannotCancelAcceptedDeal || oDict.errStaleOfferState,
+      }
+    }
+
     if (
       payload.decision === 'reject'
-        ? !['pending_seller', 'counter_offered', 'accepted'].includes(
+        ? !['pending_seller', 'counter_offered'].includes(
             normalizedCurrent.status
           )
         : normalizedCurrent.status !== 'pending_seller'
@@ -1271,7 +1293,7 @@ export async function respondToOfferBySellerAction(payload: {
     }
 
     const unitSt = String(unit.status || '').trim().toLowerCase()
-    if (unitSt === 'sold' || unitSt === 'deleted_by_seller') {
+    if (UNAVAILABLE_UNIT_STATUSES.has(unitSt)) {
       return { success: false, error: oDict.errUnitAlreadyLocked }
     }
 
@@ -1433,15 +1455,10 @@ export async function respondToOfferBySellerAction(payload: {
         }).catch(() => {})
       }
     } else if (payload.decision === 'reject') {
-      const wasAccepted = offer.status === 'accepted'
       await supabase
         .from('property_offers')
         .update({ status: 'rejected', updated_at: new Date().toISOString() })
         .eq('id', offer.id)
-
-      if (wasAccepted) {
-        await unfreezeBuyerPausedOffers(supabase, offer)
-      }
 
       const { data: remainingOffers } = await supabase
         .from('property_offers')
@@ -1449,25 +1466,13 @@ export async function respondToOfferBySellerAction(payload: {
         .eq('property_id', unit.id)
         .in('status', ['pending_seller', 'counter_offered', 'accepted'])
 
-      const stillHasAccepted = (remainingOffers || []).some(
-        (r: any) => r.status === 'accepted'
-      )
-
       if (!remainingOffers || remainingOffers.length === 0) {
-        if (
-          unit.status === 'offer_received' ||
-          unit.status === 'transferring'
-        ) {
+        if (unit.status === 'offer_received') {
           await supabase
             .from('sell_requests')
             .update({ status: 'active' })
             .eq('id', unit.id)
         }
-      } else if (!stillHasAccepted && unit.status === 'transferring') {
-        await supabase
-          .from('sell_requests')
-          .update({ status: 'offer_received' })
-          .eq('id', unit.id)
       }
     }
 
@@ -1526,16 +1531,7 @@ export async function respondToCounterOfferByBuyerAction(payload: {
       .maybeSingle()
 
     const unitSt = String(unit?.status || '').trim().toLowerCase()
-    if (
-      !unit ||
-      [
-        'sold',
-        'transferring',
-        'deleted_by_seller',
-        'paused_by_seller',
-        'paused_by_admin',
-      ].includes(unitSt)
-    ) {
+    if (!unit || unitSt === 'transferring' || UNAVAILABLE_UNIT_STATUSES.has(unitSt)) {
       return { success: false, error: oDict.errUnitAlreadyLocked }
     }
 
@@ -1802,6 +1798,7 @@ export async function adminManageOfferLifecycleAction(payload: {
 
     if (!unit) return { success: false, error: oDict.errUnitNotFound }
 
+    const unitSt = String(unit.status || '').trim().toLowerCase()
     const projectTitle = sanitizeGeorgiaProjectTitle(unit.project_name)
 
     const cleanDiffs = Array.isArray(offer.diff_reasons)
@@ -1816,6 +1813,10 @@ export async function adminManageOfferLifecycleAction(payload: {
       : []
 
     if (payload.action === 'approve_to_seller') {
+      if (UNAVAILABLE_UNIT_STATUSES.has(unitSt) || unitSt === 'transferring') {
+        return { success: false, error: oDict.errUnitAlreadyLocked }
+      }
+
       const nextCash =
         payload.negotiatedCash &&
         Number.isFinite(Number(payload.negotiatedCash)) &&
@@ -1904,6 +1905,23 @@ export async function adminManageOfferLifecycleAction(payload: {
         } catch {}
       }
     } else if (payload.action === 'admin_accept_deal') {
+      if (UNAVAILABLE_UNIT_STATUSES.has(unitSt)) {
+        return { success: false, error: oDict.errUnitAlreadyLocked }
+      }
+
+      // منع قبول عرضين لنفس الوحدة في وقت واحد
+      const { data: otherAccepted } = await supabase
+        .from('property_offers')
+        .select('id')
+        .eq('property_id', unit.id)
+        .eq('status', 'accepted')
+        .neq('id', offer.id)
+        .limit(1)
+
+      if (otherAccepted && otherAccepted.length > 0) {
+        return { success: false, error: oDict.errUnitAlreadyLocked }
+      }
+
       const agreedCash =
         payload.negotiatedCash &&
         Number.isFinite(Number(payload.negotiatedCash)) &&
@@ -2008,6 +2026,10 @@ export async function adminManageOfferLifecycleAction(payload: {
         }).catch(() => {})
       }
     } else if (payload.action === 'reopen_unit_offers') {
+      if (unitSt === 'sold' || unitSt === 'deleted_by_seller') {
+        return { success: false, error: oDict.errUnitAlreadyLocked }
+      }
+
       await supabase
         .from('property_offers')
         .update({ status: 'rejected', updated_at: new Date().toISOString() })
@@ -2074,6 +2096,10 @@ export async function adminManageOfferLifecycleAction(payload: {
         }
       }
     } else if (payload.action === 'mark_unit_sold') {
+      if (unitSt === 'sold' || unitSt === 'deleted_by_seller') {
+        return { success: false, error: oDict.errUnitAlreadyLocked }
+      }
+
       await supabase
         .from('property_offers')
         .update({ status: 'accepted', updated_at: new Date().toISOString() })
@@ -2277,7 +2303,8 @@ export async function adminSendRecommendationAction(payload: {
       }
     }
 
-    if (unit.status === 'transferring' || unit.status === 'sold') {
+    const unitSt = String(unit.status || '').trim().toLowerCase()
+    if (unitSt === 'transferring' || UNAVAILABLE_UNIT_STATUSES.has(unitSt)) {
       return { success: false, error: oDict.errUnitAlreadyLocked }
     }
 
@@ -2421,7 +2448,8 @@ export async function adminSendBulkRecommendationsAction(payload: {
       return { success: false, error: oDict.errUnitNotFound, sentCount: 0 }
     }
 
-    if (unit.status === 'transferring' || unit.status === 'sold') {
+    const unitSt = String(unit.status || '').trim().toLowerCase()
+    if (unitSt === 'transferring' || UNAVAILABLE_UNIT_STATUSES.has(unitSt)) {
       return { success: false, error: oDict.errUnitAlreadyLocked, sentCount: 0 }
     }
 
@@ -2510,7 +2538,8 @@ export async function adminCreateOfficialOfferAction(payload: {
       }
     }
 
-    if (unit.status === 'transferring' || unit.status === 'sold') {
+    const unitSt = String(unit.status || '').trim().toLowerCase()
+    if (unitSt === 'transferring' || UNAVAILABLE_UNIT_STATUSES.has(unitSt)) {
       return { success: false, error: oDict.errUnitAlreadyLocked }
     }
 
@@ -2833,7 +2862,10 @@ export async function adminWithdrawPendingOfferAction(offerId: string) {
       .delete()
       .eq('id', offerId)
 
-    if (delErr) return { success: false, error: delErr.message }
+    if (delErr) {
+      console.error('adminWithdrawPendingOfferAction delete error:', delErr)
+      return { success: false, error: oDict.errSubmitFailed }
+    }
 
     try {
       await supabase
@@ -2860,10 +2892,11 @@ export async function adminWithdrawPendingOfferAction(offerId: string) {
 
     revalidateAllOfferPaths()
     return { success: true }
-  } catch (err: any) {
+  } catch (err) {
+    console.error('adminWithdrawPendingOfferAction error:', err)
     return {
       success: false,
-      error: err?.message || oDict.errSubmitFailed,
+      error: oDict.errSubmitFailed,
     }
   }
 }

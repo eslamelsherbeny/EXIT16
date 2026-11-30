@@ -1,11 +1,14 @@
 'use server'
 
+import { cookies } from 'next/headers'
+import { createHmac, timingSafeEqual } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import {
   ACTIVE_COUNTRY_CODE,
   formatPrimaryPhone,
   generateOrderRef,
   getFormsDict,
+  getSecret,
   getSupabase,
   getVerifiedSellerSession,
   normalizeEmail,
@@ -17,6 +20,7 @@ import { getCoordinatesForArea } from '@/lib/georgia-coordinates'
 import {
   buildUnitPayloadWithMetaBackup,
   checkUnitHasCompleteMediaAndDetails,
+  type DocOwnershipContext,
 } from '@/lib/sell-payload-builder'
 import { geocodeGeorgiaBuildingAction } from './georgia-geocode-action'
 import {
@@ -46,6 +50,71 @@ export type SubmitResult = {
   error?: string
   unitId?: string
   orderRef?: string
+}
+
+const UUID_REGEX =
+  /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/
+const DRAFT_COOKIE_NAME = 'sell_draft_upload_id'
+
+function isStaffRole(role?: string | null): boolean {
+  const clean = String(role || 'user').trim().toLowerCase()
+  return (
+    clean === 'owner' ||
+    clean === 'admin' ||
+    clean === 'moderator' ||
+    clean === 'sales'
+  )
+}
+
+function isUserPhoneVerified(user: any): boolean {
+  return (
+    Boolean(user?.phone_verified) ||
+    String(user?.otp_code || '').includes('PHONE_OK')
+  )
+}
+
+function parseSignedDraftFolderCookie(raw?: string): string | null {
+  if (!raw || !raw.includes('.')) return null
+  const [folderId, sig] = raw.split('.')
+  if (!folderId || !folderId.startsWith('draft_') || !sig) return null
+  const expected = createHmac('sha256', getSecret())
+    .update(`draft_folder:${folderId}`)
+    .digest('hex')
+    .slice(0, 24)
+  if (
+    sig.length !== expected.length ||
+    !timingSafeEqual(Buffer.from(sig), Buffer.from(expected))
+  ) {
+    return null
+  }
+  return folderId
+}
+
+async function buildDocOwnershipContext(
+  sessionUser: any,
+  unitId?: string | null
+): Promise<DocOwnershipContext> {
+  const isStaff = isStaffRole(sessionUser?.role)
+  const allowedDocFolders = new Set<string>()
+
+  if (sessionUser?.id) {
+    allowedDocFolders.add(
+      `user_${String(sessionUser.id).replace(/-/g, '').slice(0, 16)}`
+    )
+  }
+  if (unitId && UUID_REGEX.test(String(unitId).trim())) {
+    allowedDocFolders.add(String(unitId).trim())
+  }
+
+  try {
+    const cookieStore = await cookies()
+    const draftFolder = parseSignedDraftFolderCookie(
+      cookieStore.get(DRAFT_COOKIE_NAME)?.value
+    )
+    if (draftFolder) allowedDocFolders.add(draftFolder)
+  } catch {}
+
+  return { isStaff, allowedDocFolders }
 }
 
 function isValidGeorgiaCoord(lat: number, lng: number): boolean {
@@ -148,7 +217,13 @@ async function canModifySellUnit(
   unitId: string,
   sessionUser: any
 ): Promise<{ allowed: boolean; unit: any }> {
-  if (!unitId || !sessionUser?.id) return { allowed: false, unit: null }
+  if (
+    !unitId ||
+    !UUID_REGEX.test(String(unitId).trim()) ||
+    !sessionUser?.id
+  ) {
+    return { allowed: false, unit: null }
+  }
 
   const { data: unit } = await supabase
     .from('sell_requests')
@@ -158,12 +233,7 @@ async function canModifySellUnit(
 
   if (!unit) return { allowed: false, unit: null }
 
-  const role = String(sessionUser.role || 'user').trim().toLowerCase()
-  const isStaff =
-    role === 'owner' ||
-    role === 'admin' ||
-    role === 'moderator' ||
-    role === 'sales'
+  const isStaff = isStaffRole(sessionUser.role)
 
   if (
     !isStaff &&
@@ -180,13 +250,16 @@ async function canModifySellUnit(
     }
   }
 
+  // اشتراط توثيق فعلي للبريد أو الهاتف قبل ربط وحدة غير مربوطة بحساب
   const emailMatch =
     Boolean(sessionUser.is_verified) &&
     sessionUser.email &&
     unit.email &&
     String(sessionUser.email).trim().toLowerCase() ===
       String(unit.email).trim().toLowerCase()
+
   const phoneMatch =
+    isUserPhoneVerified(sessionUser) &&
     sessionUser.phone &&
     unit.phone &&
     String(sessionUser.phone).trim() === String(unit.phone).trim()
@@ -207,7 +280,9 @@ async function canModifySellUnit(
 
 export async function getAuthorizedUnitForEditAction(unitId: string) {
   try {
-    if (!unitId) return { allowed: false, unit: null }
+    if (!unitId || !UUID_REGEX.test(String(unitId).trim())) {
+      return { allowed: false, unit: null }
+    }
     const supabase = await getSupabase()
     const sessionUser = await getVerifiedSellerSession(supabase)
     if (!sessionUser) return { allowed: false, unit: null }
@@ -296,17 +371,19 @@ export async function saveSellProgress(
     const hideCad = text(formData, 'hide_cadastral')
 
     if (!targetUnitId) {
+      const docOwnership = await buildDocOwnershipContext(sessionUser, null)
       const newDraftPayload = buildUnitPayloadWithMetaBackup(
         formData,
         null,
-        null
+        null,
+        docOwnership
       )
       newDraftPayload.user_id = sessionUser.id
       newDraftPayload.name = text(formData, 'name') || sessionUser.name || ''
       newDraftPayload.phone =
         formatPrimaryPhone(text(formData, 'phone')) || sessionUser.phone || ''
       newDraftPayload.email =
-        normalizeEmail(text(formData, 'email')) || sessionUser.email || null
+        sessionUser.email || normalizeEmail(text(formData, 'email')) || null
       newDraftPayload.is_original_owner = true
       newDraftPayload.status = sessionUser.is_verified
         ? 'pending'
@@ -350,20 +427,48 @@ export async function saveSellProgress(
       targetUnitId,
       sessionUser
     )
-    if (!allowed) {
+    if (!allowed || !existingUnit) {
       return { success: false, error: msg.sessionExpired }
     }
 
-    const payload = buildUnitPayloadWithMetaBackup(
-      formData,
-      existingUnit?.documents,
-      existingUnit?.code
-    )
-    payload.user_id = existingUnit?.user_id || sessionUser.id
-
+    const isStaff = isStaffRole(sessionUser.role)
     const prevCleanStatus = String(existingUnit?.status || '')
       .trim()
       .toLowerCase()
+
+    // منع تعديل وحدة مقفولة بصفقة مقبولة أو مباعة عبر saveSellProgress
+    const { data: acceptedDealOnUnit } = await supabase
+      .from('property_offers')
+      .select('id')
+      .eq('property_id', targetUnitId)
+      .eq('status', 'accepted')
+      .limit(1)
+      .maybeSingle()
+
+    const isLockedByDeal =
+      prevCleanStatus === 'transferring' ||
+      prevCleanStatus === 'sold' ||
+      Boolean(acceptedDealOnUnit)
+
+    if (isLockedByDeal && !isStaff) {
+      return {
+        success: false,
+        error: msg.unitLockedByDeal || msg.saveProgressFailed,
+      }
+    }
+
+    const docOwnership = await buildDocOwnershipContext(
+      sessionUser,
+      targetUnitId
+    )
+    const payload = buildUnitPayloadWithMetaBackup(
+      formData,
+      existingUnit?.documents,
+      existingUnit?.code,
+      docOwnership
+    )
+    payload.user_id = existingUnit?.user_id || sessionUser.id
+
     const isAlreadyLiveOrReviewed = [
       'active',
       'approved',
@@ -377,6 +482,14 @@ export async function saveSellProgress(
 
     if (!sessionUser.is_verified && !isAlreadyLiveOrReviewed) {
       payload.status = 'draft_unverified'
+    } else if (
+      !isStaff &&
+      ['active', 'approved', 'published'].includes(prevCleanStatus)
+    ) {
+      // منع تمرير تعديلات غير مراجَعة على وحدة منشورة بالفعل
+      payload.status = 'pending'
+      payload.submission_type = 'edited_by_seller'
+      payload.last_seller_edit_at = new Date().toISOString()
     }
 
     payload.documents.__unit_meta = {
@@ -471,12 +584,7 @@ export async function submitSellRequest(
       const prevCleanStatus = String(prevUnit?.status || '')
         .trim()
         .toLowerCase()
-      const role = String(sessionUser.role || 'user').trim().toLowerCase()
-      const isStaff =
-        role === 'owner' ||
-        role === 'admin' ||
-        role === 'moderator' ||
-        role === 'sales'
+      const isStaff = isStaffRole(sessionUser.role)
 
       const { data: acceptedDealOnUnit } = await supabase
         .from('property_offers')
@@ -509,10 +617,15 @@ export async function submitSellRequest(
         activeOffersOnUnit && activeOffersOnUnit.length > 0
       )
 
+      const docOwnership = await buildDocOwnershipContext(
+        sessionUser,
+        existingUnitId
+      )
       const payload = buildUnitPayloadWithMetaBackup(
         formData,
         prevUnit?.documents,
-        prevUnit?.code
+        prevUnit?.code,
+        docOwnership
       )
       const completeness = checkUnitHasCompleteMediaAndDetails(payload)
 
@@ -530,9 +643,9 @@ export async function submitSellRequest(
         prevUnit.phone ||
         sessionUser.phone
       payload.email =
-        normalizeEmail(text(formData, 'email')) ||
         prevUnit.email ||
         sessionUser.email ||
+        normalizeEmail(text(formData, 'email')) ||
         null
       payload.is_original_owner = true
       payload.status = isLockedByDeal
@@ -625,14 +738,20 @@ export async function submitSellRequest(
       }
     }
 
-    const payload = buildUnitPayloadWithMetaBackup(formData, null, null)
+    const docOwnership = await buildDocOwnershipContext(sessionUser, null)
+    const payload = buildUnitPayloadWithMetaBackup(
+      formData,
+      null,
+      null,
+      docOwnership
+    )
     const completeness = checkUnitHasCompleteMediaAndDetails(payload)
 
     payload.name = text(formData, 'name') || sessionUser.name || ''
     payload.phone =
       formatPrimaryPhone(text(formData, 'phone')) || sessionUser.phone || ''
     payload.email =
-      normalizeEmail(text(formData, 'email')) || sessionUser.email || null
+      sessionUser.email || normalizeEmail(text(formData, 'email')) || null
     payload.is_original_owner = true
     payload.status = isSellerEmailVerified ? 'pending' : 'draft_unverified'
     payload.views_count = 1

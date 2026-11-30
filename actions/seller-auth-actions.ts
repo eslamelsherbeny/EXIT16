@@ -45,6 +45,17 @@ export type Step2AuthResponse = {
   error?: string
 }
 
+const UUID_REGEX =
+  /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/
+const SAFE_EMAIL_REGEX = /^[^\s@%*]+@[^\s@%*]+\.[^\s@%*]+$/
+const OTP_MAX_ATTEMPTS = 5
+const PASSWORD_CHECK_MAX_ATTEMPTS = 10
+
+const passwordCheckAttemptsMap = new Map<
+  string,
+  { count: number; resetAt: number }
+>()
+
 function isStaffRole(role?: string | null): boolean {
   const clean = String(role || 'user').trim().toLowerCase()
   return (
@@ -68,6 +79,119 @@ function escapeEmailHtml(val: unknown): string {
     .replace(/'/g, '&#39;')
 }
 
+function escapeLikePattern(val: string): string {
+  return val.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_')
+}
+
+function isSafeEmailFormat(email: string): boolean {
+  return Boolean(email) && email.length <= 160 && SAFE_EMAIL_REGEX.test(email)
+}
+
+function safeEqualString(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8')
+  const bufB = Buffer.from(b, 'utf8')
+  if (bufA.length !== bufB.length) return false
+  return timingSafeEqual(bufA, bufB)
+}
+
+// بحث آمن عن البريد يمنع Wildcard Injection مع دعم البريد المختلط الأحرف
+async function findUsersByExactEmail(
+  supabase: any,
+  rawEmail: string,
+  columns: string
+): Promise<any[]> {
+  const cleanEmail = normalizeEmail(rawEmail)
+  if (!isSafeEmailFormat(cleanEmail)) return []
+
+  const selectCols = columns.includes('email') ? columns : `${columns}, email`
+  const { data } = await supabase
+    .from('users')
+    .select(selectCols)
+    .ilike('email', escapeLikePattern(cleanEmail))
+    .order('created_at', { ascending: false })
+    .limit(5)
+
+  return (data || []).filter(
+    (u: any) => normalizeEmail(String(u.email || '')) === cleanEmail
+  )
+}
+
+// قراءة وتخزين كود OTP وعدد المحاولات بدون مسح علامة PHONE_OK
+function parseStoredOtpField(raw?: string | null): {
+  hasPhoneOk: boolean
+  otp: string
+  attempts: number
+} {
+  const str = String(raw || '').trim()
+  if (!str) return { hasPhoneOk: false, otp: '', attempts: 0 }
+
+  const tokens = str
+    .split('|')
+    .map((p) => p.trim())
+    .filter(Boolean)
+
+  let hasPhoneOk = false
+  let otp = ''
+  let attempts = 0
+
+  for (const tk of tokens) {
+    if (tk === 'PHONE_OK') {
+      hasPhoneOk = true
+    } else if (tk.startsWith('ATT:')) {
+      const n = Number(tk.slice(4))
+      if (Number.isFinite(n) && n > 0) attempts = Math.floor(n)
+    } else if (!otp) {
+      otp = tk
+    }
+  }
+
+  return { hasPhoneOk, otp, attempts }
+}
+
+function formatStoredOtpField(params: {
+  hasPhoneOk: boolean
+  otp?: string | null
+  attempts?: number
+}): string | null {
+  const parts: string[] = []
+  if (params.hasPhoneOk) parts.push('PHONE_OK')
+  const cleanOtp = String(params.otp || '').trim()
+  if (cleanOtp) {
+    parts.push(cleanOtp)
+    if (params.attempts && params.attempts > 0) {
+      parts.push(`ATT:${Math.floor(params.attempts)}`)
+    }
+  }
+  return parts.length > 0 ? parts.join('|') : null
+}
+
+function isPasswordCheckLocked(key: string): boolean {
+  const rec = passwordCheckAttemptsMap.get(key)
+  if (!rec) return false
+  if (Date.now() > rec.resetAt) {
+    passwordCheckAttemptsMap.delete(key)
+    return false
+  }
+  return rec.count >= PASSWORD_CHECK_MAX_ATTEMPTS
+}
+
+function recordPasswordCheckFailure(key: string) {
+  const now = Date.now()
+  const rec = passwordCheckAttemptsMap.get(key)
+  if (!rec || now > rec.resetAt) {
+    passwordCheckAttemptsMap.set(key, {
+      count: 1,
+      resetAt: now + 15 * 60 * 1000,
+    })
+    return
+  }
+  rec.count += 1
+}
+
+function clearPasswordCheckFailures(key: string) {
+  passwordCheckAttemptsMap.delete(key)
+}
+
 // مقبض مؤقت موقّع (15 دقيقة) لطلب رابط الاستعادة بدون كشف UUID أو إيميل الضحية
 function createSignedRecoveryHandle(userId: string): string {
   const expiresAt = Date.now() + 15 * 60 * 1000
@@ -87,17 +211,16 @@ function parseSignedRecoveryHandle(handle?: string | null): string | null {
     const decoded = Buffer.from(raw.slice(3), 'base64url').toString('utf8')
     const [userId, expStr, sig] = decoded.split(':')
     const exp = Number(expStr)
-    if (!userId || !exp || !sig || Date.now() > exp) return null
+    if (!userId || !UUID_REGEX.test(userId) || !exp || !sig || Date.now() > exp) {
+      return null
+    }
 
     const expectedSig = createHmac('sha256', getSecret())
       .update(`rec_handle:${userId}:${exp}`)
       .digest('hex')
       .slice(0, 32)
 
-    if (
-      sig.length !== expectedSig.length ||
-      !timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig))
-    ) {
+    if (!safeEqualString(sig, expectedSig)) {
       return null
     }
     return userId
@@ -126,7 +249,7 @@ export async function getUsersVerificationMapAction(
 
     let usersQuery = supabase
       .from('users')
-      .select('id, is_verified, phone_verified')
+      .select('id, is_verified, phone_verified, otp_code')
     if (allowedIds && allowedIds.length > 0) {
       usersQuery = usersQuery.in('id', allowedIds)
     }
@@ -136,11 +259,15 @@ export async function getUsersVerificationMapAction(
       for (const u of usersData) {
         result[u.id] = {
           emailVerified: Boolean(u.is_verified),
-          phoneVerified: Boolean((u as any).phone_verified),
+          phoneVerified:
+            Boolean((u as any).phone_verified) ||
+            String((u as any).otp_code || '').includes('PHONE_OK'),
         }
       }
     } else {
-      let fallbackQuery = supabase.from('users').select('id, is_verified')
+      let fallbackQuery = supabase
+        .from('users')
+        .select('id, is_verified, otp_code')
       if (allowedIds && allowedIds.length > 0) {
         fallbackQuery = fallbackQuery.in('id', allowedIds)
       }
@@ -148,7 +275,7 @@ export async function getUsersVerificationMapAction(
       for (const u of fbUsers || []) {
         result[u.id] = {
           emailVerified: Boolean(u.is_verified),
-          phoneVerified: false,
+          phoneVerified: String((u as any).otp_code || '').includes('PHONE_OK'),
         }
       }
     }
@@ -204,9 +331,10 @@ export async function markUserPhoneVerifiedAction(payload: {
       }
     }
 
-    let targetUserId = payload.userId || ''
+    let targetUserId =
+      payload.userId && UUID_REGEX.test(payload.userId) ? payload.userId : ''
 
-    if (payload.unitId) {
+    if (payload.unitId && UUID_REGEX.test(payload.unitId)) {
       const { data: unit } = await supabase
         .from('sell_requests')
         .select('user_id, documents')
@@ -231,7 +359,7 @@ export async function markUserPhoneVerifiedAction(payload: {
       }
     }
 
-    if (!targetUserId && payload.leadId) {
+    if (!targetUserId && payload.leadId && UUID_REGEX.test(payload.leadId)) {
       const { data: lead } = await supabase
         .from('buy_requests')
         .select('user_id')
@@ -241,6 +369,31 @@ export async function markUserPhoneVerifiedAction(payload: {
     }
 
     if (targetUserId) {
+      const { data: targetUser } = await supabase
+        .from('users')
+        .select('id, otp_code')
+        .eq('id', targetUserId)
+        .maybeSingle()
+
+      if (targetUser) {
+        const parsed = parseStoredOtpField(targetUser.otp_code)
+        const nextOtpCode = formatStoredOtpField({
+          hasPhoneOk: true,
+          otp: parsed.otp,
+          attempts: parsed.attempts,
+        })
+        const { error: updErr } = await supabase
+          .from('users')
+          .update({ phone_verified: true, otp_code: nextOtpCode })
+          .eq('id', targetUserId)
+        if (updErr) {
+          await supabase
+            .from('users')
+            .update({ otp_code: nextOtpCode })
+            .eq('id', targetUserId)
+        }
+      }
+
       await upsertUserVerificationMeta(supabase, targetUserId, {
         phoneVerified: true,
       })
@@ -272,8 +425,22 @@ export async function sendSellerReviewOtpAction(_payload?: {
     }
 
     const targetEmail = normalizeEmail(sessionUser.email || '')
-    if (!targetEmail) {
+    if (!isSafeEmailFormat(targetEmail)) {
       return { success: false, error: msg.emailNotFound }
+    }
+
+    const { data: freshUser } = await supabase
+      .from('users')
+      .select('otp_code, otp_expiry, phone_verified')
+      .eq('id', sessionUser.id)
+      .maybeSingle()
+
+    // حماية من إغراق البريد (Cooldown لمدة 60 ثانية)
+    if (freshUser?.otp_expiry) {
+      const remainingMs = new Date(freshUser.otp_expiry).getTime() - Date.now()
+      if (remainingMs > 14 * 60 * 1000 && remainingMs <= 15 * 60 * 1000) {
+        return { success: true }
+      }
     }
 
     const otp = String(randomInt(100000, 1000000))
@@ -294,10 +461,18 @@ export async function sendSellerReviewOtpAction(_payload?: {
       httpOnly: true,
     })
 
+    const parsed = parseStoredOtpField(freshUser?.otp_code)
     try {
       await supabase
         .from('users')
-        .update({ otp_code: otp, otp_expiry: expiryIso })
+        .update({
+          otp_code: formatStoredOtpField({
+            hasPhoneOk: Boolean(freshUser?.phone_verified) || parsed.hasPhoneOk,
+            otp,
+            attempts: 0,
+          }),
+          otp_expiry: expiryIso,
+        })
         .eq('id', sessionUser.id)
     } catch {}
 
@@ -345,12 +520,32 @@ export async function verifySellerReviewOtpAction(payload: {
     const targetEmail = normalizeEmail(sessionUser.email || '')
     const cleanOtp = normalizeDigits(payload.otp || '').replace(/\D/g, '')
 
-    if (!targetEmail || cleanOtp.length !== 6) {
+    if (!isSafeEmailFormat(targetEmail) || cleanOtp.length !== 6) {
+      return { success: false, error: msg.otpInvalid }
+    }
+
+    const { data: dbUser } = await supabase
+      .from('users')
+      .select('otp_code, otp_expiry, phone_verified')
+      .eq('id', activeUserId)
+      .maybeSingle()
+
+    const cookieStore = await cookies()
+    const stored = parseStoredOtpField(dbUser?.otp_code)
+
+    // التحقق الدائم من صلاحية الكود وحد المحاولات في قاعدة البيانات لمنع التخمين
+    if (
+      !stored.otp ||
+      stored.otp.length !== 6 ||
+      stored.attempts >= OTP_MAX_ATTEMPTS ||
+      !dbUser?.otp_expiry ||
+      new Date(dbUser.otp_expiry) < new Date()
+    ) {
+      cookieStore.delete('sell_verify_otp')
       return { success: false, error: msg.otpInvalid }
     }
 
     let isValid = false
-    const cookieStore = await cookies()
     const rawCookie = cookieStore.get('sell_verify_otp')?.value
 
     if (rawCookie && rawCookie.includes('.')) {
@@ -360,43 +555,60 @@ export async function verifySellerReviewOtpAction(payload: {
         const expectedSig = createHmac('sha256', getSecret())
           .update(`${activeUserId}:${targetEmail}:${cleanOtp}:${exp}`)
           .digest('hex')
-        if (
-          sig.length === expectedSig.length &&
-          timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig))
-        ) {
+        if (safeEqualString(sig, expectedSig)) {
           isValid = true
         }
       }
     }
 
-    if (!isValid) {
-      const { data: dbUser } = await supabase
-        .from('users')
-        .select('otp_code, otp_expiry')
-        .eq('id', activeUserId)
-        .maybeSingle()
-
-      const storedOtp = String(dbUser?.otp_code || '').trim()
-      if (
-        storedOtp.length === 6 &&
-        dbUser?.otp_expiry &&
-        new Date(dbUser.otp_expiry) >= new Date() &&
-        timingSafeEqual(Buffer.from(storedOtp), Buffer.from(cleanOtp))
-      ) {
-        isValid = true
-      }
+    if (!isValid && safeEqualString(stored.otp, cleanOtp)) {
+      isValid = true
     }
 
     if (!isValid) {
+      const nextAttempts = stored.attempts + 1
+      const hasPhoneOk = Boolean(dbUser?.phone_verified) || stored.hasPhoneOk
+
+      if (nextAttempts >= OTP_MAX_ATTEMPTS) {
+        try {
+          await supabase
+            .from('users')
+            .update({
+              otp_code: formatStoredOtpField({ hasPhoneOk, otp: null }),
+              otp_expiry: null,
+            })
+            .eq('id', activeUserId)
+        } catch {}
+        cookieStore.delete('sell_verify_otp')
+      } else {
+        try {
+          await supabase
+            .from('users')
+            .update({
+              otp_code: formatStoredOtpField({
+                hasPhoneOk,
+                otp: stored.otp,
+                attempts: nextAttempts,
+              }),
+            })
+            .eq('id', activeUserId)
+        } catch {}
+      }
+
       return { success: false, error: msg.otpInvalid }
     }
 
     cookieStore.delete('sell_verify_otp')
 
+    const hasPhoneOk = Boolean(dbUser?.phone_verified) || stored.hasPhoneOk
     try {
       await supabase
         .from('users')
-        .update({ is_verified: true, otp_code: null, otp_expiry: null })
+        .update({
+          is_verified: true,
+          otp_code: formatStoredOtpField({ hasPhoneOk, otp: null }),
+          otp_expiry: null,
+        })
         .eq('id', activeUserId)
     } catch {}
 
@@ -404,7 +616,7 @@ export async function verifySellerReviewOtpAction(payload: {
       emailVerified: true,
     })
 
-    if (payload.unitId) {
+    if (payload.unitId && UUID_REGEX.test(payload.unitId)) {
       try {
         const { data: unit } = await supabase
           .from('sell_requests')
@@ -448,7 +660,13 @@ export async function verifyMagicTokenAction(token: string) {
     const decoded = Buffer.from(token, 'base64url').toString('utf8')
     const [userId, unitId, expiresStr, sig] = decoded.split(':')
     const expiresAt = Number(expiresStr)
-    if (!userId || !sig || !expiresAt || Date.now() > expiresAt) {
+    if (
+      !userId ||
+      !UUID_REGEX.test(userId) ||
+      !sig ||
+      !expiresAt ||
+      Date.now() > expiresAt
+    ) {
       return { valid: false, error: msg.expiredLink }
     }
 
@@ -456,10 +674,7 @@ export async function verifyMagicTokenAction(token: string) {
       .update(`${userId}:${unitId}:${expiresAt}`)
       .digest('hex')
 
-    if (
-      sig.length !== expectedSig.length ||
-      !timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig))
-    ) {
+    if (!safeEqualString(sig, expectedSig)) {
       return { valid: false, error: msg.invalidLink }
     }
 
@@ -477,6 +692,9 @@ export async function verifyMagicTokenAction(token: string) {
 
     let unit: any = null
     if (unitId) {
+      if (!UUID_REGEX.test(unitId)) {
+        return { valid: false, error: msg.invalidLink }
+      }
       const { data: unitRow } = await supabase
         .from('sell_requests')
         .select('*')
@@ -709,7 +927,7 @@ export async function processSellerStep2Action(payload: {
         },
       }
 
-      if (payload.existingUnitId) {
+      if (payload.existingUnitId && UUID_REGEX.test(payload.existingUnitId)) {
         const { data: existingRow } = await supabase
           .from('sell_requests')
           .select('id, code, user_id, status, documents')
@@ -851,44 +1069,48 @@ export async function processSellerStep2Action(payload: {
     }
 
     if (payload.mode === 'login') {
-      const rawIdentifier = (payload.loginIdentifier || '').trim()
-      const password = payload.password || ''
+      const rawIdentifier = (payload.loginIdentifier || '').trim().slice(0, 160)
+      const password = String(payload.password || '').slice(0, 128)
 
       if (!rawIdentifier || !password) {
         return { status: 'error', error: msg.enterLogin }
       }
 
-      if (payload.turnstileToken !== undefined) {
-        const isHuman = await verifyTurnstileOnServer(payload.turnstileToken)
-        if (!isHuman) {
-          return { status: 'error', error: turnstileErr }
-        }
+      const attemptKey = `step2_login:${rawIdentifier.toLowerCase()}`
+      if (isPasswordCheckLocked(attemptKey)) {
+        return { status: 'error', error: turnstileErr }
+      }
+
+      // إلزام Turnstile دائماً عند الدخول لمنع التخطي بحذف الحقل
+      const isHuman = await verifyTurnstileOnServer(
+        payload.turnstileToken ?? null
+      )
+      if (!isHuman) {
+        return { status: 'error', error: turnstileErr }
       }
 
       let candidates: any[] = []
       if (rawIdentifier.includes('@')) {
-        const { data } = await supabase
-          .from('users')
-          .select('id, name, email, phone, password_hash, status, is_verified')
-          .ilike('email', normalizeEmail(rawIdentifier))
-        candidates = data || []
+        candidates = await findUsersByExactEmail(
+          supabase,
+          rawIdentifier,
+          'id, name, email, phone, password_hash, status, is_verified'
+        )
       } else {
         const variants = getPhoneVariants(rawIdentifier)
         const { data } = await supabase
           .from('users')
           .select('id, name, email, phone, password_hash, status, is_verified')
           .in('phone', variants)
+          .limit(5)
         candidates = data || []
-      }
-
-      if (candidates.length === 0) {
-        return { status: 'error', error: msg.notRegistered }
       }
 
       const matched = candidates.find((u) =>
         verifyPassword(password, u.password_hash)
       )
       if (!matched) {
+        recordPasswordCheckFailure(attemptKey)
         return { status: 'error', error: msg.wrongPassword }
       }
 
@@ -896,6 +1118,7 @@ export async function processSellerStep2Action(payload: {
         return { status: 'error', error: msg.unauthorized || msg.wrongPassword }
       }
 
+      clearPasswordCheckFailures(attemptKey)
       await setUserSession(matched.id, matched.password_hash)
       await saveUserPreferredLocale(supabase, matched.id, locale, {
         onlyIfEmpty: true,
@@ -932,12 +1155,11 @@ export async function processSellerStep2Action(payload: {
 
     const cleanName = (payload.name || '').trim().slice(0, 120)
     const cleanEmail = normalizeEmail(payload.email || '')
-    const password = payload.password || ''
+    const password = String(payload.password || '').slice(0, 128)
 
     if (
       cleanName.length < 2 ||
-      !cleanEmail ||
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) ||
+      !isSafeEmailFormat(cleanEmail) ||
       password.length < 8
     ) {
       return { status: 'error', error: msg.fillAll }
@@ -955,22 +1177,23 @@ export async function processSellerStep2Action(payload: {
       return { status: 'error', error: phoneCheck.error || msg.fillAll }
     }
 
-    if (payload.turnstileToken !== undefined) {
-      const isHuman = await verifyTurnstileOnServer(payload.turnstileToken)
-      if (!isHuman) {
-        return { status: 'error', error: turnstileErr }
-      }
+    // إلزام Turnstile دائماً عند إنشاء حساب جديد
+    const isHuman = await verifyTurnstileOnServer(
+      payload.turnstileToken ?? null
+    )
+    if (!isHuman) {
+      return { status: 'error', error: turnstileErr }
     }
 
     const formattedPhone = phoneCheck.e164
     const phoneVariants = getPhoneVariants(formattedPhone)
 
-    const [{ data: emailMatches }, { data: phoneMatches }] = await Promise.all([
-      supabase
-        .from('users')
-        .select('id, name, phone, email, password_hash, status, is_verified')
-        .ilike('email', cleanEmail)
-        .limit(1),
+    const [emailMatches, { data: phoneMatches }] = await Promise.all([
+      findUsersByExactEmail(
+        supabase,
+        cleanEmail,
+        'id, name, phone, email, password_hash, status, is_verified'
+      ),
       supabase
         .from('users')
         .select('id, name, phone, email, password_hash, status, is_verified')
@@ -978,7 +1201,7 @@ export async function processSellerStep2Action(payload: {
         .limit(1),
     ])
 
-    const emailUser = emailMatches?.[0] || null
+    const emailUser = emailMatches[0] || null
     const phoneUser = phoneMatches?.[0] || null
 
     if (emailUser) {
@@ -1128,18 +1351,28 @@ export async function verifyExistingEmailPasswordAction(payload: {
 }) {
   const { t: msg, locale } = await getFormsDict()
   try {
-    const supabase = await getSupabase()
     const cleanEmail = normalizeEmail(payload.email)
-    const { data: users } = await supabase
-      .from('users')
-      .select('id, name, email, phone, password_hash, status, is_verified')
-      .ilike('email', cleanEmail)
+    const password = String(payload.password || '').slice(0, 128)
+    if (!isSafeEmailFormat(cleanEmail) || !password) {
+      return { success: false, error: msg.wrongPassword }
+    }
 
-    const matched = (users || []).find((u) =>
-      verifyPassword(payload.password, u.password_hash)
+    const attemptKey = `verify_existing:${cleanEmail}`
+    if (isPasswordCheckLocked(attemptKey)) {
+      return { success: false, error: msg.wrongPassword }
+    }
+
+    const supabase = await getSupabase()
+    const users = await findUsersByExactEmail(
+      supabase,
+      cleanEmail,
+      'id, name, email, phone, password_hash, status, is_verified'
     )
 
+    const matched = users.find((u) => verifyPassword(password, u.password_hash))
+
     if (!matched) {
+      recordPasswordCheckFailure(attemptKey)
       return { success: false, error: msg.wrongPassword }
     }
 
@@ -1147,6 +1380,7 @@ export async function verifyExistingEmailPasswordAction(payload: {
       return { success: false, error: msg.unauthorized || msg.wrongPassword }
     }
 
+    clearPasswordCheckFailures(attemptKey)
     await setUserSession(matched.id, matched.password_hash)
     await saveUserPreferredLocale(supabase, matched.id, locale, {
       onlyIfEmpty: true,
@@ -1181,20 +1415,17 @@ export async function sendSellerRecoveryLinkAction(payload: {
     if (verifiedHandleUserId) {
       const { data } = await supabase
         .from('users')
-        .select('id, name, email, status, otp_expiry')
+        .select('id, name, email, status, otp_code, otp_expiry, phone_verified')
         .eq('id', verifiedHandleUserId)
         .maybeSingle()
       targetUser = data
     } else if (payload.email) {
-      const cleanEmail = normalizeEmail(payload.email)
-      if (cleanEmail) {
-        const { data } = await supabase
-          .from('users')
-          .select('id, name, email, status, otp_expiry')
-          .ilike('email', cleanEmail)
-          .limit(1)
-        targetUser = data?.[0]
-      }
+      const users = await findUsersByExactEmail(
+        supabase,
+        payload.email,
+        'id, name, email, status, otp_code, otp_expiry, phone_verified'
+      )
+      targetUser = users[0]
     }
 
     if (
@@ -1217,13 +1448,22 @@ export async function sendSellerRecoveryLinkAction(payload: {
     const oneTimeToken = randomBytes(24).toString('hex')
     const expiryIso = new Date(Date.now() + 60 * 60 * 1000).toISOString()
 
+    const parsed = parseStoredOtpField(targetUser.otp_code)
     await supabase
       .from('users')
-      .update({ otp_code: oneTimeToken, otp_expiry: expiryIso })
+      .update({
+        otp_code: formatStoredOtpField({
+          hasPhoneOk: Boolean(targetUser.phone_verified) || parsed.hasPhoneOk,
+          otp: oneTimeToken,
+        }),
+        otp_expiry: expiryIso,
+      })
       .eq('id', targetUser.id)
 
-    const nextUrl = payload.unitId
-      ? `/sell?editUnitId=${encodeURIComponent(payload.unitId)}`
+    const safeUnitId =
+      payload.unitId && UUID_REGEX.test(payload.unitId) ? payload.unitId : ''
+    const nextUrl = safeUnitId
+      ? `/sell?editUnitId=${encodeURIComponent(safeUnitId)}`
       : '/account'
     const resetLink = `${siteUrl}/set-password?token_hash=${encodeURIComponent(oneTimeToken)}&next=${encodeURIComponent(nextUrl)}`
 
@@ -1251,68 +1491,50 @@ export async function setNewPasswordFromTokenAction(payload: {
 }) {
   const { t: msg } = await getFormsDict()
   try {
-    if (!payload.newPassword || payload.newPassword.length < 8) {
+    const cleanPass = String(payload.newPassword || '').slice(0, 128)
+    if (!cleanPass || cleanPass.length < 8) {
       return { success: false, error: msg.shortPassword }
     }
 
     const cleanToken = String(payload.tokenHash || '').trim()
-    if (cleanToken.length < 32) {
+    // السماح حصراً بالتوكن أحادي الاستخدام المخزّن في قاعدة البيانات لمنع إعادة استخدام الروابط (Replay)
+    if (!/^[0-9a-fA-F]{48}$/.test(cleanToken)) {
       return { success: false, error: msg.invalidLink }
     }
 
     const supabase = await getSupabase()
-    let targetUserId = ''
-    let resolvedUnitId = ''
+    const { data: userByToken } = await supabase
+      .from('users')
+      .select('id, status, otp_code, otp_expiry, phone_verified')
+      .or(`otp_code.eq.${cleanToken},otp_code.eq.PHONE_OK|${cleanToken}`)
+      .maybeSingle()
 
-    // 1. التحقق من التوكن أحادي الاستخدام المخزّن في قاعدة البيانات (استعادة كلمة المرور أو تفعيل حساب ضيف)
-    if (/^[0-9a-fA-F]{48}$/.test(cleanToken)) {
-      const { data: userByToken } = await supabase
-        .from('users')
-        .select('id, status, otp_code, otp_expiry')
-        .eq('otp_code', cleanToken)
-        .maybeSingle()
-
-      if (
-        !userByToken ||
-        isSuspendedStatus(userByToken.status) ||
-        !userByToken.otp_expiry ||
-        new Date(userByToken.otp_expiry) < new Date()
-      ) {
-        return { success: false, error: msg.expiredLink }
-      }
-
-      const stored = String(userByToken.otp_code || '')
-      if (
-        stored.length !== cleanToken.length ||
-        !timingSafeEqual(Buffer.from(stored), Buffer.from(cleanToken))
-      ) {
-        return { success: false, error: msg.invalidLink }
-      }
-
-      targetUserId = String(userByToken.id)
-    } else {
-      // 2. توافق مع الروابط القديمة الموقّعة
-      const verify = await verifyMagicTokenAction(cleanToken)
-      if (!verify.valid || !verify.userId) {
-        return {
-          success: false,
-          error: verify.error || msg.expiredLink,
-        }
-      }
-      targetUserId = verify.userId
-      resolvedUnitId = verify.unitId || ''
+    if (
+      !userByToken ||
+      isSuspendedStatus(userByToken.status) ||
+      !userByToken.otp_expiry ||
+      new Date(userByToken.otp_expiry) < new Date()
+    ) {
+      return { success: false, error: msg.expiredLink }
     }
 
-    const newHash = hashPassword(payload.newPassword)
+    const parsed = parseStoredOtpField(userByToken.otp_code)
+    if (!parsed.otp || !safeEqualString(parsed.otp, cleanToken)) {
+      return { success: false, error: msg.invalidLink }
+    }
 
-    // حذف التوكن فوراً بعد الاستخدام لمنع إعادة استخدام الرابط (Replay)
+    const targetUserId = String(userByToken.id)
+    const newHash = hashPassword(cleanPass)
+    const hasPhoneOk = Boolean(userByToken.phone_verified) || parsed.hasPhoneOk
+
+    // حذف التوكن فوراً بعد الاستخدام مع الحفاظ على علامة توثيق الهاتف
     const { error } = await supabase
       .from('users')
       .update({
         password_hash: newHash,
         is_verified: true,
         status: 'active',
-        otp_code: null,
+        otp_code: formatStoredOtpField({ hasPhoneOk, otp: null }),
         otp_expiry: null,
       })
       .eq('id', targetUserId)
@@ -1329,7 +1551,7 @@ export async function setNewPasswordFromTokenAction(payload: {
 
     return {
       success: true,
-      unitId: resolvedUnitId,
+      unitId: '',
     }
   } catch {
     return { success: false, error: msg.unexpected }

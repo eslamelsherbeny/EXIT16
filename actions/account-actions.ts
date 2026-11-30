@@ -1,6 +1,6 @@
 'use server'
 
-import { randomInt } from 'node:crypto'
+import { createHmac, randomInt, timingSafeEqual } from 'node:crypto'
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { revalidatePath } from 'next/cache'
@@ -12,7 +12,7 @@ import {
 } from '@/lib/session-security'
 import { getServerI18n } from '@/lib/get-server-dictionary'
 import { validateInternationalE164Phone } from '@/lib/phone-validation'
-import { upsertUserVerificationMeta } from '@/lib/form-action-helpers'
+import { getSecret, upsertUserVerificationMeta } from '@/lib/form-action-helpers'
 import {
   getUnifiedUnitCode,
   isUnitCompleteForReview,
@@ -32,8 +32,12 @@ const ALLOWED_DOC_KEYS = new Set([
 const UUID_REGEX =
   /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/
 
+const SAFE_EMAIL_REGEX = /^[^\s@%*]+@[^\s@%*]+\.[^\s@%*]+$/
+
 const SAFE_PRIVATE_DOC_PATH_REGEX =
   /^documents\/[a-zA-Z0-9_-]{4,64}\/[a-zA-Z0-9._-]{4,120}$/
+
+const DRAFT_COOKIE_NAME = 'sell_draft_upload_id'
 
 function escapeEmailHtml(val: unknown): string {
   return String(val || '')
@@ -42,6 +46,45 @@ function escapeEmailHtml(val: unknown): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;')
+}
+
+function escapeLikePattern(val: string): string {
+  return val.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_')
+}
+
+function isUserPhoneVerified(user: {
+  phone_verified?: boolean | null
+  otp_code?: string | null
+}): boolean {
+  return (
+    Boolean(user?.phone_verified) ||
+    String(user?.otp_code || '').includes('PHONE_OK')
+  )
+}
+
+function stripPhoneOkFlag(rawOtpCode?: string | null): string | null {
+  const parts = String(rawOtpCode || '')
+    .split('|')
+    .map((p) => p.trim())
+    .filter((p) => p && p !== 'PHONE_OK')
+  return parts.length > 0 ? parts.join('|') : null
+}
+
+function parseSignedDraftFolderCookie(raw?: string): string | null {
+  if (!raw || !raw.includes('.')) return null
+  const [folderId, sig] = raw.split('.')
+  if (!folderId || !folderId.startsWith('draft_') || !sig) return null
+  const expected = createHmac('sha256', getSecret())
+    .update(`draft_folder:${folderId}`)
+    .digest('hex')
+    .slice(0, 24)
+  if (
+    sig.length !== expected.length ||
+    !timingSafeEqual(Buffer.from(sig), Buffer.from(expected))
+  ) {
+    return null
+  }
+  return folderId
 }
 
 async function getAccDict() {
@@ -70,7 +113,15 @@ function normalizeDigits(str: string): string {
     .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 1776))
 }
 
-function sanitizeAllowedDocumentUrl(rawUrl: string): string | null {
+async function sanitizeAllowedDocumentUrl(
+  rawUrl: string,
+  ownership: {
+    userId: string
+    unitId: string
+    isStaff: boolean
+    prevUrl?: string
+  }
+): Promise<string | null> {
   const clean = String(rawUrl || '').trim()
   if (!clean || clean.length > 2000) return null
 
@@ -87,7 +138,27 @@ function sanitizeAllowedDocumentUrl(rawUrl: string): string | null {
       ) {
         return null
       }
-      return `/api/storage/document?path=${encodeURIComponent(docPath)}`
+
+      const normalized = `/api/storage/document?path=${encodeURIComponent(docPath)}`
+
+      // التحقق من ملكية مجلد المستند لمنع ربط مستندات تخص مستخدماً آخر
+      if (!ownership.isStaff && normalized !== ownership.prevUrl) {
+        const folderId = docPath.split('/')[1]
+        const allowedUserFolder = `user_${String(ownership.userId).replace(/-/g, '').slice(0, 16)}`
+        const cookieStore = await cookies()
+        const draftFolder = parseSignedDraftFolderCookie(
+          cookieStore.get(DRAFT_COOKIE_NAME)?.value
+        )
+
+        const isAllowedFolder =
+          folderId === allowedUserFolder ||
+          folderId === ownership.unitId ||
+          (Boolean(draftFolder) && folderId === draftFolder)
+
+        if (!isAllowedFolder) return null
+      }
+
+      return normalized
     } catch {
       return null
     }
@@ -215,7 +286,9 @@ async function getVerifiedSessionUser() {
   const supabase = await getSupabase()
   const { data: user } = await supabase
     .from('users')
-    .select('id, name, email, phone, role, status, is_verified, password_hash')
+    .select(
+      'id, name, email, phone, role, status, is_verified, phone_verified, otp_code, password_hash'
+    )
     .eq('id', candidateId)
     .maybeSingle()
 
@@ -240,6 +313,8 @@ async function verifyUnitOwnership(
     phone?: string | null
     role?: string | null
     is_verified?: boolean | null
+    phone_verified?: boolean | null
+    otp_code?: string | null
   }
 ) {
   if (!unitId || !UUID_REGEX.test(String(unitId).trim()) || !user?.id) {
@@ -265,13 +340,16 @@ async function verifyUnitOwnership(
     return isStaff || unit.user_id === user.id ? unit : null
   }
 
+  // لا يُسمح بالاستحواذ التلقائي على وحدة غير مربوطة بحساب إلا بعد توثيق فعلي للبريد أو الهاتف
   const isOwnerByEmail =
     Boolean(user.is_verified) &&
     user.email &&
     unit.email &&
     String(user.email).trim().toLowerCase() ===
       String(unit.email).trim().toLowerCase()
+
   const isOwnerByPhone =
+    isUserPhoneVerified(user) &&
     user.phone &&
     unit.phone &&
     String(user.phone).trim() === String(unit.phone).trim()
@@ -467,9 +545,10 @@ export async function createBoostRequestAction(payload: {
     const cleanPaymentMethod: 'card' | 'bank' =
       payload.paymentMethod === 'card' ? 'card' : 'bank'
     const cleanCode = String(payload.unitCode || '')
-      .replace('#', '')
+      .replace(/[^A-Za-z0-9-]/g, '')
       .trim()
       .toUpperCase()
+      .slice(0, 32)
 
     let resolvedUnit: any = null
 
@@ -486,7 +565,7 @@ export async function createBoostRequestAction(payload: {
       const { data: uByCode } = await supabase
         .from('sell_requests')
         .select('*')
-        .ilike('code', cleanCode)
+        .eq('code', cleanCode)
         .eq('user_id', userId)
         .limit(1)
         .maybeSingle()
@@ -685,12 +764,36 @@ export async function updatePersonalInfoAction(payload: {
     const isPhoneChanged =
       String(user.phone || '').trim() !== String(formattedPhone).trim()
 
+    // عند تغيير الهاتف، إلغاء توثيق الهاتف مباشرة في جدول users لمنع استغلاله
+    const updatePayload: Record<string, any> = {
+      name: cleanName,
+      phone: formattedPhone,
+    }
+    if (isPhoneChanged) {
+      updatePayload.phone_verified = false
+      updatePayload.otp_code = stripPhoneOkFlag(user.otp_code)
+    }
+
     const { error } = await supabase
       .from('users')
-      .update({ name: cleanName, phone: formattedPhone })
+      .update(updatePayload)
       .eq('id', user.id)
 
-    if (error) return { success: false, error: msg.updateFailed }
+    if (error) {
+      if (isPhoneChanged) {
+        const { error: fallbackErr } = await supabase
+          .from('users')
+          .update({
+            name: cleanName,
+            phone: formattedPhone,
+            otp_code: stripPhoneOkFlag(user.otp_code),
+          })
+          .eq('id', user.id)
+        if (fallbackErr) return { success: false, error: msg.updateFailed }
+      } else {
+        return { success: false, error: msg.updateFailed }
+      }
+    }
 
     if (isPhoneChanged) {
       await upsertUserVerificationMeta(supabase, user.id, {
@@ -728,18 +831,22 @@ export async function updateEmailInfoAction(payload: { email: string }) {
     const { supabase, user: currentUser } = session
 
     const cleanEmail = (payload.email || '').trim().toLowerCase().slice(0, 160)
-    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    if (!cleanEmail || !SAFE_EMAIL_REGEX.test(cleanEmail)) {
       return { success: false, error: msg.invalidEmail }
     }
 
-    const { data: conflictEmail } = await supabase
+    const { data: conflictCandidates } = await supabase
       .from('users')
-      .select('id')
-      .ilike('email', cleanEmail)
+      .select('id, email')
+      .ilike('email', escapeLikePattern(cleanEmail))
       .neq('id', currentUser.id)
-      .limit(1)
+      .limit(5)
 
-    if (conflictEmail && conflictEmail.length > 0) {
+    const hasConflict = (conflictCandidates || []).some(
+      (u: any) => String(u.email || '').trim().toLowerCase() === cleanEmail
+    )
+
+    if (hasConflict) {
       return {
         success: false,
         error: msg.emailConflict,
@@ -972,6 +1079,15 @@ export async function toggleSellerUnitStatusAction(payload: {
     }
 
     if (payload.action === 'pause') {
+      // منع إيقاف وحدة محذوفة أو مرفوضة أو موقوفة بالفعل
+      if (
+        cleanSt === 'deleted_by_seller' ||
+        cleanSt === 'rejected' ||
+        cleanSt === 'paused_by_seller'
+      ) {
+        return { success: false, error: msg.pauseFailed }
+      }
+
       const { error } = await supabase
         .from('sell_requests')
         .update({
@@ -1002,6 +1118,11 @@ export async function toggleSellerUnitStatusAction(payload: {
         })
       } catch {}
     } else {
+      // السماح بالاستئناف حصراً للوحدات التي أوقفها البائع نفسه
+      if (cleanSt !== 'paused_by_seller') {
+        return { success: false, error: msg.resumeFailed }
+      }
+
       const { error } = await supabase
         .from('sell_requests')
         .update({
@@ -1143,15 +1264,6 @@ export async function saveUnitDocumentAction(payload: {
     const unit = await verifyUnitOwnership(supabase, payload.unitId, user)
     if (!unit) return { success: false, error: msg.unitNotFound }
 
-    const rawFileUrl = String(payload.fileUrl || '').trim()
-    const safeFileUrl = rawFileUrl
-      ? sanitizeAllowedDocumentUrl(rawFileUrl)
-      : ''
-
-    if (rawFileUrl && !safeFileUrl) {
-      return { success: false, error: msg.docSaveFailed }
-    }
-
     const currentDocs =
       unit.documents && typeof unit.documents === 'object'
         ? { ...unit.documents }
@@ -1159,6 +1271,33 @@ export async function saveUnitDocumentAction(payload: {
 
     const normalizedKey =
       payload.docKey === 'national_id' ? 'passport' : payload.docKey
+
+    const cleanRole = String(user.role || 'user').trim().toLowerCase()
+    const isStaff =
+      cleanRole === 'owner' ||
+      cleanRole === 'admin' ||
+      cleanRole === 'moderator' ||
+      cleanRole === 'sales'
+
+    const existingDocUrl = String(
+      currentDocs[normalizedKey]?.url ||
+        (normalizedKey === 'passport' ? currentDocs.national_id?.url : '') ||
+        ''
+    )
+
+    const rawFileUrl = String(payload.fileUrl || '').trim()
+    const safeFileUrl = rawFileUrl
+      ? await sanitizeAllowedDocumentUrl(rawFileUrl, {
+          userId: String(user.id),
+          unitId: String(payload.unitId),
+          isStaff,
+          prevUrl: existingDocUrl,
+        })
+      : ''
+
+    if (rawFileUrl && !safeFileUrl) {
+      return { success: false, error: msg.docSaveFailed }
+    }
 
     if (!safeFileUrl) {
       delete currentDocs[normalizedKey]
@@ -1340,6 +1479,7 @@ export async function updateBuyerPreferencesAction(payload: {
         return { success: false, error: msg.sessionExpired }
       }
 
+      // اشتراط توثيق الهاتف أو البريد قبل ربط طلب شراء غير مربوط بحساب
       const isLeadOwner = targetLead.user_id
         ? targetLead.user_id === user.id
         : (Boolean(user.is_verified) &&
@@ -1347,7 +1487,8 @@ export async function updateBuyerPreferencesAction(payload: {
             targetLead.email &&
             String(targetLead.email).trim().toLowerCase() ===
               String(user.email).trim().toLowerCase()) ||
-          (user.phone &&
+          (isUserPhoneVerified(user) &&
+            user.phone &&
             targetLead.phone &&
             String(targetLead.phone).trim() === String(user.phone).trim())
 

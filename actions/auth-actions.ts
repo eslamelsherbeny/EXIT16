@@ -36,10 +36,9 @@ const OTP_MAX_ATTEMPTS = 5
 const LOGIN_MAX_ATTEMPTS = 10
 const RESET_TICKET_COOKIE = "reset_flow_ticket"
 
-const otpFailedAttemptsMap = new Map<
-  string,
-  { count: number; resetAt: number }
->()
+// منع رموز البحث الشاملة (% و *) في البريد الإلكتروني
+const SAFE_EMAIL_REGEX = /^[^\s@%*]+@[^\s@%*]+\.[^\s@%*]+$/
+
 const loginFailedAttemptsMap = new Map<
   string,
   { count: number; resetAt: number }
@@ -65,33 +64,87 @@ function escapeEmailHtml(val: unknown): string {
     .replace(/'/g, "&#39;")
 }
 
+function escapeLikePattern(val: string): string {
+  return val.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_")
+}
+
+function isSafeEmailFormat(email: string): boolean {
+  return Boolean(email) && email.length <= 160 && SAFE_EMAIL_REGEX.test(email)
+}
+
+// بحث آمن عن البريد يمنع Wildcard Injection مع دعم البريد المختلط الأحرف
+async function findUsersByExactEmail(
+  supabase: any,
+  rawEmail: string,
+  columns: string
+): Promise<any[]> {
+  const cleanEmail = normalizeEmail(rawEmail)
+  if (!isSafeEmailFormat(cleanEmail)) return []
+
+  const selectCols = columns.includes("email") ? columns : `${columns}, email`
+  const { data } = await supabase
+    .from("users")
+    .select(selectCols)
+    .ilike("email", escapeLikePattern(cleanEmail))
+    .order("created_at", { ascending: false })
+    .limit(5)
+
+  return (data || []).filter(
+    (u: any) => normalizeEmail(String(u.email || "")) === cleanEmail
+  )
+}
+
+// قراءة وتخزين كود OTP وعدد المحاولات الفاشلة بشكل دائم داخل قاعدة البيانات
+function parseStoredOtpField(raw?: string | null): {
+  hasPhoneOk: boolean
+  otp: string
+  attempts: number
+} {
+  const str = String(raw || "").trim()
+  if (!str) return { hasPhoneOk: false, otp: "", attempts: 0 }
+
+  const tokens = str
+    .split("|")
+    .map((p) => p.trim())
+    .filter(Boolean)
+
+  let hasPhoneOk = false
+  let otp = ""
+  let attempts = 0
+
+  for (const tk of tokens) {
+    if (tk === "PHONE_OK") {
+      hasPhoneOk = true
+    } else if (tk.startsWith("ATT:")) {
+      const n = Number(tk.slice(4))
+      if (Number.isFinite(n) && n > 0) attempts = Math.floor(n)
+    } else if (!otp) {
+      otp = tk
+    }
+  }
+
+  return { hasPhoneOk, otp, attempts }
+}
+
+function formatStoredOtpField(params: {
+  hasPhoneOk: boolean
+  otp?: string | null
+  attempts?: number
+}): string | null {
+  const parts: string[] = []
+  if (params.hasPhoneOk) parts.push("PHONE_OK")
+  const cleanOtp = String(params.otp || "").trim()
+  if (cleanOtp) {
+    parts.push(cleanOtp)
+    if (params.attempts && params.attempts > 0) {
+      parts.push(`ATT:${Math.floor(params.attempts)}`)
+    }
+  }
+  return parts.length > 0 ? parts.join("|") : null
+}
+
 function isSuspendedStatus(status?: string | null): boolean {
   return String(status || "active").trim().toLowerCase() === "suspended"
-}
-
-function isOtpLockedOut(key: string): boolean {
-  const rec = otpFailedAttemptsMap.get(key)
-  if (!rec) return false
-  if (Date.now() > rec.resetAt) {
-    otpFailedAttemptsMap.delete(key)
-    return false
-  }
-  return rec.count >= OTP_MAX_ATTEMPTS
-}
-
-function recordOtpFailure(key: string): number {
-  const now = Date.now()
-  const rec = otpFailedAttemptsMap.get(key)
-  if (!rec || now > rec.resetAt) {
-    otpFailedAttemptsMap.set(key, { count: 1, resetAt: now + 15 * 60 * 1000 })
-    return 1
-  }
-  rec.count += 1
-  return rec.count
-}
-
-function clearOtpFailures(key: string) {
-  otpFailedAttemptsMap.delete(key)
 }
 
 function isLoginLockedOut(key: string): boolean {
@@ -204,13 +257,11 @@ export async function loginAction(formData: FormData): Promise<AuthResult> {
   let candidates: any[] = []
 
   if (rawInput.includes("@")) {
-    const cleanEmail = normalizeEmail(rawInput)
-    const { data } = await supabase
-      .from("users")
-      .select("id, name, email, phone, password_hash, status, role")
-      .ilike("email", cleanEmail)
-      .order("created_at", { ascending: false })
-    candidates = data || []
+    candidates = await findUsersByExactEmail(
+      supabase,
+      rawInput,
+      "id, name, email, phone, password_hash, status, role"
+    )
   } else {
     const phoneVariants = getPhoneVariants(rawInput)
     const { data } = await supabase
@@ -218,6 +269,7 @@ export async function loginAction(formData: FormData): Promise<AuthResult> {
       .select("id, name, email, phone, password_hash, status, role")
       .in("phone", phoneVariants)
       .order("created_at", { ascending: false })
+      .limit(5)
     candidates = data || []
 
     if (candidates.length === 0) {
@@ -229,16 +281,12 @@ export async function loginAction(formData: FormData): Promise<AuthResult> {
           .select("id, name, email, phone, password_hash, status, role")
           .ilike("phone", `%${tail}`)
           .limit(5)
-        candidates = tailData || []
+        candidates = (tailData || []).filter((u: any) =>
+          String(u.phone || "")
+            .replace(/\D/g, "")
+            .endsWith(tail)
+        )
       }
-    }
-  }
-
-  if (candidates.length === 0) {
-    recordLoginFailure(loginAttemptKey)
-    return {
-      success: false,
-      error: msg.notRegistered,
     }
   }
 
@@ -246,6 +294,7 @@ export async function loginAction(formData: FormData): Promise<AuthResult> {
     verifyPassword(password, u.password_hash)
   )
 
+  // رسالة موحّدة لمنع كشف وجود الحسابات (User Enumeration)
   if (!matchedUser) {
     recordLoginFailure(loginAttemptKey)
     return {
@@ -330,8 +379,7 @@ export async function registerAction(formData: FormData): Promise<AuthResult> {
   if (
     !name ||
     name.length < 2 ||
-    !email ||
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+    !isSafeEmailFormat(email) ||
     !password ||
     password.length < 8
   ) {
@@ -370,13 +418,12 @@ export async function registerAction(formData: FormData): Promise<AuthResult> {
 
   const supabase = await getSupabase()
 
-  const [{ data: existingEmails }, { data: existingPhones }] =
-    await Promise.all([
-      supabase.from("users").select("id").ilike("email", email).limit(1),
-      supabase.from("users").select("id").in("phone", phoneVariants).limit(1),
-    ])
+  const [existingEmails, { data: existingPhones }] = await Promise.all([
+    findUsersByExactEmail(supabase, email, "id, email"),
+    supabase.from("users").select("id").in("phone", phoneVariants).limit(1),
+  ])
 
-  if ((existingEmails?.length || 0) > 0) {
+  if (existingEmails.length > 0) {
     return {
       success: false,
       error: msg.emailExists,
@@ -463,7 +510,7 @@ export async function forgotPasswordAction(
   const { t: msg, dir } = await getAuthActionsDict()
   const email = normalizeEmail(String(formData.get("email") || ""))
 
-  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  if (!isSafeEmailFormat(email)) {
     return { success: false, error: msg.enterEmail }
   }
 
@@ -485,14 +532,13 @@ export async function forgotPasswordAction(
   }
 
   const supabase = await getSupabase()
-  const { data: users } = await supabase
-    .from("users")
-    .select("id, name, email, status, otp_code, otp_expiry")
-    .ilike("email", email)
-    .order("created_at", { ascending: false })
-    .limit(1)
+  const users = await findUsersByExactEmail(
+    supabase,
+    email,
+    "id, name, email, status, otp_code, otp_expiry"
+  )
 
-  const user = users?.[0]
+  const user = users[0]
   if (!user) {
     return { success: false, error: msg.emailNotFound }
   }
@@ -523,8 +569,6 @@ export async function forgotPasswordAction(
   const expiresAt = Date.now() + 15 * 60 * 1000
   const expiryIso = new Date(expiresAt).toISOString()
 
-  clearOtpFailures(`reset:${email}`)
-
   const signedToken = signOtpToken(email, otp, expiresAt)
 
   cookieStore.set("reset_otp_session", signedToken, {
@@ -536,11 +580,15 @@ export async function forgotPasswordAction(
   })
 
   try {
-    const hadPhoneOk = String(user.otp_code || "").includes("PHONE_OK")
+    const parsed = parseStoredOtpField(user.otp_code)
     await supabase
       .from("users")
       .update({
-        otp_code: hadPhoneOk ? `PHONE_OK|${otp}` : otp,
+        otp_code: formatStoredOtpField({
+          hasPhoneOk: parsed.hasPhoneOk,
+          otp,
+          attempts: 0,
+        }),
         otp_expiry: expiryIso,
       })
       .eq("id", user.id)
@@ -574,28 +622,22 @@ export async function verifyOtpAction(
   const cleanEmail = normalizeEmail(email)
   const cleanOtp = sanitizeText(otp, 10).replace(/\D/g, "")
 
-  if (!cleanEmail || cleanOtp.length !== 6) {
+  if (!isSafeEmailFormat(cleanEmail) || cleanOtp.length !== 6) {
     return { success: false, error: msg.enterValidOtp }
   }
 
-  const attemptKey = `reset:${cleanEmail}`
-  if (isOtpLockedOut(attemptKey)) {
-    return { success: false, error: msg.otpExpired }
-  }
-
   const supabase = await getSupabase()
-  const { data: users } = await supabase
-    .from("users")
-    .select("id, status, otp_code, otp_expiry")
-    .ilike("email", cleanEmail)
-    .order("created_at", { ascending: false })
-    .limit(1)
+  const users = await findUsersByExactEmail(
+    supabase,
+    cleanEmail,
+    "id, email, status, otp_code, otp_expiry"
+  )
 
-  const user = users?.[0]
+  const user = users[0]
   if (!user) {
     return {
       success: false,
-      error: msg.emailNotFound,
+      error: msg.invalidOtp,
     }
   }
 
@@ -604,6 +646,23 @@ export async function verifyOtpAction(
   }
 
   const cookieStore = await cookies()
+  const stored = parseStoredOtpField(user.otp_code)
+
+  // التحقق أولاً من وجود كود فعّال وعدم تجاوز حد المحاولات في قاعدة البيانات
+  if (
+    !stored.otp ||
+    stored.otp.length !== 6 ||
+    stored.attempts >= OTP_MAX_ATTEMPTS ||
+    !user.otp_expiry ||
+    new Date(user.otp_expiry) < new Date()
+  ) {
+    cookieStore.delete("reset_otp_session")
+    return {
+      success: false,
+      error: msg.otpExpired,
+    }
+  }
+
   const otpCookie = cookieStore.get("reset_otp_session")?.value
   const cookieCheck = verifySignedOtpToken(cleanEmail, cleanOtp, otpCookie)
 
@@ -614,37 +673,21 @@ export async function verifyOtpAction(
     }
   }
 
-  if (cookieCheck.valid) {
-    clearOtpFailures(attemptKey)
+  if (cookieCheck.valid || safeEqualString(stored.otp, cleanOtp)) {
     return { success: true }
   }
 
-  const storedOtpClean = String(user.otp_code || "")
-    .replace("PHONE_OK|", "")
-    .trim()
-
-  if (
-    storedOtpClean.length === 6 &&
-    safeEqualString(storedOtpClean, cleanOtp)
-  ) {
-    if (!user.otp_expiry || new Date(user.otp_expiry) < new Date()) {
-      return {
-        success: false,
-        error: msg.otpExpired,
-      }
-    }
-    clearOtpFailures(attemptKey)
-    return { success: true }
-  }
-
-  const fails = recordOtpFailure(attemptKey)
-  if (fails >= OTP_MAX_ATTEMPTS) {
-    const hadPhoneOk = String(user.otp_code || "").includes("PHONE_OK")
+  // تسجيل المحاولة الفاشلة بشكل دائم في قاعدة البيانات لمنع التخمين المتوازي
+  const nextAttempts = stored.attempts + 1
+  if (nextAttempts >= OTP_MAX_ATTEMPTS) {
     try {
       await supabase
         .from("users")
         .update({
-          otp_code: hadPhoneOk ? "PHONE_OK" : null,
+          otp_code: formatStoredOtpField({
+            hasPhoneOk: stored.hasPhoneOk,
+            otp: null,
+          }),
           otp_expiry: null,
         })
         .eq("id", user.id)
@@ -652,6 +695,19 @@ export async function verifyOtpAction(
     cookieStore.delete("reset_otp_session")
     return { success: false, error: msg.otpExpired }
   }
+
+  try {
+    await supabase
+      .from("users")
+      .update({
+        otp_code: formatStoredOtpField({
+          hasPhoneOk: stored.hasPhoneOk,
+          otp: stored.otp,
+          attempts: nextAttempts,
+        }),
+      })
+      .eq("id", user.id)
+  } catch {}
 
   return { success: false, error: msg.invalidOtp }
 }
@@ -677,14 +733,13 @@ export async function resetPasswordAction(
   if (!otpVerification.success) return otpVerification
 
   const supabase = await getSupabase()
-  const { data: users } = await supabase
-    .from("users")
-    .select("id, status, otp_code")
-    .ilike("email", cleanEmail)
-    .order("created_at", { ascending: false })
-    .limit(1)
+  const users = await findUsersByExactEmail(
+    supabase,
+    cleanEmail,
+    "id, email, status, otp_code"
+  )
 
-  const targetUser = users?.[0]
+  const targetUser = users[0]
   if (!targetUser || isSuspendedStatus(targetUser.status)) {
     return {
       success: false,
@@ -693,13 +748,16 @@ export async function resetPasswordAction(
   }
 
   const newHash = hashPassword(cleanPass)
-  const hadPhoneOk = String(targetUser.otp_code || "").includes("PHONE_OK")
+  const parsed = parseStoredOtpField(targetUser.otp_code)
 
   const { error } = await supabase
     .from("users")
     .update({
       password_hash: newHash,
-      otp_code: hadPhoneOk ? "PHONE_OK" : null,
+      otp_code: formatStoredOtpField({
+        hasPhoneOk: parsed.hasPhoneOk,
+        otp: null,
+      }),
       otp_expiry: null,
       is_verified: true,
     })
@@ -718,8 +776,6 @@ export async function resetPasswordAction(
     })
   } catch {}
 
-  clearOtpFailures(`reset:${cleanEmail}`)
-
   const cookieStore = await cookies()
   cookieStore.delete("reset_otp_session")
   cookieStore.delete(RESET_TICKET_COOKIE)
@@ -736,24 +792,18 @@ export async function verifyAccountAction(
   const { t: msg } = await getAuthActionsDict()
   const cleanEmail = normalizeEmail(email)
   const cleanToken = sanitizeText(token, 100)
-  if (!cleanEmail || !cleanToken || cleanToken.length < 6) {
+  if (!isSafeEmailFormat(cleanEmail) || !cleanToken || cleanToken.length < 6) {
     return { success: false, error: msg.invalidLink }
   }
 
-  const attemptKey = `verify:${cleanEmail}`
-  if (isOtpLockedOut(attemptKey)) {
-    return { success: false, error: msg.otpExpired }
-  }
-
   const supabase = await getSupabase()
-  const { data: users } = await supabase
-    .from("users")
-    .select("id, status, otp_code, otp_expiry, is_verified")
-    .ilike("email", cleanEmail)
-    .order("created_at", { ascending: false })
-    .limit(1)
+  const users = await findUsersByExactEmail(
+    supabase,
+    cleanEmail,
+    "id, email, status, otp_code, otp_expiry, is_verified"
+  )
 
-  const user = users?.[0]
+  const user = users[0]
   if (!user || isSuspendedStatus(user.status)) {
     return { success: false, error: msg.accountNotFound }
   }
@@ -762,39 +812,54 @@ export async function verifyAccountAction(
     return { success: true }
   }
 
-  const rawStored = String(user.otp_code || "")
-    .replace("PHONE_OK|", "")
-    .trim()
+  const stored = parseStoredOtpField(user.otp_code)
 
-  if (!rawStored || !safeEqualString(rawStored, cleanToken)) {
-    const fails = recordOtpFailure(attemptKey)
-    if (fails >= OTP_MAX_ATTEMPTS && rawStored.length === 6) {
-      const hadPhoneOk = String(user.otp_code || "").includes("PHONE_OK")
-      try {
-        await supabase
-          .from("users")
-          .update({
-            otp_code: hadPhoneOk ? "PHONE_OK" : null,
-            otp_expiry: null,
-          })
-          .eq("id", user.id)
-      } catch {}
-    }
-    return { success: false, error: msg.invalidLink }
-  }
-
-  if (user.otp_expiry && new Date(user.otp_expiry) < new Date()) {
+  if (
+    !stored.otp ||
+    stored.attempts >= OTP_MAX_ATTEMPTS ||
+    (user.otp_expiry && new Date(user.otp_expiry) < new Date())
+  ) {
     return { success: false, error: msg.otpExpired }
   }
 
-  clearOtpFailures(attemptKey)
+  if (!safeEqualString(stored.otp, cleanToken)) {
+    const nextAttempts = stored.attempts + 1
+    try {
+      if (nextAttempts >= OTP_MAX_ATTEMPTS) {
+        await supabase
+          .from("users")
+          .update({
+            otp_code: formatStoredOtpField({
+              hasPhoneOk: stored.hasPhoneOk,
+              otp: null,
+            }),
+            otp_expiry: null,
+          })
+          .eq("id", user.id)
+      } else {
+        await supabase
+          .from("users")
+          .update({
+            otp_code: formatStoredOtpField({
+              hasPhoneOk: stored.hasPhoneOk,
+              otp: stored.otp,
+              attempts: nextAttempts,
+            }),
+          })
+          .eq("id", user.id)
+      }
+    } catch {}
+    return { success: false, error: msg.invalidLink }
+  }
 
-  const hadPhoneOk = String(user.otp_code || "").includes("PHONE_OK")
   await supabase
     .from("users")
     .update({
       is_verified: true,
-      otp_code: hadPhoneOk ? "PHONE_OK" : null,
+      otp_code: formatStoredOtpField({
+        hasPhoneOk: stored.hasPhoneOk,
+        otp: null,
+      }),
       otp_expiry: null,
       status: "active",
     })
@@ -831,7 +896,7 @@ export async function sendInlineEmailOtpAction(
     }
 
     const emailToUse = normalizeEmail(user.email || "")
-    if (!emailToUse) {
+    if (!isSafeEmailFormat(emailToUse)) {
       return {
         success: false,
         error: msg.emailNotFound,
@@ -849,8 +914,6 @@ export async function sendInlineEmailOtpAction(
     const expiresAt = Date.now() + 15 * 60 * 1000
     const expiryIso = new Date(expiresAt).toISOString()
 
-    clearOtpFailures(`inline:${user.id}`)
-
     const cookieStore = await cookies()
     const signedToken = signOtpToken(emailToUse, otp, expiresAt)
     const isProd = process.env.NODE_ENV === "production"
@@ -863,12 +926,16 @@ export async function sendInlineEmailOtpAction(
       httpOnly: true,
     })
 
-    const hadPhoneOk = String(user.otp_code || "").includes("PHONE_OK")
+    const parsed = parseStoredOtpField(user.otp_code)
     try {
       await supabase
         .from("users")
         .update({
-          otp_code: hadPhoneOk ? `PHONE_OK|${otp}` : otp,
+          otp_code: formatStoredOtpField({
+            hasPhoneOk: Boolean(user.phone_verified) || parsed.hasPhoneOk,
+            otp,
+            attempts: 0,
+          }),
           otp_expiry: expiryIso,
         })
         .eq("id", user.id)
@@ -943,63 +1010,71 @@ export async function verifyInlineEmailOtpAction(
       }
     }
 
-    const attemptKey = `inline:${user.id}`
-    if (isOtpLockedOut(attemptKey)) {
+    const cookieStore = await cookies()
+    const stored = parseStoredOtpField(user.otp_code)
+
+    if (
+      !stored.otp ||
+      stored.otp.length !== 6 ||
+      stored.attempts >= OTP_MAX_ATTEMPTS ||
+      !user.otp_expiry ||
+      new Date(user.otp_expiry) < new Date()
+    ) {
+      cookieStore.delete("reset_otp_session")
       return { success: false, error: msg.otpExpired }
     }
 
     const emailToUse = normalizeEmail(user.email || "")
-    const cookieStore = await cookies()
     const otpCookie = cookieStore.get("reset_otp_session")?.value
     const cookieCheck = verifySignedOtpToken(emailToUse, cleanOtp, otpCookie)
 
-    let isValid = cookieCheck.valid
+    const isValid =
+      cookieCheck.valid || safeEqualString(stored.otp, cleanOtp)
 
     if (!isValid) {
-      const storedOtpClean = String(user.otp_code || "")
-        .replace("PHONE_OK|", "")
-        .trim()
-      if (
-        storedOtpClean.length === 6 &&
-        safeEqualString(storedOtpClean, cleanOtp) &&
-        user.otp_expiry &&
-        new Date(user.otp_expiry) >= new Date()
-      ) {
-        isValid = true
-      }
-    }
-
-    if (!isValid) {
-      const fails = recordOtpFailure(attemptKey)
-      if (fails >= OTP_MAX_ATTEMPTS) {
-        const hadPhoneOk = String(user.otp_code || "").includes("PHONE_OK")
+      const nextAttempts = stored.attempts + 1
+      if (nextAttempts >= OTP_MAX_ATTEMPTS) {
         await supabase
           .from("users")
           .update({
-            otp_code: hadPhoneOk ? "PHONE_OK" : null,
+            otp_code: formatStoredOtpField({
+              hasPhoneOk: Boolean(user.phone_verified) || stored.hasPhoneOk,
+              otp: null,
+            }),
             otp_expiry: null,
           })
           .eq("id", user.id)
         cookieStore.delete("reset_otp_session")
         return { success: false, error: msg.otpExpired }
       }
+
+      await supabase
+        .from("users")
+        .update({
+          otp_code: formatStoredOtpField({
+            hasPhoneOk: Boolean(user.phone_verified) || stored.hasPhoneOk,
+            otp: stored.otp,
+            attempts: nextAttempts,
+          }),
+        })
+        .eq("id", user.id)
+
       return {
         success: false,
         error: msg.invalidOtp,
       }
     }
 
-    clearOtpFailures(attemptKey)
-
-    const hadPhoneOk =
-      Boolean(user.phone_verified) ||
-      String(user.otp_code || "").includes("PHONE_OK")
+    const hadPhoneOk = Boolean(user.phone_verified) || stored.hasPhoneOk
 
     await supabase
       .from("users")
       .update({
         is_verified: true,
-        otp_code: hadPhoneOk ? "PHONE_OK" : null,
+        otp_code: formatStoredOtpField({
+          hasPhoneOk: hadPhoneOk,
+          otp: null,
+        }),
         otp_expiry: null,
       })
       .eq("id", user.id)
@@ -1077,12 +1152,12 @@ export async function markUserPhoneVerifiedAction(payload?: {
       .maybeSingle()
 
     if (user) {
-      const currentOtp = String(user.otp_code || "").trim()
-      const nextOtpCode = currentOtp
-        ? currentOtp.includes("PHONE_OK")
-          ? currentOtp
-          : `PHONE_OK|${currentOtp}`
-        : "PHONE_OK"
+      const parsed = parseStoredOtpField(user.otp_code)
+      const nextOtpCode = formatStoredOtpField({
+        hasPhoneOk: true,
+        otp: parsed.otp,
+        attempts: parsed.attempts,
+      })
 
       const { error: err1 } = await supabase
         .from("users")

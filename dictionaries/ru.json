@@ -3573,7 +3573,7 @@
       "emailAdminNoteIntro": "Команда проверки оставила примечание к вашему объекту:",
       "notifWaDocsVerifiedTitle": "✅ Документы объекта подтверждены через WhatsApp",
       "notifWaDocsVerifiedMsg": "Команда проверки подтвердила получение и проверку документов через WhatsApp.",
-      "fileTooLargeError": "Размер файла превышает допустимый лимит (12 МБ).",
+      "fileTooLargeError": "Размер файла превышает допустимый лимит (10 МБ).",
       "storageUploadError": "Не удалось загрузить файл в хранилище. Проверьте права Supabase Storage.",
       "missingFileOrUrlError": "Выберите файл или укажите ссылку на документ.",
       "boostUnitNotPublishedError": "Нельзя активировать VIP до одобрения и публикации объекта на витрине.",
@@ -3670,6 +3670,14 @@
       "reviewMonthsPaidLabel": "Срок оплаты",
       "reviewMonthsUnit": "мес.",
       "reviewSuccessMsg": "Ваша заявка на проверку договора получена. Мы свяжемся с вами в ближайшее время."
+    },
+    "storage": {
+      "invalidFileSize": "Размер файла должен быть от 1 байта до 10 МБ.",
+      "unsupportedFileType": "Неподдерживаемый тип файла.",
+      "invalidContentType": "Недопустимый формат содержимого файла.",
+      "tooManyUploads": "Слишком много загрузок. Подождите несколько минут и попробуйте снова.",
+      "unauthorizedUpload": "Нет прав для загрузки этого файла.",
+      "uploadPrepareFailed": "Не удалось подготовить загрузку файла. Попробуйте снова."
     }
   },
   "admin": {

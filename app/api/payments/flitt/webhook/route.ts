@@ -7,7 +7,9 @@ function verifyFlittWebhookSignature(
   secretKey: string
 ): boolean {
   const receivedSig =
-    typeof payload.signature === "string" ? payload.signature.trim() : ""
+    typeof payload.signature === "string"
+      ? payload.signature.trim().toLowerCase()
+      : ""
   if (!receivedSig || !secretKey) return false
 
   const ignoredKeys = new Set(["signature", "response_signature_string"])
@@ -24,6 +26,7 @@ function verifyFlittWebhookSignature(
   const expectedSig = createHash("sha1")
     .update([secretKey, ...orderedValues].join("|"), "utf8")
     .digest("hex")
+    .toLowerCase()
 
   if (receivedSig.length !== expectedSig.length) return false
   return timingSafeEqual(
@@ -35,6 +38,7 @@ function verifyFlittWebhookSignature(
 export async function POST(req: Request) {
   try {
     const secretKey = process.env.FLITT_SECRET_KEY?.trim()
+    const configuredMerchantId = process.env.FLITT_MERCHANT_ID?.trim()
     if (!secretKey) {
       return NextResponse.json(
         { error: "FLITT_SECRET_NOT_CONFIGURED" },
@@ -50,6 +54,14 @@ export async function POST(req: Request) {
 
     if (!verifyFlittWebhookSignature(payload, secretKey)) {
       return NextResponse.json({ error: "INVALID_SIGNATURE" }, { status: 403 })
+    }
+
+    if (
+      configuredMerchantId &&
+      payload.merchant_id !== undefined &&
+      String(payload.merchant_id).trim() !== configuredMerchantId
+    ) {
+      return NextResponse.json({ error: "MERCHANT_MISMATCH" }, { status: 403 })
     }
 
     const orderRef = String(payload.order_id || "").trim()
@@ -187,7 +199,8 @@ export async function POST(req: Request) {
       } catch {}
     } else if (
       (orderStatus === "declined" || orderStatus === "expired") &&
-      reqRow.status !== "approved"
+      reqRow.status !== "approved" &&
+      reqRow.status !== "paid_pending_approval"
     ) {
       await supabase
         .from("boost_requests")

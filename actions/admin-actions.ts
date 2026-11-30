@@ -45,6 +45,7 @@ export type { StaffRoleCode }
 
 const UUID_REGEX =
   /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/
+const SAFE_EMAIL_REGEX = /^[^\s@%*]+@[^\s@%*]+\.[^\s@%*]+$/
 
 const ALLOWED_USER_ROLES = new Set([
   "owner",
@@ -110,6 +111,48 @@ function escapeEmailHtml(val: unknown): string {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;")
+}
+
+// فحص البصمة الثنائية الحقيقية للملف (Magic Bytes) لمنع رفع ملفات HTML/SVG متنكرة بامتداد صورة أو PDF
+function matchesExpectedMagicBytes(bytes: Uint8Array, ext: string): boolean {
+  if (!bytes || bytes.length < 12) return false
+  if (ext === "jpg" || ext === "jpeg") {
+    return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+  }
+  if (ext === "png") {
+    return (
+      bytes[0] === 0x89 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x4e &&
+      bytes[3] === 0x47 &&
+      bytes[4] === 0x0d &&
+      bytes[5] === 0x0a &&
+      bytes[6] === 0x1a &&
+      bytes[7] === 0x0a
+    )
+  }
+  if (ext === "webp") {
+    return (
+      bytes[0] === 0x52 &&
+      bytes[1] === 0x49 &&
+      bytes[2] === 0x46 &&
+      bytes[3] === 0x46 &&
+      bytes[8] === 0x57 &&
+      bytes[9] === 0x45 &&
+      bytes[10] === 0x42 &&
+      bytes[11] === 0x50
+    )
+  }
+  if (ext === "pdf") {
+    return (
+      bytes[0] === 0x25 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x44 &&
+      bytes[3] === 0x46 &&
+      bytes[4] === 0x2d
+    )
+  }
+  return false
 }
 
 function sanitizePercentString(raw: unknown, fallback: string): string {
@@ -980,12 +1023,21 @@ export async function adminUploadUnitDocumentAction(formData: FormData) {
         }
       }
 
+      const arrayBuffer = await file.arrayBuffer()
+      const fileBytes = new Uint8Array(arrayBuffer)
+
+      // التحقق من البصمة الثنائية الحقيقية (Magic Bytes) للملف
+      if (!matchesExpectedMagicBytes(fileBytes, ext)) {
+        return {
+          success: false,
+          error: msg.storageUploadError,
+        }
+      }
+
       const safeContentType =
         EXT_TO_SAFE_MIME[ext] || "application/octet-stream"
       const safeFolderId = String(prop.id).replace(/[^a-zA-Z0-9_-]/g, "")
       const storagePath = `documents/${safeFolderId}/${docKey}-${Date.now()}.${ext}`
-      const arrayBuffer = await file.arrayBuffer()
-      const fileBytes = new Uint8Array(arrayBuffer)
 
       // ضمان وجود الـ Bucket الخاص بالمستندات (Private) ورفع المستندات فيه فقط
       try {
@@ -1641,7 +1693,7 @@ export async function createAdminOrUserAction(formData: FormData) {
     if (
       !name ||
       !email ||
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+      !SAFE_EMAIL_REGEX.test(email) ||
       !rawPhone ||
       password.length < 8
     ) {
@@ -1802,7 +1854,7 @@ export async function updateAdminProfileDataAction(formData: FormData) {
     if (
       !name ||
       !email ||
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+      !SAFE_EMAIL_REGEX.test(email) ||
       !rawPhone ||
       !currentPassword
     ) {
@@ -1847,7 +1899,12 @@ export async function updateAdminProfileDataAction(formData: FormData) {
       updateData.is_verified = false
 
       const verifyToken = randomBytes(24).toString("hex")
-      updateData.otp_code = verifyToken
+      const hadPhoneOk = String((adminUser as any).otp_code || "").includes(
+        "PHONE_OK"
+      )
+      updateData.otp_code = hadPhoneOk
+        ? `PHONE_OK|${verifyToken}`
+        : verifyToken
       updateData.otp_expiry = new Date(
         Date.now() + 7 * 24 * 60 * 60 * 1000
       ).toISOString()
@@ -2135,12 +2192,30 @@ export async function managePropertyPromotionAction(
         }
       }
 
+      const nowMs = Date.now()
+      const nowIso = new Date(nowMs).toISOString()
+
+      // حجز طلب التمييز ذرياً (Atomic Claim) قبل إضافة الأيام لمنع مضاعفة الأيام عند الضغط المزدوج
+      if (options?.boostRequestId && isValidUuid(options.boostRequestId)) {
+        const { data: claimedRows, error: claimErr } = await supabase
+          .from("boost_requests")
+          .update({
+            status: "approved",
+            approved_at: nowIso,
+          })
+          .eq("id", options.boostRequestId)
+          .in("status", ["pending_admin_approval", "paid_pending_approval"])
+          .select("id")
+
+        if (claimErr || !claimedRows || claimedRows.length === 0) {
+          return { success: false, error: msg.unauthorizedAction }
+        }
+      }
+
       const addDays = Math.max(
         1,
         Math.min(365, Math.round(Number(days || prop.featured_days) || 7))
       )
-      const nowMs = Date.now()
-      const nowIso = new Date(nowMs).toISOString()
 
       const existingUntilMs = prop.featured_until
         ? new Date(prop.featured_until).getTime()
@@ -2237,16 +2312,8 @@ export async function managePropertyPromotionAction(
         }
       }
 
-      try {
-        if (options?.boostRequestId && isValidUuid(options.boostRequestId)) {
-          await supabase
-            .from("boost_requests")
-            .update({
-              status: "approved",
-              approved_at: nowIso,
-            })
-            .eq("id", options.boostRequestId)
-        } else {
+      if (!options?.boostRequestId) {
+        try {
           const { data: updatedPending } = await supabase
             .from("boost_requests")
             .update({
@@ -2272,8 +2339,8 @@ export async function managePropertyPromotionAction(
               approved_at: nowIso,
             })
           }
-        }
-      } catch {}
+        } catch {}
+      }
 
       if (prop.user_id) {
         try {
@@ -2352,6 +2419,14 @@ export async function approveBoostRequestByAdminAction(boostRequestId: string) {
       return { success: false, error: msg.unauthorizedNotFound }
     }
 
+    const reqStatus = String(reqRow.status || "").trim().toLowerCase()
+    if (
+      reqStatus !== "pending_admin_approval" &&
+      reqStatus !== "paid_pending_approval"
+    ) {
+      return { success: false, error: msg.unauthorizedAction }
+    }
+
     if (!reqRow.unit_id) {
       return { success: false, error: msg.boostUnitNotPublishedError }
     }
@@ -2402,6 +2477,15 @@ export async function rejectBoostRequestByAdminAction(
       .select("*")
       .eq("id", boostRequestId)
       .maybeSingle()
+
+    if (!reqRow) {
+      return { success: false, error: msg.unauthorizedNotFound }
+    }
+
+    // منع رفض طلب تم تفعيله بالفعل
+    if (String(reqRow.status || "").trim().toLowerCase() === "approved") {
+      return { success: false, error: msg.unauthorizedAction }
+    }
 
     const rejectedAtIso = new Date().toISOString()
 

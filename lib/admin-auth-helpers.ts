@@ -22,6 +22,8 @@ export type StaffRoleCode = "owner" | "admin" | "moderator" | "sales"
 export const DEFAULT_SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL || "https://dualdealz.com"
 
+const LEGACY_SHA256_REGEX = /^[0-9a-fA-F]{64}$/
+
 export function getSessionSecret(): string {
   const secret =
     process.env.SESSION_SECRET?.trim() ||
@@ -173,17 +175,18 @@ function safeEqualText(a: string, b: string): boolean {
 }
 
 export function verifyPassword(password: string, stored: string | null) {
-  if (!stored) return false
+  if (!stored || !password) return false
   const cleanStored = stored.trim()
   const cleanPass = password.trim()
   const normPass = normalizeDigits(cleanPass)
+  const candidates = Array.from(new Set([password, cleanPass, normPass]))
 
   try {
     if (cleanStored.startsWith("scrypt$")) {
       const [, salt, expected] = cleanStored.split("$")
       if (!salt || !expected) return false
 
-      for (const candidate of [password, cleanPass, normPass]) {
+      for (const candidate of candidates) {
         const actual = scryptSync(candidate, salt, 64).toString("hex")
         if (safeEqualText(actual, expected)) {
           return true
@@ -192,18 +195,21 @@ export function verifyPassword(password: string, stored: string | null) {
       return false
     }
 
-    for (const candidate of [password, cleanPass, normPass]) {
-      const sha = createHash("sha256").update(candidate).digest("hex")
-      if (safeEqualText(sha, cleanStored)) {
-        return true
+    // دعم القيم المشفرة بـ SHA-256 القديمة فقط — بدون مقارنة نصية مباشرة لمنع Pass-the-Hash
+    if (LEGACY_SHA256_REGEX.test(cleanStored)) {
+      const expectedLower = cleanStored.toLowerCase()
+      for (const candidate of candidates) {
+        const sha = createHash("sha256")
+          .update(candidate)
+          .digest("hex")
+          .toLowerCase()
+        if (safeEqualText(sha, expectedLower)) {
+          return true
+        }
       }
     }
 
-    return (
-      safeEqualText(cleanStored, password) ||
-      safeEqualText(cleanStored, cleanPass) ||
-      safeEqualText(cleanStored, normPass)
-    )
+    return false
   } catch {
     return false
   }
@@ -288,12 +294,15 @@ export async function sendSystemEmail({
 export async function verifyTurnstileOnServer(
   token?: string | null
 ): Promise<boolean> {
+  const isProd = process.env.NODE_ENV === "production"
   const secretKey = process.env.TURNSTILE_SECRET_KEY?.trim()
   const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim()
 
-  if (!secretKey || !siteKey) return true
+  // منع تعطّل التحقق بصمت في الإنتاج إذا فُقدت مفاتيح Turnstile
+  if (!secretKey || !siteKey) {
+    return !isProd
+  }
 
-  const isProd = process.env.NODE_ENV === "production"
   const cleanToken = String(token || "").trim()
 
   // منع تجاوز Cloudflare Turnstile في الإنتاج نهائياً
@@ -347,7 +356,7 @@ export async function requireAdminAuth(
 
   const { data: user } = await supabase
     .from("users")
-    .select("id, name, email, role, status, password_hash")
+    .select("id, name, email, role, status, otp_code, password_hash")
     .eq("id", candidateUserId)
     .maybeSingle()
 
@@ -366,7 +375,7 @@ export async function requireAdminAuth(
   }
 
   const cleanStatus = String(user.status || "active").trim().toLowerCase()
-  if (cleanStatus === "suspended") {
+  if (cleanStatus === "suspended" || cleanStatus === "deletion_pending") {
     throw new Error(msg.adminSuspended)
   }
 

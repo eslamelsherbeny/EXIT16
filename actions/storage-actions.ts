@@ -2,6 +2,7 @@
 
 import { cookies, headers } from 'next/headers'
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
+import { getServerI18n } from '@/lib/get-server-dictionary'
 import {
   getSecret,
   getSupabase,
@@ -29,10 +30,16 @@ const ALLOWED_DOC_KEYS = new Set([
   'passport',
 ])
 
+const LOCKED_UNIT_STATUSES = new Set([
+  'deleted_by_seller',
+  'sold',
+  'transferring',
+])
+
 const UUID_REGEX =
   /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/
 
-// حماية من إغراق الرفع للزوار قبل إنشاء الحساب (30 ملف كل 15 دقيقة لكل IP)
+// حماية من إغراق الرفع للزوار قبل إنشاء الحساب
 const uploadRateLimitMap = new Map<string, { count: number; resetAt: number }>()
 
 function checkUploadRateLimit(key: string, maxRequests = 30): boolean {
@@ -127,12 +134,27 @@ export async function createSignedUploadUrlAction(params: {
   fileUrl?: string
   error?: string
 }> {
+  const { dict } = await getServerI18n()
+  const stDict = ((dict.serverActions as Record<string, any>)?.storage ||
+    {}) as Record<string, string>
+  const accDict = ((dict.serverActions as Record<string, any>)?.account ||
+    {}) as Record<string, string>
+  const fallbackErr = stDict.uploadPrepareFailed || accDict.docSaveFailed
+
   try {
-    const size = Number(params.fileSize) || 0
-    if (size <= 0 || size > MAX_FILE_SIZE_BYTES) {
+    // التحقق الصريح من نوع الرفع لمنع أي قيمة غير معروفة
+    if (params.kind !== 'unit_photo' && params.kind !== 'unit_document') {
       return {
         success: false,
-        error: 'File size must be between 1 byte and 10 MB.',
+        error: stDict.unsupportedFileType || fallbackErr,
+      }
+    }
+
+    const size = Number(params.fileSize) || 0
+    if (!Number.isFinite(size) || size <= 0 || size > MAX_FILE_SIZE_BYTES) {
+      return {
+        success: false,
+        error: stDict.invalidFileSize || fallbackErr,
       }
     }
 
@@ -147,21 +169,22 @@ export async function createSignedUploadUrlAction(params: {
     if (!allowedExts.has(ext)) {
       return {
         success: false,
-        error: 'Unsupported file type.',
+        error: stDict.unsupportedFileType || fallbackErr,
       }
     }
 
     const safeContentType = EXT_TO_MIME[ext]
     const rawMime = String(params.contentType || '').toLowerCase().trim()
-    if (
-      rawMime &&
-      rawMime !== safeContentType &&
-      !(ext === 'jpg' && rawMime === 'image/jpg') &&
-      !(ext === 'jpeg' && rawMime === 'image/jpg')
-    ) {
-      // نتأكد أن نوع الملف المعلن يطابق الامتداد
-      if (!Object.values(EXT_TO_MIME).includes(rawMime)) {
-        return { success: false, error: 'Invalid file content type.' }
+
+    // تطابق صارم بين نوع الملف المعلن والامتداد المسموح لهذا القسم
+    if (rawMime) {
+      const isJpgAlias =
+        (ext === 'jpg' || ext === 'jpeg') && rawMime === 'image/jpg'
+      if (rawMime !== safeContentType && !isJpgAlias) {
+        return {
+          success: false,
+          error: stDict.invalidContentType || fallbackErr,
+        }
       }
     }
 
@@ -180,7 +203,7 @@ export async function createSignedUploadUrlAction(params: {
     if (!checkUploadRateLimit(rateKey, sessionUser ? 60 : 25)) {
       return {
         success: false,
-        error: 'Too many uploads. Please wait a few minutes and try again.',
+        error: stDict.tooManyUploads || fallbackErr,
       }
     }
 
@@ -189,7 +212,10 @@ export async function createSignedUploadUrlAction(params: {
 
     if (cleanUnitId && cleanUnitId !== 'draft') {
       if (!UUID_REGEX.test(cleanUnitId) || !sessionUser) {
-        return { success: false, error: 'Unauthorized upload request.' }
+        return {
+          success: false,
+          error: stDict.unauthorizedUpload || fallbackErr,
+        }
       }
 
       const role = String(sessionUser.role || 'user').trim().toLowerCase()
@@ -201,15 +227,20 @@ export async function createSignedUploadUrlAction(params: {
 
       const { data: unit } = await supabase
         .from('sell_requests')
-        .select('id, user_id')
+        .select('id, user_id, status')
         .eq('id', cleanUnitId)
         .maybeSingle()
 
+      const unitStatus = String(unit?.status || '').trim().toLowerCase()
       if (
         !unit ||
-        (!isStaff && String(unit.user_id || '') !== String(sessionUser.id))
+        (!isStaff && String(unit.user_id || '') !== String(sessionUser.id)) ||
+        (!isStaff && LOCKED_UNIT_STATUSES.has(unitStatus))
       ) {
-        return { success: false, error: 'Unauthorized unit access.' }
+        return {
+          success: false,
+          error: stDict.unauthorizedUpload || fallbackErr,
+        }
       }
 
       folderSegment = cleanUnitId
@@ -226,9 +257,10 @@ export async function createSignedUploadUrlAction(params: {
         .createSignedUploadUrl(path)
 
       if (error || !data?.token) {
+        console.error('createSignedUploadUrl unit-images error:', error)
         return {
           success: false,
-          error: error?.message || 'Could not prepare image upload.',
+          error: fallbackErr,
         }
       }
 
@@ -258,9 +290,10 @@ export async function createSignedUploadUrlAction(params: {
       .createSignedUploadUrl(docPath)
 
     if (error || !data?.token) {
+      console.error('createSignedUploadUrl unit-documents error:', error)
       return {
         success: false,
-        error: error?.message || 'Could not prepare document upload.',
+        error: fallbackErr,
       }
     }
 
@@ -272,10 +305,11 @@ export async function createSignedUploadUrlAction(params: {
       contentType: safeContentType,
       fileUrl: `/api/storage/document?path=${encodeURIComponent(docPath)}`,
     }
-  } catch (err: any) {
+  } catch (err) {
+    console.error('createSignedUploadUrlAction error:', err)
     return {
       success: false,
-      error: err?.message || 'Upload preparation failed.',
+      error: fallbackErr,
     }
   }
 }

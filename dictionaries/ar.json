@@ -3384,7 +3384,7 @@
       "emailAdminNoteIntro": "أضاف فريق المراجعة ملاحظة على وحدتك:",
       "notifWaDocsVerifiedTitle": "✅ تم توثيق مستندات وحدتك عبر واتساب",
       "notifWaDocsVerifiedMsg": "قام فريق المراجعة بتأكيد استلام ومراجعة مستندات وحدتك عبر واتساب.",
-      "fileTooLargeError": "حجم الملف أكبر من الحد المسموح (12 ميجابايت).",
+      "fileTooLargeError": "حجم الملف أكبر من الحد المسموح (10 ميجابايت).",
       "storageUploadError": "تعذّر رفع الملف إلى مساحة التخزين. تأكد من صلاحيات الـ Storage Bucket في Supabase.",
       "missingFileOrUrlError": "يرجى اختيار ملف أو إدخال رابط المستند.",
       "boostUnitNotPublishedError": "لا يمكن تفعيل التمييز قبل اعتماد الوحدة ونشرها في السوق أولاً. يرجى مراجعتها ونشرها من طلبات البيع.",
@@ -3481,6 +3481,14 @@
       "reviewMonthsPaidLabel": "مدة السداد",
       "reviewMonthsUnit": "شهر",
       "reviewSuccessMsg": "تم استلام طلب المراجعة بنجاح وسنتواصل معك في أقرب وقت."
+    },
+    "storage": {
+      "invalidFileSize": "حجم الملف يجب أن يكون بين 1 بايت و10 ميجابايت.",
+      "unsupportedFileType": "نوع الملف غير مدعوم.",
+      "invalidContentType": "صيغة الملف غير صالحة.",
+      "tooManyUploads": "تم رفع عدد كبير من الملفات، يرجى الانتظار بضع دقائق ثم المحاولة مجدداً.",
+      "unauthorizedUpload": "غير مصرح برفع هذا الملف.",
+      "uploadPrepareFailed": "تعذر تجهيز رفع الملف حالياً، يرجى المحاولة مرة أخرى."
     }
   },
   "admin": {

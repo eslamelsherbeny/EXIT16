@@ -21,6 +21,8 @@ const SITE_URL = (
   process.env.NEXT_PUBLIC_SITE_URL || 'https://dualdealz.com'
 ).replace(/\/$/, '')
 
+const SAFE_EMAIL_REGEX = /^[^\s@%*]+@[^\s@%*]+\.[^\s@%*]+$/
+
 const contactRateMap = new Map<string, { count: number; resetAt: number }>()
 
 function checkContactRateLimit(ip: string, maxRequests = 6): boolean {
@@ -33,6 +35,14 @@ function checkContactRateLimit(ip: string, maxRequests = 6): boolean {
   if (rec.count >= maxRequests) return false
   rec.count += 1
   return true
+}
+
+// تنظيف النصوص ذات السطر الواحد لمنع Email Header Injection عبر محارف CRLF
+function sanitizeSingleLineHeader(val: unknown, maxLen = 140): string {
+  return sanitizeText(val, maxLen)
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
 }
 
 function escapeHtml(val: unknown): string {
@@ -154,7 +164,7 @@ export async function getContactPrefillProfileAction(): Promise<ContactPrefillPr
     const supabase = await getSupabase()
     const { data: user } = await supabase
       .from('users')
-      .select('*')
+      .select('id, name, email, phone, status, password_hash')
       .eq('id', candidateId)
       .maybeSingle()
 
@@ -169,9 +179,9 @@ export async function getContactPrefillProfileAction(): Promise<ContactPrefillPr
 
     return {
       isLoggedIn: true,
-      name: String(user.full_name || user.name || '').trim(),
+      name: String(user.name || '').trim(),
       email: String(user.email || '').trim(),
-      phone: String(user.phone || user.whatsapp || user.mobile || '').trim(),
+      phone: String(user.phone || '').trim(),
     }
   } catch {
     return empty
@@ -221,13 +231,13 @@ export async function submitContactFormAction(
       }
     }
 
-    const name = sanitizeText(formData.get('name'), 120)
+    const name = sanitizeSingleLineHeader(formData.get('name'), 120)
     const rawCountryCode = String(formData.get('countryCode') || '995')
       .replace(/\D/g, '')
       .slice(0, 4)
-    const rawPhone = sanitizeText(formData.get('phone'), 30)
+    const rawPhone = sanitizeSingleLineHeader(formData.get('phone'), 30)
     const email = normalizeEmail(String(formData.get('email') || ''))
-    const subject = sanitizeText(formData.get('subject'), 140)
+    const subject = sanitizeSingleLineHeader(formData.get('subject'), 140)
     const message = sanitizeText(formData.get('message'), 4000)
 
     if (!name || name.length < 2) {
@@ -255,7 +265,7 @@ export async function submitContactFormAction(
       }
     }
 
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (email && !SAFE_EMAIL_REGEX.test(email)) {
       return {
         success: false,
         error: cDict.invalidEmail,
@@ -269,8 +279,10 @@ export async function submitContactFormAction(
       }
     }
 
-    const cleanSubject =
-      subject || (Array.isArray(pageDict.subjects) ? pageDict.subjects[0] : '')
+    const cleanSubject = sanitizeSingleLineHeader(
+      subject || (Array.isArray(pageDict.subjects) ? pageDict.subjects[0] : ''),
+      140
+    )
     const targetInbox = resolveSupportInbox(siteSettings)
 
     const siteWhatsapp = String(
@@ -496,27 +508,27 @@ export async function submitContractReviewAction(
       }
     }
 
-    const name = sanitizeText(formData.get('name'), 120)
+    const name = sanitizeSingleLineHeader(formData.get('name'), 120)
     const rawCountryCode = String(formData.get('countryCode') || '995')
       .replace(/\D/g, '')
       .slice(0, 4)
-    const rawPhone = sanitizeText(formData.get('phone'), 30)
+    const rawPhone = sanitizeSingleLineHeader(formData.get('phone'), 30)
     const email = normalizeEmail(String(formData.get('email') || ''))
-    const developer = sanitizeText(formData.get('developer'), 120)
-    const project = sanitizeText(formData.get('project'), 140)
+    const developer = sanitizeSingleLineHeader(formData.get('developer'), 120)
+    const project = sanitizeSingleLineHeader(formData.get('project'), 140)
     const notes = sanitizeText(formData.get('notes'), 2000)
 
-    const contractPrice = Math.max(
-      0,
-      Math.round(Number(formData.get('contractPrice')) || 0)
+    const contractPrice = Math.min(
+      100_000_000,
+      Math.max(0, Math.round(Number(formData.get('contractPrice')) || 0))
     )
-    const paidAmount = Math.max(
-      0,
-      Math.round(Number(formData.get('paidAmount')) || 0)
+    const paidAmount = Math.min(
+      100_000_000,
+      Math.max(0, Math.round(Number(formData.get('paidAmount')) || 0))
     )
-    const monthsPaid = Math.max(
-      1,
-      Math.round(Number(formData.get('monthsPaid')) || 12)
+    const monthsPaid = Math.min(
+      600,
+      Math.max(1, Math.round(Number(formData.get('monthsPaid')) || 12))
     )
 
     if (!name || name.length < 2) {
@@ -544,7 +556,7 @@ export async function submitContractReviewAction(
       }
     }
 
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (email && !SAFE_EMAIL_REGEX.test(email)) {
       return {
         success: false,
         error: cDict.invalidEmail,

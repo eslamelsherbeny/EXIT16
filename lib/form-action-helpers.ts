@@ -26,6 +26,8 @@ export const DEFAULT_SITE_URL =
 export const ACTIVE_COUNTRY_CODE = 'GE'
 export const ACTIVE_CURRENCY_CODE = 'USD'
 
+const LEGACY_SHA256_REGEX = /^[0-9a-fA-F]{64}$/
+
 export type ListingCategoryType =
   | 'exit'
   | 'sale'
@@ -211,13 +213,24 @@ export async function getVerifiedSellerSession(supabase: any) {
   const sessionId = extractUserIdFromCookie(rawSession)
   if (!rawSession || !sessionId) return null
 
-  const { data: user } = await supabase
+  let { data: user, error } = await supabase
     .from('users')
     .select(
-      'id, name, email, phone, country, role, status, is_verified, password_hash'
+      'id, name, email, phone, country, role, status, is_verified, phone_verified, otp_code, password_hash'
     )
     .eq('id', sessionId)
     .maybeSingle()
+
+  if (error) {
+    const fb = await supabase
+      .from('users')
+      .select(
+        'id, name, email, phone, country, role, status, is_verified, otp_code, password_hash'
+      )
+      .eq('id', sessionId)
+      .maybeSingle()
+    user = fb.data
+  }
 
   if (!user) return null
   const check = parseAndVerifySessionCookie(rawSession, user.password_hash)
@@ -304,13 +317,13 @@ export async function upsertUserVerificationMeta(
     }
   } catch {}
 
+  // عدم مسح otp_code هنا للحفاظ على علامة PHONE_OK عند توثيق البريد
   if (updates.emailVerified !== undefined) {
     try {
       await supabase
         .from('users')
         .update({
           is_verified: updates.emailVerified,
-          ...(updates.emailVerified ? { otp_code: null } : {}),
         })
         .eq('id', userId)
     } catch {}
@@ -461,25 +474,40 @@ function safeEqualText(a: string, b: string): boolean {
 }
 
 export function verifyPassword(password: string, stored: string | null) {
-  if (!stored) return false
+  if (!stored || !password) return false
   const cleanStored = stored.trim()
   const cleanPass = password.trim()
+  const normPass = normalizeDigits(cleanPass)
+  const candidates = Array.from(new Set([password, cleanPass, normPass]))
+
   try {
     if (cleanStored.startsWith('scrypt$')) {
       const [, salt, expected] = cleanStored.split('$')
       if (!salt || !expected) return false
-      const actual1 = scryptSync(password, salt, 64).toString('hex')
-      if (safeEqualText(actual1, expected)) {
-        return true
+      for (const candidate of candidates) {
+        const actual = scryptSync(candidate, salt, 64).toString('hex')
+        if (safeEqualText(actual, expected)) {
+          return true
+        }
       }
-      const actual2 = scryptSync(cleanPass, salt, 64).toString('hex')
-      return safeEqualText(actual2, expected)
+      return false
     }
-    const actual = createHash('sha256').update(password).digest('hex')
-    if (safeEqualText(actual, cleanStored)) {
-      return true
+
+    // دعم القيم المشفرة بـ SHA-256 القديمة فقط بدون مقارنة نصية مباشرة
+    if (LEGACY_SHA256_REGEX.test(cleanStored)) {
+      const expectedLower = cleanStored.toLowerCase()
+      for (const candidate of candidates) {
+        const actual = createHash('sha256')
+          .update(candidate)
+          .digest('hex')
+          .toLowerCase()
+        if (safeEqualText(actual, expectedLower)) {
+          return true
+        }
+      }
     }
-    return safeEqualText(cleanStored, password) || safeEqualText(cleanStored, cleanPass)
+
+    return false
   } catch {
     return false
   }

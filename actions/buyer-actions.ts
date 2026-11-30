@@ -48,6 +48,14 @@ export type BuyRequestPayload = {
   turnstileToken?: string
 }
 
+const SAFE_EMAIL_REGEX = /^[^\s@%*]+@[^\s@%*]+\.[^\s@%*]+$/
+const BUYER_LOGIN_MAX_ATTEMPTS = 10
+
+const buyerLoginAttemptsMap = new Map<
+  string,
+  { count: number; resetAt: number }
+>()
+
 function isSuspendedStatus(status?: string | null): boolean {
   return String(status || 'active').trim().toLowerCase() === 'suspended'
 }
@@ -59,6 +67,62 @@ function escapeEmailHtml(val: unknown): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;')
+}
+
+function escapeLikePattern(val: string): string {
+  return val.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_')
+}
+
+function isSafeEmailFormat(email: string): boolean {
+  return Boolean(email) && email.length <= 160 && SAFE_EMAIL_REGEX.test(email)
+}
+
+async function findUsersByExactEmail(
+  supabase: any,
+  rawEmail: string,
+  columns: string
+): Promise<any[]> {
+  const cleanEmail = normalizeEmail(rawEmail)
+  if (!isSafeEmailFormat(cleanEmail)) return []
+
+  const selectCols = columns.includes('email') ? columns : `${columns}, email`
+  const { data } = await supabase
+    .from('users')
+    .select(selectCols)
+    .ilike('email', escapeLikePattern(cleanEmail))
+    .order('created_at', { ascending: false })
+    .limit(5)
+
+  return (data || []).filter(
+    (u: any) => normalizeEmail(String(u.email || '')) === cleanEmail
+  )
+}
+
+function isBuyerLoginLocked(key: string): boolean {
+  const rec = buyerLoginAttemptsMap.get(key)
+  if (!rec) return false
+  if (Date.now() > rec.resetAt) {
+    buyerLoginAttemptsMap.delete(key)
+    return false
+  }
+  return rec.count >= BUYER_LOGIN_MAX_ATTEMPTS
+}
+
+function recordBuyerLoginFailure(key: string) {
+  const now = Date.now()
+  const rec = buyerLoginAttemptsMap.get(key)
+  if (!rec || now > rec.resetAt) {
+    buyerLoginAttemptsMap.set(key, {
+      count: 1,
+      resetAt: now + 15 * 60 * 1000,
+    })
+    return
+  }
+  rec.count += 1
+}
+
+function clearBuyerLoginFailures(key: string) {
+  buyerLoginAttemptsMap.delete(key)
 }
 
 // مقبض مؤقت موقّع (15 دقيقة) لطلب استعادة كلمة المرور بدون كشف UUID أو بيانات صاحب الحساب
@@ -350,40 +414,41 @@ export async function processBuyerStep3Action(payload: {
         }
       }
 
-      if (payload.turnstileToken !== undefined) {
-        const isHuman = await verifyTurnstileOnServer(payload.turnstileToken)
-        if (!isHuman) {
-          return { status: 'error', error: turnstileErr }
-        }
+      const attemptKey = `buyer_login:${rawIdentifier.toLowerCase()}`
+      if (isBuyerLoginLocked(attemptKey)) {
+        return { status: 'error', error: turnstileErr }
+      }
+
+      // إلزام Turnstile دائماً عند الدخول لمنع التخطي بحذف الحقل
+      const isHuman = await verifyTurnstileOnServer(
+        payload.turnstileToken ?? null
+      )
+      if (!isHuman) {
+        return { status: 'error', error: turnstileErr }
       }
 
       let candidates: any[] = []
       if (rawIdentifier.includes('@')) {
-        const { data } = await supabase
-          .from('users')
-          .select('id, name, email, phone, password_hash, status')
-          .ilike('email', normalizeEmail(rawIdentifier))
-        candidates = data || []
+        candidates = await findUsersByExactEmail(
+          supabase,
+          rawIdentifier,
+          'id, name, email, phone, password_hash, status'
+        )
       } else {
         const variants = getPhoneVariants(rawIdentifier)
         const { data } = await supabase
           .from('users')
           .select('id, name, email, phone, password_hash, status')
           .in('phone', variants)
+          .limit(5)
         candidates = data || []
-      }
-
-      if (candidates.length === 0) {
-        return {
-          status: 'error',
-          error: msg.notRegistered,
-        }
       }
 
       const matched = candidates.find((u) =>
         verifyPassword(password, u.password_hash)
       )
       if (!matched) {
+        recordBuyerLoginFailure(attemptKey)
         return {
           status: 'error',
           error: msg.wrongPassword,
@@ -397,6 +462,7 @@ export async function processBuyerStep3Action(payload: {
         }
       }
 
+      clearBuyerLoginFailures(attemptKey)
       await setUserSession(matched.id, matched.password_hash)
       await saveUserPreferredLocale(supabase, matched.id, locale, {
         onlyIfEmpty: true,
@@ -429,8 +495,7 @@ export async function processBuyerStep3Action(payload: {
 
     if (
       cleanName.length < 2 ||
-      !cleanEmail ||
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) ||
+      !isSafeEmailFormat(cleanEmail) ||
       password.length < 8
     ) {
       return {
@@ -454,22 +519,23 @@ export async function processBuyerStep3Action(payload: {
       }
     }
 
-    if (payload.turnstileToken !== undefined) {
-      const isHuman = await verifyTurnstileOnServer(payload.turnstileToken)
-      if (!isHuman) {
-        return { status: 'error', error: turnstileErr }
-      }
+    // إلزام Turnstile دائماً عند التسجيل الجديد
+    const isHuman = await verifyTurnstileOnServer(
+      payload.turnstileToken ?? null
+    )
+    if (!isHuman) {
+      return { status: 'error', error: turnstileErr }
     }
 
     const formattedPhone = phoneCheck.e164
     const phoneVariants = getPhoneVariants(formattedPhone)
 
-    const [{ data: emailMatches }, { data: phoneMatches }] = await Promise.all([
-      supabase
-        .from('users')
-        .select('id, name, phone, email, password_hash, status')
-        .ilike('email', cleanEmail)
-        .limit(1),
+    const [emailMatches, { data: phoneMatches }] = await Promise.all([
+      findUsersByExactEmail(
+        supabase,
+        cleanEmail,
+        'id, name, phone, email, password_hash, status'
+      ),
       supabase
         .from('users')
         .select('id, name, phone, email, password_hash, status')
@@ -477,7 +543,7 @@ export async function processBuyerStep3Action(payload: {
         .limit(1),
     ])
 
-    const emailUser = emailMatches?.[0] || null
+    const emailUser = emailMatches[0] || null
     const phoneUser = phoneMatches?.[0] || null
 
     if (emailUser) {

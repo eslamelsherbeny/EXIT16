@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto"
+import { createHash, randomBytes } from "node:crypto"
 import { cookies } from "next/headers"
 import { NextResponse } from "next/server"
 import { createServerClient } from "@supabase/ssr"
@@ -135,9 +135,10 @@ export async function POST(req: Request) {
       getServerI18n(),
     ])
 
+    const userStatusNorm = String(user?.status || "active").trim().toLowerCase()
     if (
       !user ||
-      user.status === "suspended" ||
+      userStatusNorm === "suspended" ||
       !parseAndVerifySessionCookie(rawSession, user.password_hash).valid
     ) {
       return NextResponse.json({ error: "UNAUTHORIZED" }, { status: 401 })
@@ -198,7 +199,8 @@ export async function POST(req: Request) {
     }
 
     const unitCode = getUnifiedUnitCode(unit.id, unit.code)
-    const orderRef = `FL-${Date.now().toString(36).toUpperCase()}-${String(unit.id).slice(0, 4).toUpperCase()}`
+    const randHex = randomBytes(2).toString("hex").toUpperCase()
+    const orderRef = `FL-${Date.now().toString(36).toUpperCase()}-${String(unit.id).slice(0, 4).toUpperCase()}${randHex}`
     const packageLabel = tier === "vip_plus" ? "VIP+" : "SUPER VIP"
 
     try {
@@ -226,10 +228,8 @@ export async function POST(req: Request) {
       .single()
 
     if (insertErr || !boostRow) {
-      return NextResponse.json(
-        { error: "DB_INSERT_FAILED", details: insertErr?.message || null },
-        { status: 500 }
-      )
+      console.error("Flitt boost_requests insert error:", insertErr)
+      return NextResponse.json({ error: "DB_INSERT_FAILED" }, { status: 500 })
     }
 
     const cleanOrigin = DEFAULT_SITE_URL.replace(/\/$/, "")
@@ -272,16 +272,7 @@ export async function POST(req: Request) {
           .eq("id", boostRow.id)
       } catch {}
 
-      return NextResponse.json(
-        {
-          error: "FLITT_INIT_FAILED",
-          details:
-            flittData?.response?.error_message ||
-            flittData?.response?.response_status ||
-            null,
-        },
-        { status: 502 }
-      )
+      return NextResponse.json({ error: "FLITT_INIT_FAILED" }, { status: 502 })
     }
 
     return NextResponse.json({

@@ -30,6 +30,19 @@ function parseSignedDraftFolderCookie(raw?: string): string | null {
   return folderId
 }
 
+function extractExactStoredDocPath(urlVal: string): string | null {
+  const clean = String(urlVal || '').trim()
+  if (!clean) return null
+  try {
+    const parsed = new URL(clean, 'https://dualdealz.com')
+    if (parsed.pathname !== '/api/storage/document') return null
+    const docPath = String(parsed.searchParams.get('path') || '').trim()
+    return docPath || null
+  } catch {
+    return null
+  }
+}
+
 export async function GET(request: NextRequest) {
   try {
     const rawPath = String(request.nextUrl.searchParams.get('path') || '').trim()
@@ -40,7 +53,10 @@ export async function GET(request: NextRequest) {
       rawPath.includes('\\') ||
       !SAFE_DOC_PATH_REGEX.test(rawPath)
     ) {
-      return NextResponse.json({ error: 'Invalid document path' }, { status: 400 })
+      return NextResponse.json(
+        { error: 'Invalid document path' },
+        { status: 400 }
+      )
     }
 
     const folderId = rawPath.split('/')[1]
@@ -74,20 +90,27 @@ export async function GET(request: NextRequest) {
           authorized = true
         }
       } else if (folderId.startsWith('draft_')) {
-        // لو العميل رفع المستند كمسودة ثم سجّل حسابه وحفظ الوحدة، نتحقق من وجود الرابط داخل وحداته
+        // مطابقة حرفية للمسار المحفوظ داخل وحدات نفس المستخدم فقط (تم تأمين إدخاله بملكية الكوكي)
         const { data: userUnits } = await supabase
           .from('sell_requests')
           .select('id, documents')
           .eq('user_id', sessionUser.id)
           .limit(30)
 
-        const expectedRef = `/api/storage/document?path=${encodeURIComponent(rawPath)}`
         for (const u of userUnits || []) {
           const docs = u?.documents
           if (!docs || typeof docs !== 'object') continue
-          for (const k of ['contract', 'receipts', 'statement', 'passport']) {
-            const urlVal = String((docs as any)[k]?.url || '')
-            if (urlVal === expectedRef || urlVal.includes(rawPath)) {
+          for (const k of [
+            'contract',
+            'receipts',
+            'statement',
+            'passport',
+            'national_id',
+          ]) {
+            const storedPath = extractExactStoredDocPath(
+              String((docs as any)[k]?.url || '')
+            )
+            if (storedPath === rawPath) {
               authorized = true
               break
             }

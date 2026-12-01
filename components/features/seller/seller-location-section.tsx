@@ -2,60 +2,29 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  AlertCircle,
-  ArrowUpLeft,
-  Camera,
   Check,
   CheckCircle2,
-  Circle,
-  Compass,
-  Contrast,
-  Globe,
-  Layers,
   Loader2,
   Lock,
-  LocateFixed,
-  Map as MapIcon,
   MapPin,
-  Maximize2,
-  Minimize2,
-  Minus,
-  Mountain,
-  Plus,
+  Navigation,
   Search,
-  Sparkles,
   X,
 } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { GeorgiaCityCombobox } from '@/components/shared/georgia-city-combobox'
-import { getCoordinatesForArea } from '@/lib/georgia-coordinates'
-import {
-  fetchRealNearbyPlacesAndWeatherAction,
-  reverseGeocodeGeorgiaPinAction,
-} from '@/actions/georgia-geocode-action'
-import {
-  apply3DBuildingsToMap,
-  extractInstantAddressFromMapFeatures,
-  geocodeExactBuildingInGeorgia,
-  getReliableGeorgiaMapStyle,
-  highlight3DBuildingAtCoordinates,
-  mapDetectedAddressToGeorgiaAreaId,
-  matchStreetAndDistrictToOurDatabase,
-  type GeorgiaMapThemeMode,
-} from '@/lib/georgia-uber-search'
-import {
-  getLocalizedCityName,
-  getLocalizedStreetName,
-  liveSearchGeorgiaStreetsFallback,
-  loadCityStreets,
-  loadGeorgiaCities,
-  matchCityFromText,
-  parseGeorgiaAddressInput,
-  searchStreetsLocally,
+import GeorgiaCityCombobox, {
   type GeorgiaCityItem,
-  type GeorgiaStreetItem,
-} from '@/lib/georgia-streets-engine'
+} from '@/components/shared/georgia-city-combobox'
+import {
+  googleFetchNearbyPlacesAction,
+  googlePlaceDetailsAction,
+  googlePlacesAutocompleteAction,
+  googleReverseGeocodeAction,
+  type GoogleAutocompleteSuggestion,
+  type GoogleResolvedLocation,
+} from '@/actions/google-places-actions'
+import { mapDetectedAddressToGeorgiaAreaId } from '@/lib/georgia-uber-search'
 import { useTranslation, type LocaleCode } from '@/lib/i18n'
 import { getSellerFormTranslations } from './seller-i18n'
 import { RequiredLabel } from './seller-shared'
@@ -78,88 +47,10 @@ function isPointInsideGeorgia(lat: number, lng: number): boolean {
   )
 }
 
-const MAP_STYLE_ITEMS: Array<{
-  id: GeorgiaMapThemeMode
-  styleKey:
-    | 'streets'
-    | 'sivrce'
-    | 'realistic'
-    | 'photoreal'
-    | 'hybrid'
-    | 'minimal'
-    | 'contrast'
-  icon: any
-}> = [
-  { id: 'streets', styleKey: 'streets', icon: MapIcon },
-  { id: 'sivrce', styleKey: 'sivrce', icon: Globe },
-  { id: 'realistic', styleKey: 'realistic', icon: Mountain },
-  { id: 'photoreal', styleKey: 'photoreal', icon: Camera },
-  { id: 'hybrid', styleKey: 'hybrid', icon: Sparkles },
-  { id: 'minimal', styleKey: 'minimal', icon: Circle },
-  { id: 'contrast', styleKey: 'contrast', icon: Contrast },
-]
-
-const STREET_UI_COPY: Record<
-  LocaleCode,
-  {
-    cityLabel: string
-    streetsCountSuffix: string
-    typeToFilterHint: string
-    loadingStreets: string
-    searchingLive: string
-    liveResultBadge: string
-    noStreetsFound: string
-    autoDetectedBadge: string
-  }
-> = {
-  ar: {
-    cityLabel: 'المدينة',
-    streetsCountSuffix: 'شارع',
-    typeToFilterHint: 'اكتب اسم الشارع أو الصق عنوان Google Maps للبحث الفوري',
-    loadingStreets: 'جاري تحميل شوارع المدينة...',
-    searchingLive: 'جاري البحث على الخريطة الحية...',
-    liveResultBadge: 'خريطة حية',
-    noStreetsFound: 'لم يتم العثور على شارع مطابق — جرّب كتابة الاسم بالإنجليزية',
-    autoDetectedBadge: 'تم تحديد الحي تلقائياً',
-  },
-  en: {
-    cityLabel: 'City',
-    streetsCountSuffix: 'streets',
-    typeToFilterHint: 'Type street name or paste a Google Maps address to filter instantly',
-    loadingStreets: 'Loading city streets...',
-    searchingLive: 'Searching live Georgia map...',
-    liveResultBadge: 'Live map',
-    noStreetsFound: 'No matching street found — try English spelling',
-    autoDetectedBadge: 'District detected automatically',
-  },
-  ru: {
-    cityLabel: 'Город',
-    streetsCountSuffix: 'улиц',
-    typeToFilterHint: 'Введите улицу или вставьте адрес из Google Maps для быстрого поиска',
-    loadingStreets: 'Загрузка улиц города...',
-    searchingLive: 'Поиск на живой карте...',
-    liveResultBadge: 'Карта',
-    noStreetsFound: 'Улица не найдена — попробуйте на английском',
-    autoDetectedBadge: 'Район определён автоматически',
-  },
-  ka: {
-    cityLabel: 'ქალაქი',
-    streetsCountSuffix: 'ქუჩა',
-    typeToFilterHint: 'ჩაწერეთ ქუჩა ან ჩასვით Google Maps მისამართი სწრაფი ძებნისთვის',
-    loadingStreets: 'ქუჩების ჩატვირთვა...',
-    searchingLive: 'ძებნა რუკაზე...',
-    liveResultBadge: 'რუკა',
-    noStreetsFound: 'ქუჩა ვერ მოიძებნა',
-    autoDetectedBadge: 'უბანი ავტომატურად განისაზღვრა',
-  },
-}
-
 function loadSellerMapLibre(): Promise<any> {
   return new Promise((resolve, reject) => {
     if (typeof window === 'undefined') return reject('SSR')
-    if ((window as any).maplibregl) {
-      return resolve((window as any).maplibregl)
-    }
+    if ((window as any).maplibregl) return resolve((window as any).maplibregl)
 
     if (!document.getElementById('maplibre-gl-css')) {
       const link = document.createElement('link')
@@ -171,9 +62,7 @@ function loadSellerMapLibre(): Promise<any> {
 
     const existingScript = document.getElementById('maplibre-gl-js')
     if (existingScript) {
-      if ((window as any).maplibregl) {
-        return resolve((window as any).maplibregl)
-      }
+      if ((window as any).maplibregl) return resolve((window as any).maplibregl)
       existingScript.addEventListener('load', () =>
         resolve((window as any).maplibregl)
       )
@@ -190,46 +79,99 @@ function loadSellerMapLibre(): Promise<any> {
   })
 }
 
-function createOrangePinElement(): HTMLDivElement {
-  const wrapper = document.createElement('div')
-  wrapper.style.display = 'flex'
-  wrapper.style.flexDirection = 'column'
-  wrapper.style.alignItems = 'center'
-  wrapper.style.cursor = 'grab'
-  wrapper.innerHTML = `
-    <div style="width: 38px; height: 38px; border-radius: 9999px; border: 3px solid #ffffff; background: #ea580c; display: flex; align-items: center; justify-content: center; box-shadow: 0 10px 20px rgba(0,0,0,0.28);">
-      <div style="width: 11px; height: 11px; border-radius: 9999px; background: #ffffff;"></div>
-    </div>
-    <div style="margin-top: -3px; width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-top: 9px solid #ea580c;"></div>
-    <div style="margin-top: 2px; width: 12px; height: 5px; border-radius: 9999px; background: rgba(0,0,0,0.32); filter: blur(1px);"></div>
-  `
-  return wrapper
+function makeSessionToken() {
+  if (
+    typeof crypto !== 'undefined' &&
+    typeof crypto.randomUUID === 'function'
+  ) {
+    return crypto.randomUUID()
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}`
 }
 
-function inferCityFromFormValues(
-  location: string,
-  locationDisplay: string,
-  cities: GeorgiaCityItem[]
-): GeorgiaCityItem | null {
-  if (!cities.length) return null
-  const candidates: string[] = []
-
-  if (locationDisplay) {
-    const parts = locationDisplay.split(',').map((p) => p.trim())
-    if (parts.length > 1) candidates.push(parts[parts.length - 1])
-    candidates.push(locationDisplay)
+const MODAL_COPY: Record<
+  LocaleCode,
+  {
+    cityLabel: string
+    pickOnMapPlaceholder: string
+    changeLocationBtn: string
+    modalTitle: string
+    searchPlaceholder: string
+    confirmBtn: string
+    confirmingBtn: string
+    searching: string
+    noResults: string
+    dragHint: string
+    selectedAddress: string
+    locating: string
+    amenitiesSavedBadge: string
+    autoDetectedBadge: string
   }
-  if (location) {
-    const dashParts = location.split(/[-—/]/).map((p) => p.trim())
-    candidates.push(...dashParts)
-    candidates.push(location)
-  }
-
-  for (const cand of candidates) {
-    const matched = matchCityFromText(cand, cities)
-    if (matched) return matched
-  }
-  return null
+> = {
+  ar: {
+    cityLabel: 'المدينة',
+    pickOnMapPlaceholder: 'اضغط للبحث عن الشارع وتحديد الموقع على الخريطة...',
+    changeLocationBtn: 'تغيير الموقع على الخريطة',
+    modalTitle: 'حدد موقع الوحدة بدقة',
+    searchPlaceholder: 'اكتب اسم الشارع أو رقم العمارة أو الصق عنوان Google Maps...',
+    confirmBtn: 'تأكيد الموقع',
+    confirmingBtn: 'جاري حفظ الموقع والمرافق القريبة...',
+    searching: 'جاري البحث...',
+    noResults: 'لا توجد نتائج مطابقة',
+    dragHint: 'اسحب الدبوس أو اضغط على الخريطة لضبط مكان العمارة بالضبط',
+    selectedAddress: 'العنوان المحدد',
+    locating: 'جاري تحديد العنوان...',
+    amenitiesSavedBadge: 'مرفق قريب محفوظ',
+    autoDetectedBadge: 'الحي',
+  },
+  en: {
+    cityLabel: 'City',
+    pickOnMapPlaceholder: 'Tap to search street & pin exact location on map...',
+    changeLocationBtn: 'Change location on map',
+    modalTitle: 'Pin Exact Property Location',
+    searchPlaceholder: 'Type street name, building number, or paste Google Maps address...',
+    confirmBtn: 'Confirm Location',
+    confirmingBtn: 'Saving location & nearby amenities...',
+    searching: 'Searching...',
+    noResults: 'No matching addresses found',
+    dragHint: 'Drag the pin or tap anywhere on the map to adjust the exact building',
+    selectedAddress: 'Selected Address',
+    locating: 'Resolving address...',
+    amenitiesSavedBadge: 'nearby places saved',
+    autoDetectedBadge: 'District',
+  },
+  ru: {
+    cityLabel: 'Город',
+    pickOnMapPlaceholder: 'Нажмите, чтобы найти улицу и указать точку на карте...',
+    changeLocationBtn: 'Изменить на карте',
+    modalTitle: 'Укажите точное расположение',
+    searchPlaceholder: 'Введите улицу, номер дома или вставьте адрес из Google Maps...',
+    confirmBtn: 'Подтвердить адрес',
+    confirmingBtn: 'Сохранение адреса и инфраструктуры...',
+    searching: 'Поиск...',
+    noResults: 'Ничего не найдено',
+    dragHint: 'Перетащите маркер или нажмите на карту для точной настройки',
+    selectedAddress: 'Выбранный адрес',
+    locating: 'Определение адреса...',
+    amenitiesSavedBadge: 'объектов рядом сохранено',
+    autoDetectedBadge: 'Район',
+  },
+  ka: {
+    cityLabel: 'ქალაქი',
+    pickOnMapPlaceholder: 'დააჭირეთ ქუჩის მოსაძებნად და რუკაზე მოსანიშნად...',
+    changeLocationBtn: 'შეცვლა რუკაზე',
+    modalTitle: 'მიუთითეთ ზუსტი მდებარეობა',
+    searchPlaceholder: 'ჩაწერეთ ქუჩა, ნომერი ან ჩასვით Google Maps მისამართი...',
+    confirmBtn: 'მდებარეობის დადასტურება',
+    confirmingBtn: 'მდებარეობის და ობიექტების შენახვა...',
+    searching: 'ძებნა...',
+    noResults: 'შედეგები ვერ მოიძებნა',
+    dragHint: 'გადაადგილეთ ნიშნული ან დააჭირეთ რუკაზე ზუსტი ადგილისთვის',
+    selectedAddress: 'არჩეული მისამართი',
+    locating: 'მისამართის განსაზღვრა...',
+    amenitiesSavedBadge: 'ობიექტი შენახულია',
+    autoDetectedBadge: 'უბანი',
+  },
 }
 
 export function LocationSection({
@@ -256,49 +198,66 @@ export function LocationSection({
   const fT = getSellerFormTranslations(activeLocale, dict)
   const locT = fT.locationSection
   const mapUiT = dict.sell.mapUi
-  const stUi = STREET_UI_COPY[activeLocale] || STREET_UI_COPY.en
+  const ui = MODAL_COPY[activeLocale] || MODAL_COPY.en
 
-  const mapContainerRef = useRef<HTMLDivElement | null>(null)
-  const mapWrapperRef = useRef<HTMLDivElement | null>(null)
-  const mapInstanceRef = useRef<any>(null)
-  const markerInstanceRef = useRef<any>(null)
-  const streetDropdownRef = useRef<HTMLDivElement | null>(null)
-  const styleMenuRef = useRef<HTMLDivElement | null>(null)
-  const lastManualTypedRef = useRef<string>('')
-  const reverseAbortRef = useRef<AbortController | null>(null)
-
-  const updateRef = useRef(update)
-  updateRef.current = update
-  const localeRef = useRef(activeLocale)
-  localeRef.current = activeLocale
-  const formRef = useRef(form)
-  formRef.current = form
-
-  // قائمة المدن والشوارع (Lazy Loaded)
   const [cities, setCities] = useState<GeorgiaCityItem[]>([])
   const [selectedCitySlug, setSelectedCitySlug] = useState<string>('')
-  const [cityStreets, setCityStreets] = useState<GeorgiaStreetItem[]>([])
-  const [streetsLoading, setStreetsLoading] = useState(false)
-  const [liveFallbackStreets, setLiveFallbackStreets] = useState<
-    GeorgiaStreetItem[]
-  >([])
-  const [liveFallbackLoading, setLiveFallbackLoading] = useState(false)
+  const [modalOpen, setModalOpen] = useState(false)
+
+  // حالات النافذة المنبثقة (Uber-style)
+  const [query, setQuery] = useState('')
+  const [suggestions, setSuggestions] = useState<GoogleAutocompleteSuggestion[]>([])
+  const [showDropdown, setShowDropdown] = useState(false)
+  const [isSearching, setIsSearching] = useState(false)
+  const [isResolvingPin, setIsResolvingPin] = useState(false)
+  const [isConfirming, setIsConfirming] = useState(false)
+  const [savedNearbyCount, setSavedNearbyCount] = useState<number>(() => {
+    try {
+      const parsed = JSON.parse(form.nearbyPlacesJson || '[]')
+      return Array.isArray(parsed) ? parsed.length : 0
+    } catch {
+      return 0
+    }
+  })
+
+  const [draftLoc, setDraftLoc] = useState<GoogleResolvedLocation>({
+    lat: Number(form.lat) || 41.7151,
+    lng: Number(form.lng) || 44.8271,
+    street: form.exactStreet || '',
+    houseNumber: form.houseNumber || '',
+    district: '',
+    city: 'Tbilisi',
+    areaId: form.location || 'Tbilisi - Saburtalo',
+    displayLabel: form.locationDisplay || 'Tbilisi',
+    formattedAddress: '',
+  })
+
+  const mapContainerRef = useRef<HTMLDivElement | null>(null)
+  const mapRef = useRef<any>(null)
+  const markerRef = useRef<any>(null)
+  const sessionTokenRef = useRef<string>(makeSessionToken())
+  const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
-    void loadGeorgiaCities().then(setCities)
+    fetch('/data/georgia/cities.json')
+      .then((res) => (res.ok ? res.json() : { cities: [] }))
+      .then((data) => {
+        if (Array.isArray(data?.cities)) setCities(data.cities)
+      })
+      .catch(() => {})
   }, [])
 
-  // مزامنة المدينة المختارة مع قيم الفورم (في حالة التعديل أو الضغط على الخريطة أو GPS)
+  // مزامنة المدينة المختارة مع بيانات الفورم
   useEffect(() => {
-    if (!cities.length) return
-    const inferred = inferCityFromFormValues(
-      form.location || '',
-      form.locationDisplay || '',
-      cities
+    if (!cities.length || selectedCitySlug) return
+    const locText = `${form.locationDisplay || ''} ${form.location || ''}`.toLowerCase()
+    if (!locText.trim()) return
+    const found = cities.find(
+      (c) =>
+        locText.includes(c.nameEn.toLowerCase()) ||
+        locText.includes(c.slug.toLowerCase())
     )
-    if (inferred && inferred.slug !== selectedCitySlug) {
-      setSelectedCitySlug(inferred.slug)
-    }
+    if (found) setSelectedCitySlug(found.slug)
   }, [cities, form.location, form.locationDisplay, selectedCitySlug])
 
   const selectedCityObj = useMemo(
@@ -306,819 +265,253 @@ export function LocationSection({
     [cities, selectedCitySlug]
   )
 
-  // تحليل النص المكتوب في خانة الشارع (حتى لو لصق عنوان Google Maps كامل)
-  const parsedStreetInput = useMemo(
-    () => parseGeorgiaAddressInput(form.exactStreet || '', cities),
-    [form.exactStreet, cities]
-  )
-
-  // لو البائع لصق عنوان فيه اسم مدينة (مثل Tbilisi) وهو لسه مختارش مدينة، نحمّل شوارعها فوراً
-  const effectiveCitySlugForStreets =
-    selectedCitySlug || parsedStreetInput.cityHint || 'tbilisi'
-
-  useEffect(() => {
-    if (!effectiveCitySlugForStreets) {
-      setCityStreets([])
-      return
-    }
-    let cancelled = false
-    setStreetsLoading(true)
-    void loadCityStreets(effectiveCitySlugForStreets).then((list) => {
-      if (!cancelled) {
-        setCityStreets(list)
-        setStreetsLoading(false)
-      }
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [effectiveCitySlugForStreets])
-
-  const defaultAreaCoords = getCoordinatesForArea(
-    form.location || 'Tbilisi - Saburtalo'
-  )
-
-  const parsedFormLat = Number(form.lat)
-  const parsedFormLng = Number(form.lng)
-  const validSavedGeorgiaCoords = isPointInsideGeorgia(
-    parsedFormLat,
-    parsedFormLng
-  )
-
-  const initialLat = validSavedGeorgiaCoords
-    ? parsedFormLat
-    : defaultAreaCoords.lat
-  const initialLng = validSavedGeorgiaCoords
-    ? parsedFormLng
-    : defaultAreaCoords.lng
-
-  const [liveCoords, setLiveCoords] = useState<{ lat: number; lng: number }>({
-    lat: initialLat,
-    lng: initialLng,
-  })
-  const liveCoordsRef = useRef<{ lat: number; lng: number }>({
-    lat: initialLat,
-    lng: initialLng,
-  })
-
-  const hasSelectedAnyLocation = Boolean(
-    (form.location && form.location.trim().length > 0) ||
-      (form.exactStreet && form.exactStreet.trim().length >= 2) ||
-      (form.cadastralCode && form.cadastralCode.trim().length >= 6)
-  )
-
-  const [mapStyleMode, setMapStyleMode] =
-    useState<GeorgiaMapThemeMode>('realistic')
-  const [styleMenuOpen, setStyleMenuOpen] = useState(false)
-  const [is3dPitch, setIs3dPitch] = useState(true)
-  const is3dPitchRef = useRef(true)
-  is3dPitchRef.current = is3dPitch
-
-  const [isFullscreenMap, setIsFullscreenMap] = useState(false)
-  const [streetDropdownOpen, setStreetDropdownOpen] = useState(false)
-  const [reverseGeoLoading, setReverseGeoLoading] = useState(false)
-  const [gpsLoading, setGpsLoading] = useState(false)
-  const [outsideGeorgiaAlert, setOutsideGeorgiaAlert] = useState('')
-  const [cachedPlacesJson, setCachedPlacesJson] = useState<string>(
-    form.nearbyPlacesJson || ''
-  )
-  const [naprParcelAddress, setNaprParcelAddress] = useState<string>('')
-  const hideCadastralOnSite = form.hideCadastral === 'true'
-
-  const isPureRasterMode =
-    mapStyleMode === 'photoreal' || mapStyleMode === 'satellite'
-
-  // بحث فوري في شوارع المدينة المحلية
-  const localStreetSearch = useMemo(() => {
-    return searchStreetsLocally(
-      cityStreets,
-      form.exactStreet || '',
-      cities,
-      120
-    )
-  }, [cityStreets, form.exactStreet, cities])
-
-  // احتياطي حي (Live Fallback) لو كتب شارع فرعي جداً أو عنوان من Google Maps ومفيش نتيجة محلية كافية
-  useEffect(() => {
-    const q = (parsedStreetInput.streetQuery || '').trim()
-    if (!streetDropdownOpen || q.length < 3 || localStreetSearch.items.length >= 3) {
-      setLiveFallbackStreets([])
-      setLiveFallbackLoading(false)
-      return
-    }
-
-    const controller = new AbortController()
-    setLiveFallbackLoading(true)
-    const timer = setTimeout(async () => {
-      const targetCity =
-        selectedCityObj ||
-        cities.find((c) => c.slug === parsedStreetInput.cityHint) ||
-        null
-
-      const liveItems = await liveSearchGeorgiaStreetsFallback({
-        query: q,
-        cityName: targetCity?.nameEn,
-        defaultAreaId: targetCity?.defaultAreaId,
-        signal: controller.signal,
-      })
-
-      if (!controller.signal.aborted) {
-        setLiveFallbackStreets(liveItems)
-        setLiveFallbackLoading(false)
-      }
-    }, 350)
-
-    return () => {
-      clearTimeout(timer)
-      controller.abort()
-    }
-  }, [
-    streetDropdownOpen,
-    parsedStreetInput.streetQuery,
-    parsedStreetInput.cityHint,
-    localStreetSearch.items.length,
-    selectedCityObj,
-    cities,
-  ])
-
-  // دمج النتائج المحلية + الاحتياطي الحي بدون تكرار
-  const displayedStreets = useMemo(() => {
-    const merged: GeorgiaStreetItem[] = [...localStreetSearch.items]
-    const seen = new Set(
-      merged.map((s) => `${s.en.toLowerCase()}|${(s.district || '').toLowerCase()}`)
-    )
-    for (const live of liveFallbackStreets) {
-      const k = `${live.en.toLowerCase()}|${(live.district || '').toLowerCase()}`
-      if (!seen.has(k)) {
-        seen.add(k)
-        merged.push(live)
-      }
-    }
-    return merged
-  }, [localStreetSearch.items, liveFallbackStreets])
-
-  const syncCoordsAndMarker = useCallback((lat: number, lng: number) => {
-    if (!isPointInsideGeorgia(lat, lng)) return
-    liveCoordsRef.current = { lat, lng }
-    setLiveCoords({ lat, lng })
-    updateRef.current('lat', String(lat.toFixed(6)))
-    updateRef.current('lng', String(lng.toFixed(6)))
-    if (markerInstanceRef.current) {
-      markerInstanceRef.current.setLngLat([lng, lat])
-    }
-    if (mapInstanceRef.current) {
-      highlight3DBuildingAtCoordinates(mapInstanceRef.current, lng, lat)
-    }
-  }, [])
-
-  useEffect(() => {
-    if (!hasSelectedAnyLocation) return
-    if (!form.lat || !form.lng) {
-      updateRef.current('lat', String(liveCoords.lat.toFixed(6)))
-      updateRef.current('lng', String(liveCoords.lng.toFixed(6)))
-    }
-  }, [hasSelectedAnyLocation, liveCoords.lat, liveCoords.lng, form.lat, form.lng])
-
-  useEffect(() => {
-    if (!hasSelectedAnyLocation) return
-    if (!isPointInsideGeorgia(liveCoords.lat, liveCoords.lng)) return
-
-    let cancelled = false
-    const timer = setTimeout(async () => {
-      try {
-        const res = await fetchRealNearbyPlacesAndWeatherAction({
-          lat: liveCoords.lat,
-          lng: liveCoords.lng,
-          locale: 'en',
-        })
-        if (
-          !cancelled &&
-          Array.isArray(res?.places) &&
-          res.places.length >= 5
-        ) {
-          const serialized = JSON.stringify(res.places.slice(0, 180))
-          setCachedPlacesJson(serialized)
-          updateRef.current('nearbyPlacesJson', serialized)
-        }
-      } catch {}
-    }, 900)
-
-    return () => {
-      cancelled = true
-      clearTimeout(timer)
-    }
-  }, [hasSelectedAnyLocation, liveCoords.lat, liveCoords.lng])
-
-  useEffect(() => {
-    function handleOutsideClick(e: MouseEvent) {
-      if (
-        streetDropdownRef.current &&
-        !streetDropdownRef.current.contains(e.target as Node)
-      ) {
-        setStreetDropdownOpen(false)
-      }
-      if (
-        styleMenuRef.current &&
-        !styleMenuRef.current.contains(e.target as Node)
-      ) {
-        setStyleMenuOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handleOutsideClick)
-    return () => document.removeEventListener('mousedown', handleOutsideClick)
-  }, [])
-
-  useEffect(() => {
-    const map = mapInstanceRef.current
-    if (!map) return
-    const timer = setTimeout(() => {
-      map.resize()
-      highlight3DBuildingAtCoordinates(
-        map,
-        liveCoordsRef.current.lng,
-        liveCoordsRef.current.lat
-      )
-    }, 120)
-    return () => clearTimeout(timer)
-  }, [isFullscreenMap])
-
-  const flyMapToExactPoint = useCallback(
-    (lat: number, lng: number, zoomLevel = 17.6) => {
-      if (!isPointInsideGeorgia(lat, lng)) return
-      syncCoordsAndMarker(lat, lng)
-      const map = mapInstanceRef.current
-      if (!map) return
-      map.flyTo({
-        center: [lng, lat],
-        zoom: zoomLevel,
-        pitch: is3dPitchRef.current && !isPureRasterMode ? 52 : 0,
-        bearing: is3dPitchRef.current && !isPureRasterMode ? -12 : 0,
-        duration: 520,
-      })
-      setTimeout(() => {
-        if (mapInstanceRef.current) {
-          highlight3DBuildingAtCoordinates(mapInstanceRef.current, lng, lat)
-        }
-      }, 580)
-    },
-    [isPureRasterMode, syncCoordsAndMarker]
-  )
-
-  /**
-   * تحديد المدينة والحي بدقة من الإحداثيات في الخلفية وحفظهم في الفورم عشان الفلترة في الداتا بيز
-   */
-  const enrichCityAndDistrictFromCoords = useCallback(
-    async (lat: number, lng: number, preserveStreet?: string, preserveHouse?: string) => {
-      if (!isPointInsideGeorgia(lat, lng)) return
-      setReverseGeoLoading(true)
-      try {
-        const serverData = await reverseGeocodeGeorgiaPinAction({
-          lat,
-          lng,
-          locale: localeRef.current,
-        })
-        if (!serverData || serverData.outsideGeorgia) return
-
-        const matched = matchStreetAndDistrictToOurDatabase({
-          rawStreet: serverData.rawStreet,
-          rawStreetKa: serverData.rawStreetKa,
-          rawSuburb: serverData.rawSuburb,
-          rawCity: serverData.rawCity,
-          locale: localeRef.current,
-        })
-
-        if (matched.areaId) updateRef.current('location', matched.areaId)
-        if (matched.displayLabel) {
-          updateRef.current('locationDisplay', matched.displayLabel)
-        }
-        if (preserveStreet) {
-          updateRef.current('exactStreet', preserveStreet)
-        } else if (matched.street) {
-          updateRef.current('exactStreet', matched.street)
-        }
-        if (preserveHouse !== undefined && preserveHouse !== '') {
-          updateRef.current('houseNumber', preserveHouse)
-        } else if (serverData.rawHouse) {
-          updateRef.current('houseNumber', serverData.rawHouse)
-        }
-
-        if (serverData.cadastralCode) {
-          updateRef.current('cadastralCode', serverData.cadastralCode)
-          setNaprParcelAddress(serverData.naprAddress || '')
-        }
-
-        lastManualTypedRef.current = `${preserveStreet || matched.street || ''}|${preserveHouse || serverData.rawHouse || ''}|${matched.displayLabel || ''}`
-      } catch {
-      } finally {
-        setReverseGeoLoading(false)
-      }
-    },
-    []
-  )
-
-  const selectPointOnMap = useCallback(
-    async (
-      lat: number,
-      lng: number,
-      shouldFly = true,
-      clickPixelPoint?: { x: number; y: number }
-    ) => {
-      if (!isPointInsideGeorgia(lat, lng)) {
-        setOutsideGeorgiaAlert(mapUiT.outsideGeorgiaMapAlert)
-        return
-      }
-      setOutsideGeorgiaAlert('')
-
-      const map = mapInstanceRef.current
-      const currentZoom = map?.getZoom?.() || 16.5
-      const targetZoom = Math.max(currentZoom, 17.6)
-
-      if (shouldFly) {
-        flyMapToExactPoint(lat, lng, targetZoom)
-      } else {
-        syncCoordsAndMarker(lat, lng)
-      }
-
-      const screenPt =
-        clickPixelPoint ||
-        (map && typeof map.project === 'function'
-          ? map.project([lng, lat])
-          : undefined)
-
-      const instantLocal = extractInstantAddressFromMapFeatures(
-        map,
-        localeRef.current,
-        screenPt
-      )
-      if (instantLocal) {
-        const nextSt = instantLocal.street || formRef.current.exactStreet || ''
-        const nextHn =
-          instantLocal.houseNumber !== undefined
-            ? instantLocal.houseNumber
-            : formRef.current.houseNumber || ''
-        const nextDisp =
-          instantLocal.displayLabel || formRef.current.locationDisplay || ''
-
-        lastManualTypedRef.current = `${nextSt}|${nextHn}|${nextDisp}`
-
-        if (instantLocal.street) {
-          updateRef.current('exactStreet', instantLocal.street)
-        }
-        if (instantLocal.houseNumber !== undefined) {
-          updateRef.current('houseNumber', instantLocal.houseNumber)
-        }
-        if (instantLocal.areaId) {
-          updateRef.current('location', instantLocal.areaId)
-        }
-        if (instantLocal.displayLabel) {
-          updateRef.current('locationDisplay', instantLocal.displayLabel)
-        }
-      }
-
-      if (reverseAbortRef.current) {
-        reverseAbortRef.current.abort()
-      }
-      const controller = new AbortController()
-      reverseAbortRef.current = controller
-
-      setReverseGeoLoading(true)
-      try {
-        const serverData = await reverseGeocodeGeorgiaPinAction({
-          lat,
-          lng,
-          locale: localeRef.current,
-        })
-
-        if (controller.signal.aborted || !serverData) return
-
-        if (serverData.outsideGeorgia) {
-          setOutsideGeorgiaAlert(mapUiT.outsideGeorgiaMapAlert)
-          return
-        }
-
-        const matched = matchStreetAndDistrictToOurDatabase({
-          rawStreet: serverData.rawStreet,
-          rawStreetKa: serverData.rawStreetKa,
-          rawSuburb: serverData.rawSuburb,
-          rawCity: serverData.rawCity,
-          locale: localeRef.current,
-        })
-
-        const finalStreet = matched.street || instantLocal?.street || ''
-        const finalHouse =
-          instantLocal?.houseNumber || serverData.rawHouse || ''
-
-        lastManualTypedRef.current = `${finalStreet}|${finalHouse}|${matched.displayLabel || ''}`
-        if (matched.areaId) updateRef.current('location', matched.areaId)
-        if (matched.displayLabel) {
-          updateRef.current('locationDisplay', matched.displayLabel)
-        }
-        if (finalStreet) updateRef.current('exactStreet', finalStreet)
-        updateRef.current('houseNumber', finalHouse)
-
-        updateRef.current('cadastralCode', serverData.cadastralCode || '')
-        setNaprParcelAddress(
-          serverData.cadastralCode ? serverData.naprAddress || '' : ''
-        )
-
-        if (mapInstanceRef.current) {
-          highlight3DBuildingAtCoordinates(mapInstanceRef.current, lng, lat)
-        }
-      } catch (err: any) {
-        if (err?.name === 'AbortError') return
-      } finally {
-        if (!controller.signal.aborted) {
-          setReverseGeoLoading(false)
-        }
-      }
-    },
-    [flyMapToExactPoint, mapUiT.outsideGeorgiaMapAlert, syncCoordsAndMarker]
-  )
-
-  const selectPointRef = useRef(selectPointOnMap)
-  selectPointRef.current = selectPointOnMap
-
-  // لو البائع لصق عنوان Google Maps كامل وخرج من الخانة بدون ما يضغط على اقتراح، نبحث عنه ونحدد الحي والمدينة تلقائياً
-  useEffect(() => {
-    const rawStreet = (form.exactStreet || '').trim()
-    const parsed = parseGeorgiaAddressInput(rawStreet, cities)
-    const streetClean = (parsed.streetQuery || rawStreet).trim()
-    const houseClean = (form.houseNumber || parsed.houseNumber || '').trim()
-    const signature = `${streetClean}|${houseClean}|${form.locationDisplay || ''}`
-
-    if (
-      streetClean.length < 3 ||
-      signature === lastManualTypedRef.current ||
-      streetDropdownOpen
-    ) {
-      return
-    }
-
-    const controller = new AbortController()
-    const timer = setTimeout(async () => {
-      lastManualTypedRef.current = signature
-
-      // لو فصلنا رقم المبنى من العنوان المنسوخ، ننقله أوتوماتيك لخانة رقم المبنى
-      if (parsed.houseNumber && !form.houseNumber) {
-        updateRef.current('houseNumber', parsed.houseNumber)
-      }
-
-      const cityMatch =
-        selectedCityObj ||
-        cities.find((c) => c.slug === parsed.cityHint) ||
-        null
-      const cityCtx = cityMatch?.nameEn || 'Tbilisi'
-
-      const coords = await geocodeExactBuildingInGeorgia({
-        street: streetClean,
-        houseNumber: houseClean,
-        district: '',
-        city: cityCtx,
-        signal: controller.signal,
-      })
-
-      if (coords && !controller.signal.aborted) {
-        flyMapToExactPoint(
-          coords.lat,
-          coords.lng,
-          houseClean ? 17.8 : 17.4
-        )
-        if (coords.cadastralCode) {
-          updateRef.current('cadastralCode', coords.cadastralCode)
-          setNaprParcelAddress(coords.naprAddress || '')
-        }
-        // استخراج الحي والمدينة الرسمية من إحداثيات العنوان المنسوخ عشان يتسجلوا في الداتا بيز للفلترة
-        await enrichCityAndDistrictFromCoords(
-          coords.lat,
-          coords.lng,
-          streetClean,
-          houseClean
-        )
-      }
-    }, 550)
-
-    return () => {
-      clearTimeout(timer)
-      controller.abort()
-    }
-  }, [
-    form.exactStreet,
-    form.houseNumber,
-    form.locationDisplay,
-    streetDropdownOpen,
-    cities,
-    selectedCityObj,
-    flyMapToExactPoint,
-    enrichCityAndDistrictFromCoords,
-  ])
-
-  useEffect(() => {
-    if (!hasSelectedAnyLocation) return
-
-    let isMounted = true
-    let map: any = null
-    let marker: any = null
-
-    loadSellerMapLibre()
-      .then((maplibregl) => {
-        if (!isMounted || !mapContainerRef.current || !maplibregl) return
-
-        map = new maplibregl.Map({
-          container: mapContainerRef.current,
-          style: getReliableGeorgiaMapStyle(mapStyleMode),
-          center: [liveCoordsRef.current.lng, liveCoordsRef.current.lat],
-          zoom: 17.2,
-          pitch: is3dPitchRef.current && !isPureRasterMode ? 52 : 0,
-          bearing: is3dPitchRef.current && !isPureRasterMode ? -12 : 0,
-          maxBounds: GEORGIA_MAX_BOUNDS,
-          attributionControl: false,
-          cooperativeGestures: true,
-          locale: {
-            'ScrollZoomBlocker.CtrlMessage': mapUiT.windowsHelpText,
-            'ScrollZoomBlocker.CmdMessage': mapUiT.macHelpText,
-            'TouchPanBlocker.Message': mapUiT.mobileHelpText,
-          },
-        })
-
-        mapInstanceRef.current = map
-
-        const pinEl = createOrangePinElement()
-        marker = new maplibregl.Marker({
-          element: pinEl,
-          draggable: true,
-          anchor: 'bottom',
-        })
-          .setLngLat([liveCoordsRef.current.lng, liveCoordsRef.current.lat])
-          .addTo(map)
-
-        markerInstanceRef.current = marker
-
-        marker.on('dragend', () => {
-          const lngLat = marker.getLngLat()
-          if (
-            lngLat &&
-            Number.isFinite(lngLat.lat) &&
-            Number.isFinite(lngLat.lng)
-          ) {
-            void selectPointRef.current(
-              Number(lngLat.lat),
-              Number(lngLat.lng),
-              true
-            )
-          }
-        })
-
-        map.on('load', () => {
-          if (!isPureRasterMode) {
-            apply3DBuildingsToMap(
-              map,
-              localeRef.current,
-              mapStyleMode,
-              is3dPitchRef.current
-            )
-            highlight3DBuildingAtCoordinates(
-              map,
-              liveCoordsRef.current.lng,
-              liveCoordsRef.current.lat
-            )
-          } else {
-            map.resize()
-          }
-          setTimeout(() => map?.resize(), 120)
-        })
-
-        map.on('idle', () => {
-          if (!isPureRasterMode) {
-            highlight3DBuildingAtCoordinates(
-              map,
-              liveCoordsRef.current.lng,
-              liveCoordsRef.current.lat
-            )
-          }
-        })
-
-        map.on('click', (e: any) => {
-          const clickedLat = Number(e?.lngLat?.lat)
-          const clickedLng = Number(e?.lngLat?.lng)
-          if (Number.isFinite(clickedLat) && Number.isFinite(clickedLng)) {
-            void selectPointRef.current(
-              clickedLat,
-              clickedLng,
-              true,
-              e?.point
-            )
-          }
-        })
-      })
-      .catch(() => {})
-
-    return () => {
-      isMounted = false
-      if (marker) {
-        marker.remove()
-        markerInstanceRef.current = null
-      }
-      if (map) {
-        map.remove()
-        mapInstanceRef.current = null
-      }
-    }
-  }, [hasSelectedAnyLocation, mapStyleMode, isPureRasterMode, mapUiT])
-
-  useEffect(() => {
-    const map = mapInstanceRef.current
-    if (!map || isPureRasterMode) return
-    if (map.isStyleLoaded?.()) {
-      apply3DBuildingsToMap(map, activeLocale, mapStyleMode, is3dPitch)
-      highlight3DBuildingAtCoordinates(
-        map,
-        liveCoordsRef.current.lng,
-        liveCoordsRef.current.lat
-      )
-    }
-  }, [is3dPitch, activeLocale, mapStyleMode, isPureRasterMode])
-
   const handleSelectCity = (city: GeorgiaCityItem | null) => {
-    setOutsideGeorgiaAlert('')
     if (!city) {
       setSelectedCitySlug('')
       update('location', '')
       update('locationDisplay', '')
       update('exactStreet', '')
       update('houseNumber', '')
-      update('cadastralCode', '')
       update('lat', '')
       update('lng', '')
-      setNaprParcelAddress('')
       return
     }
-
     setSelectedCitySlug(city.slug)
     update('location', city.defaultAreaId)
     update('locationDisplay', city.nameEn)
-    update('exactStreet', '')
-    update('houseNumber', '')
-    update('cadastralCode', '')
-    setNaprParcelAddress('')
-    lastManualTypedRef.current = `||${city.nameEn}`
-
-    syncCoordsAndMarker(city.lat, city.lng)
-    setTimeout(() => flyMapToExactPoint(city.lat, city.lng, 13.8), 80)
+    update('lat', String(city.lat.toFixed(6)))
+    update('lng', String(city.lng.toFixed(6)))
   }
 
-  const handleSelectStreetSuggestion = async (item: GeorgiaStreetItem) => {
-    setStreetDropdownOpen(false)
-    setOutsideGeorgiaAlert('')
+  const openLocationModal = useCallback(() => {
+    sessionTokenRef.current = makeSessionToken()
+    const savedLat = Number(form.lat)
+    const savedLng = Number(form.lng)
+    const hasSavedCoords = isPointInsideGeorgia(savedLat, savedLng)
 
-    const chosenStreetName = getLocalizedStreetName(item, activeLocale)
-    const extractedHouse =
-      parsedStreetInput.houseNumber || form.houseNumber || ''
+    const startLat = hasSavedCoords
+      ? savedLat
+      : (selectedCityObj?.lat ?? 41.7151)
+    const startLng = hasSavedCoords
+      ? savedLng
+      : (selectedCityObj?.lng ?? 44.8271)
 
-    // تحديد المدينة تلقائياً لو البائع لسه مختارهاش
-    const resolvedCity =
-      selectedCityObj ||
-      (item.cityName ? matchCityFromText(item.cityName, cities) : null) ||
-      cities.find((c) => c.slug === effectiveCitySlugForStreets) ||
-      null
-
-    const cityEn = resolvedCity?.nameEn || item.cityName || 'Tbilisi'
-    if (resolvedCity && resolvedCity.slug !== selectedCitySlug) {
-      setSelectedCitySlug(resolvedCity.slug)
-    }
-
-    // مطابقة الحي الرسمي و areaId عشان يتسجلوا صح في الداتا بيز للفلترة
-    let resolvedAreaId = item.areaId || resolvedCity?.defaultAreaId || cityEn
-    let resolvedDistrict = item.district || ''
-
-    if (!resolvedDistrict || item.isLiveFallback) {
-      const dbMatched = matchStreetAndDistrictToOurDatabase({
-        rawStreet: item.en,
-        rawStreetKa: item.ka,
-        rawSuburb: item.district,
-        rawCity: cityEn,
-        locale: activeLocale,
-      })
-      if (dbMatched.areaId) resolvedAreaId = dbMatched.areaId
-      if (!resolvedDistrict && dbMatched.displayLabel.includes(',')) {
-        resolvedDistrict = dbMatched.displayLabel.split(',')[0].trim()
-      }
-    }
-
-    const displayLabel = resolvedDistrict
-      ? `${resolvedDistrict}, ${cityEn}`
-      : cityEn
-
-    lastManualTypedRef.current = `${chosenStreetName}|${extractedHouse}|${displayLabel}`
-    update('exactStreet', chosenStreetName)
-    if (extractedHouse) update('houseNumber', extractedHouse)
-    update('location', resolvedAreaId)
-    update('locationDisplay', displayLabel)
-
-    // تحريك الخريطة فوراً لإحداثيات الشارع، ثم تدقيق المبنى والـ Cadastral والحي لو ناقص
-    syncCoordsAndMarker(item.lat, item.lng)
-    flyMapToExactPoint(item.lat, item.lng, extractedHouse ? 17.8 : 17.2)
-
-    const exactCoords = await geocodeExactBuildingInGeorgia({
-      street: item.en || chosenStreetName,
-      houseNumber: extractedHouse,
-      district: resolvedDistrict,
-      city: cityEn,
+    setDraftLoc({
+      lat: startLat,
+      lng: startLng,
+      street: form.exactStreet || '',
+      houseNumber: form.houseNumber || '',
+      district: form.locationDisplay?.includes(',')
+        ? form.locationDisplay.split(',')[0].trim()
+        : '',
+      city: selectedCityObj?.nameEn || 'Tbilisi',
+      areaId: form.location || selectedCityObj?.defaultAreaId || 'Tbilisi - Saburtalo',
+      displayLabel: form.locationDisplay || selectedCityObj?.nameEn || 'Tbilisi',
+      formattedAddress: '',
     })
 
-    const finalLat = exactCoords?.lat || item.lat
-    const finalLng = exactCoords?.lng || item.lng
-
-    if (exactCoords?.lat && exactCoords?.lng) {
-      flyMapToExactPoint(finalLat, finalLng, extractedHouse ? 17.9 : 17.5)
-    }
-
-    if (exactCoords?.cadastralCode) {
-      update('cadastralCode', exactCoords.cadastralCode)
-      setNaprParcelAddress(exactCoords.naprAddress || '')
-    } else {
-      update('cadastralCode', '')
-      setNaprParcelAddress('')
-    }
-
-    // لو الحي ماكانش محدد محلياً (مثلاً شارع من Live Fallback أو عنوان منسوخ)، نجيبه من Reverse Geocode
-    if (!resolvedDistrict || item.isLiveFallback) {
-      await enrichCityAndDistrictFromCoords(
-        finalLat,
-        finalLng,
-        chosenStreetName,
-        extractedHouse
-      )
-    }
-  }
-
-  const handleDetectMyGps = () => {
-    if (typeof window === 'undefined' || !('geolocation' in navigator)) return
-    setGpsLoading(true)
-    setOutsideGeorgiaAlert('')
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setGpsLoading(false)
-        const lat = pos.coords.latitude
-        const lng = pos.coords.longitude
-        if (!isPointInsideGeorgia(lat, lng)) {
-          setOutsideGeorgiaAlert(mapUiT.outsideGeorgiaMapAlert)
-          return
-        }
-        void selectPointOnMap(lat, lng, true)
-      },
-      () => {
-        setGpsLoading(false)
-      },
-      { enableHighAccuracy: true, timeout: 8000 }
+    setQuery(
+      form.exactStreet
+        ? `${form.exactStreet}${form.houseNumber ? ` ${form.houseNumber}` : ''}`
+        : ''
     )
-  }
+    setSuggestions([])
+    setShowDropdown(false)
+    setModalOpen(true)
+  }, [form, selectedCityObj])
 
-  const handleZoomAroundCenter = (delta: number) => {
-    const map = mapInstanceRef.current
-    if (!map) return
-    const nextZoom = Math.min(19.5, Math.max(9, (map.getZoom() || 16) + delta))
-    map.easeTo({
-      center: [liveCoordsRef.current.lng, liveCoordsRef.current.lat],
-      zoom: nextZoom,
-      duration: 250,
-    })
-  }
+  // منع سكرول الصفحة الخلفية أثناء فتح النافذة
+  useEffect(() => {
+    if (!modalOpen) return
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = prev
+    }
+  }, [modalOpen])
 
-  const toggle3dCameraPitch = () => {
-    if (isPureRasterMode) {
-      setMapStyleMode('realistic')
-      setIs3dPitch(true)
+  // تشغيل خريطة MapLibre داخل النافذة
+  useEffect(() => {
+    if (!modalOpen) return
+    let mounted = true
+    let map: any = null
+    let marker: any = null
+
+    const startLat = draftLoc.lat
+    const startLng = draftLoc.lng
+    const startZoom = form.exactStreet ? 16.5 : 13
+
+    loadSellerMapLibre()
+      .then((maplibregl) => {
+        if (!mounted || !mapContainerRef.current || !maplibregl) return
+
+        map = new maplibregl.Map({
+          container: mapContainerRef.current,
+          style: 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json',
+          center: [startLng, startLat],
+          zoom: startZoom,
+          maxBounds: GEORGIA_MAX_BOUNDS,
+          attributionControl: false,
+        })
+
+        map.addControl(
+          new maplibregl.NavigationControl({ showCompass: false }),
+          'bottom-right'
+        )
+
+        marker = new maplibregl.Marker({
+          color: '#ea580c',
+          draggable: true,
+        })
+          .setLngLat([startLng, startLat])
+          .addTo(map)
+
+        const resolvePin = async (lat: number, lng: number) => {
+          if (!isPointInsideGeorgia(lat, lng)) return
+          setIsResolvingPin(true)
+          const res = await googleReverseGeocodeAction({ lat, lng })
+          setIsResolvingPin(false)
+          if (res.location) {
+            setDraftLoc(res.location)
+            const label = res.location.street
+              ? `${res.location.street}${res.location.houseNumber ? ` ${res.location.houseNumber}` : ''}`
+              : res.location.formattedAddress
+            if (label) setQuery(label)
+          } else {
+            setDraftLoc((prev) => ({ ...prev, lat, lng }))
+          }
+        }
+
+        marker.on('dragend', () => {
+          const pos = marker.getLngLat()
+          void resolvePin(pos.lat, pos.lng)
+        })
+
+        map.on('click', (e: any) => {
+          const lat = Number(e?.lngLat?.lat)
+          const lng = Number(e?.lngLat?.lng)
+          if (isPointInsideGeorgia(lat, lng)) {
+            marker.setLngLat([lng, lat])
+            void resolvePin(lat, lng)
+          }
+        })
+
+        mapRef.current = map
+        markerRef.current = marker
+        setTimeout(() => map?.resize(), 150)
+      })
+      .catch(() => {})
+
+    return () => {
+      mounted = false
+      if (marker) marker.remove()
+      if (map) map.remove()
+      mapRef.current = null
+      markerRef.current = null
+    }
+  }, [modalOpen])
+
+  // البحث الفوري عبر Google Places
+  const handleQueryChange = (val: string) => {
+    setQuery(val)
+    if (searchTimerRef.current) clearTimeout(searchTimerRef.current)
+
+    const trimmed = val.trim()
+    if (trimmed.length < 2) {
+      setSuggestions([])
+      setShowDropdown(false)
       return
     }
-    const next3d = !is3dPitch
-    setIs3dPitch(next3d)
-    mapInstanceRef.current?.easeTo({
-      center: [liveCoordsRef.current.lng, liveCoordsRef.current.lat],
-      pitch: next3d ? 52 : 0,
-      bearing: next3d ? -12 : 0,
-      duration: 380,
-    })
+
+    setShowDropdown(true)
+    setIsSearching(true)
+
+    searchTimerRef.current = setTimeout(async () => {
+      const res = await googlePlacesAutocompleteAction({
+        input: trimmed,
+        cityLat: selectedCityObj?.lat ?? draftLoc.lat,
+        cityLng: selectedCityObj?.lng ?? draftLoc.lng,
+        locale: activeLocale,
+        sessionToken: sessionTokenRef.current,
+      })
+      setIsSearching(false)
+      setSuggestions(res.suggestions || [])
+    }, 280)
   }
 
-  const resetCompass = () => {
-    mapInstanceRef.current?.easeTo({
-      center: [liveCoordsRef.current.lng, liveCoordsRef.current.lat],
-      bearing: 0,
-      pitch: is3dPitch && !isPureRasterMode ? 52 : 0,
-      duration: 350,
+  const handleSelectSuggestion = async (item: GoogleAutocompleteSuggestion) => {
+    setShowDropdown(false)
+    setQuery(item.mainText)
+    setIsResolvingPin(true)
+
+    const res = await googlePlaceDetailsAction({
+      placeId: item.placeId,
+      locale: activeLocale,
+      sessionToken: sessionTokenRef.current,
     })
+
+    sessionTokenRef.current = makeSessionToken()
+    setIsResolvingPin(false)
+
+    if (res.location) {
+      setDraftLoc(res.location)
+      const fullStreet = res.location.street
+        ? `${res.location.street}${res.location.houseNumber ? ` ${res.location.houseNumber}` : ''}`
+        : item.mainText
+      setQuery(fullStreet)
+
+      if (markerRef.current && mapRef.current) {
+        markerRef.current.setLngLat([res.location.lng, res.location.lat])
+        mapRef.current.flyTo({
+          center: [res.location.lng, res.location.lat],
+          zoom: 17,
+          duration: 650,
+        })
+      }
+    }
+  }
+
+  const handleConfirmLocation = async () => {
+    setIsConfirming(true)
+    try {
+      const nearbyRes = await googleFetchNearbyPlacesAction({
+        lat: draftLoc.lat,
+        lng: draftLoc.lng,
+        radiusMeters: 1500,
+      })
+
+      const places = nearbyRes.places || []
+      setSavedNearbyCount(places.length)
+
+      update('lat', String(draftLoc.lat.toFixed(6)))
+      update('lng', String(draftLoc.lng.toFixed(6)))
+      update('exactStreet', draftLoc.street || query.trim())
+      if (draftLoc.houseNumber) update('houseNumber', draftLoc.houseNumber)
+      if (draftLoc.areaId) update('location', draftLoc.areaId)
+      if (draftLoc.displayLabel) update('locationDisplay', draftLoc.displayLabel)
+      update('nearbyPlacesJson', JSON.stringify(places))
+
+      // تحديث المدينة المختارة تلقائياً لو جوجل رجّع مدينة مختلفة
+      if (draftLoc.city && cities.length) {
+        const matchedCity = cities.find(
+          (c) => c.nameEn.toLowerCase() === draftLoc.city.toLowerCase()
+        )
+        if (matchedCity) setSelectedCitySlug(matchedCity.slug)
+      }
+
+      setModalOpen(false)
+    } finally {
+      setIsConfirming(false)
+    }
   }
 
   const hasValidCadastral = Boolean(
     form.cadastralCode && form.cadastralCode.trim().length >= 8
   )
+  const hideCadastralOnSite = form.hideCadastral === 'true'
 
   const subtleInputClass =
     'h-12 rounded-xl text-xs font-semibold text-[#0a1122] sm:text-sm placeholder:text-[11px] placeholder:font-normal placeholder:text-slate-300'
-
-  const activeCityDisplayName = selectedCityObj
-    ? getLocalizedCityName(selectedCityObj, activeLocale)
-    : ''
 
   return (
     <section
@@ -1127,32 +520,6 @@ export function LocationSection({
       onMouseEnter={onHover}
       className="scroll-mt-32 rounded-[24px] border border-slate-200/80 bg-white p-5 shadow-2xs sm:p-7"
     >
-      <input
-        type="hidden"
-        name="lat"
-        value={hasSelectedAnyLocation ? String(liveCoords.lat.toFixed(6)) : ''}
-      />
-      <input
-        type="hidden"
-        name="lng"
-        value={hasSelectedAnyLocation ? String(liveCoords.lng.toFixed(6)) : ''}
-      />
-      <input
-        type="hidden"
-        name="location_display"
-        value={form.locationDisplay ?? ''}
-      />
-      <input
-        type="hidden"
-        name="hide_cadastral"
-        value={form.hideCadastral ?? 'false'}
-      />
-      <input
-        type="hidden"
-        name="nearby_places_json"
-        value={cachedPlacesJson}
-      />
-
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-lg font-black text-[#0a1122]">{locT.title}</h2>
@@ -1167,17 +534,17 @@ export function LocationSection({
       </div>
 
       <div className="mt-5 space-y-4">
-        {/* 1. اختيار المدينة (Country-style Searchable Dropdown) */}
+        {/* 1. اختيار المدينة */}
         <div id="field-wrap-location" className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-2">
             <Label className="text-start text-xs font-extrabold text-[#0a1122]">
-              <RequiredLabel>{stUi.cityLabel}</RequiredLabel>
+              <RequiredLabel>{ui.cityLabel}</RequiredLabel>
             </Label>
             {form.locationDisplay && form.locationDisplay.includes(',') && (
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-bold text-[#007a5a]">
                 <Check className="size-3" />
                 <span>
-                  {stUi.autoDetectedBadge}:{' '}
+                  {ui.autoDetectedBadge}:{' '}
                   {form.locationDisplay.split(',')[0].trim()}
                 </span>
               </span>
@@ -1185,9 +552,9 @@ export function LocationSection({
           </div>
 
           <GeorgiaCityCombobox
-            selectedCitySlug={selectedCitySlug}
-            onSelectCity={handleSelectCity}
-            error={fieldErrors.location}
+            value={selectedCitySlug}
+            onChange={handleSelectCity}
+            locale={activeLocale}
           />
 
           {fieldErrors.location && (
@@ -1197,148 +564,44 @@ export function LocationSection({
           )}
         </div>
 
-        {/* 2. الشارع + رقم المبنى (بحث فوري + سكرول + دعم لصق عناوين Google Maps) */}
+        {/* 2. الشارع (يفتح نافذة البحث والخريطة زي أوبر) + رقم المبنى */}
         <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-3">
           <div
             id="field-wrap-exactStreet"
-            ref={streetDropdownRef}
-            className="relative flex flex-col gap-2 sm:col-span-2"
+            className="flex flex-col gap-2 sm:col-span-2"
           >
-            <Label
-              htmlFor="exactStreet"
-              className="text-start text-xs font-extrabold text-[#0a1122]"
-            >
+            <Label className="text-start text-xs font-extrabold text-[#0a1122]">
               <RequiredLabel>{locT.streetLabel}</RequiredLabel>
             </Label>
 
-            <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 start-3.5 size-4 -translate-y-1/2 text-slate-400" />
-              <Input
-                id="exactStreet"
-                name="exactStreet"
-                type="text"
-                dir={dir}
-                autoComplete="off"
-                placeholder={mapUiT.shortStreetPlaceholder}
-                value={form.exactStreet ?? ''}
-                onFocus={() => setStreetDropdownOpen(true)}
-                onClick={() => setStreetDropdownOpen(true)}
-                onChange={(e) => {
-                  update('exactStreet', e.target.value)
-                  setStreetDropdownOpen(true)
-                }}
-                className={`${subtleInputClass} ps-10 pe-10 ${
-                  fieldErrors.exactStreet
-                    ? 'border-2 border-red-500 bg-red-50/20'
-                    : 'border-slate-200 bg-white'
-                }`}
-              />
-              {form.exactStreet ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    update('exactStreet', '')
-                    update('houseNumber', '')
-                    update('cadastralCode', '')
-                    setNaprParcelAddress('')
-                    setStreetDropdownOpen(true)
-                  }}
-                  className="absolute top-1/2 end-3 -translate-y-1/2 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            <button
+              type="button"
+              onClick={openLocationModal}
+              className={`flex h-12 w-full items-center justify-between gap-2 rounded-xl border px-3.5 text-start text-xs font-semibold transition sm:text-sm ${
+                fieldErrors.exactStreet
+                  ? 'border-2 border-red-500 bg-red-50/20'
+                  : 'border-slate-200 bg-white hover:border-[#2563eb]'
+              }`}
+            >
+              <span className="flex min-w-0 items-center gap-2.5">
+                <Search className="size-4 shrink-0 text-[#2563eb]" />
+                <span
+                  className={`truncate ${
+                    form.exactStreet
+                      ? 'text-[#0a1122]'
+                      : 'font-normal text-slate-400'
+                  }`}
                 >
-                  <X className="size-3.5" />
-                </button>
-              ) : null}
-            </div>
+                  {form.exactStreet || ui.pickOnMapPlaceholder}
+                </span>
+              </span>
+              <MapPin className="size-4 shrink-0 text-[#ea580c]" />
+            </button>
 
-            {fieldErrors.exactStreet ? (
+            {fieldErrors.exactStreet && (
               <p className="mt-1 text-start text-xs font-extrabold text-red-600">
                 {fieldErrors.exactStreet}
               </p>
-            ) : (
-              <p className="text-start text-[11px] font-medium text-slate-400">
-                {stUi.typeToFilterHint}
-              </p>
-            )}
-
-            {streetDropdownOpen && (
-              <div className="absolute top-[78px] z-40 w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
-                {/* شريط علوي يوضح المدينة وعدد الشوارع */}
-                <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/80 px-3.5 py-2 text-[11px] font-bold text-slate-500">
-                  <span className="truncate">
-                    {activeCityDisplayName || 'Tbilisi'}{' '}
-                    {cityStreets.length > 0 &&
-                      `· ${cityStreets.length.toLocaleString('en-US')} ${stUi.streetsCountSuffix}`}
-                  </span>
-                  {(streetsLoading || liveFallbackLoading) && (
-                    <span className="inline-flex items-center gap-1 text-[#2563eb]">
-                      <Loader2 className="size-3 animate-spin" />
-                      <span>
-                        {streetsLoading
-                          ? stUi.loadingStreets
-                          : stUi.searchingLive}
-                      </span>
-                    </span>
-                  )}
-                </div>
-
-                <div className="max-h-72 divide-y divide-slate-100 overflow-y-auto">
-                  {displayedStreets.length > 0 ? (
-                    displayedStreets.map((item, idx) => {
-                      const primaryLabel = getLocalizedStreetName(
-                        item,
-                        activeLocale
-                      )
-                      const citySub =
-                        item.cityName ||
-                        selectedCityObj?.nameEn ||
-                        'Tbilisi'
-                      const secondaryLabel = item.district
-                        ? `${item.district}, ${citySub}`
-                        : citySub
-
-                      return (
-                        <button
-                          key={`${item.en}-${item.district}-${idx}`}
-                          type="button"
-                          onClick={() => handleSelectStreetSuggestion(item)}
-                          className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-start transition hover:bg-blue-50/60"
-                        >
-                          <div className="flex min-w-0 items-center gap-3">
-                            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-blue-50 text-[#2563eb]">
-                              <MapPin className="size-3.5" />
-                            </span>
-                            <div className="min-w-0">
-                              <p className="truncate text-xs font-extrabold text-[#0a1122] sm:text-sm">
-                                {primaryLabel}
-                                {parsedStreetInput.houseNumber && (
-                                  <span className="ms-1.5 font-mono text-[11px] font-bold text-[#2563eb]">
-                                    #{parsedStreetInput.houseNumber}
-                                  </span>
-                                )}
-                              </p>
-                              <p className="flex items-center gap-1.5 truncate text-[11px] font-medium text-slate-500">
-                                <span className="truncate">
-                                  {secondaryLabel}
-                                </span>
-                                {item.isLiveFallback && (
-                                  <span className="shrink-0 rounded bg-amber-50 px-1.5 py-0.2 text-[9px] font-bold text-amber-700">
-                                    {stUi.liveResultBadge}
-                                  </span>
-                                )}
-                              </p>
-                            </div>
-                          </div>
-                          <ArrowUpLeft className="size-3.5 shrink-0 text-slate-400" />
-                        </button>
-                      )
-                    })
-                  ) : !streetsLoading && !liveFallbackLoading ? (
-                    <div className="px-4 py-6 text-center text-xs font-medium text-slate-400">
-                      {stUi.noStreetsFound}
-                    </div>
-                  ) : null}
-                </div>
-              </div>
             )}
           </div>
 
@@ -1361,6 +624,36 @@ export function LocationSection({
             />
           </div>
         </div>
+
+        {/* بطاقة معاينة الموقع المؤكد */}
+        {form.exactStreet && form.lat && form.lng && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/40 p-3.5">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-[#007a5a]">
+                <MapPin className="size-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-xs font-extrabold text-[#0a1122] sm:text-sm">
+                  {form.exactStreet}
+                  {form.houseNumber ? ` ${form.houseNumber}` : ''}
+                </p>
+                <p className="truncate text-[11px] font-medium text-slate-500">
+                  {form.locationDisplay || 'Georgia'}
+                  {savedNearbyCount > 0 &&
+                    ` · ${savedNearbyCount} ${ui.amenitiesSavedBadge}`}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={openLocationModal}
+              className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-[#2563eb] shadow-2xs transition hover:bg-blue-50"
+            >
+              {ui.changeLocationBtn}
+            </button>
+          </div>
+        )}
 
         {/* 3. المشروع والمطور */}
         {(isExitDeal || isDirectSale) && (
@@ -1451,46 +744,22 @@ export function LocationSection({
 
           {hasValidCadastral ? (
             <div className="flex flex-col justify-between gap-3 pt-0.5 sm:flex-row sm:items-center">
-              <div className="space-y-1 text-start">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-[#2563eb]">
-                  <CheckCircle2 className="size-4 shrink-0 text-[#2563eb]" />
-                  <span>{mapUiT.parcelFoundText}</span>
-                </div>
-                <p dir="ltr" className="text-xs font-medium text-slate-500">
-                  {naprParcelAddress ||
-                    [
-                      form.locationDisplay || 'Tbilisi',
-                      form.exactStreet,
-                      form.houseNumber ? `N ${form.houseNumber}` : '',
-                    ]
-                      .filter(Boolean)
-                      .join(', ')}
-                </p>
+              <div className="flex items-center gap-1.5 text-xs font-bold text-[#2563eb]">
+                <CheckCircle2 className="size-4 shrink-0 text-[#2563eb]" />
+                <span>{mapUiT.parcelFoundText}</span>
               </div>
 
               <button
                 type="button"
-                onClick={() => {
-                  const nextVal = !hideCadastralOnSite
-                  update('hideCadastral', nextVal ? 'true' : 'false')
-                }}
+                onClick={() =>
+                  update('hideCadastral', !hideCadastralOnSite ? 'true' : 'false')
+                }
                 className={`inline-flex h-10 items-center justify-center gap-2 rounded-xl border px-4 text-xs font-bold transition ${
                   hideCadastralOnSite
                     ? 'border-[#2563eb] bg-[#2563eb] text-white shadow-xs'
                     : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                 }`}
               >
-                <span
-                  className={`flex size-4 items-center justify-center rounded-full border ${
-                    hideCadastralOnSite
-                      ? 'border-white bg-white/20 text-white'
-                      : 'border-slate-300'
-                  }`}
-                >
-                  {hideCadastralOnSite && (
-                    <Check className="size-2.5 stroke-[3]" />
-                  )}
-                </span>
                 <span>{mapUiT.hideCadastralBtn}</span>
               </button>
             </div>
@@ -1501,177 +770,154 @@ export function LocationSection({
             </div>
           )}
         </div>
+      </div>
 
-        {outsideGeorgiaAlert && (
-          <div className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-start text-xs font-bold text-amber-900">
-            <AlertCircle className="mt-0.5 size-4 shrink-0 text-amber-600" />
-            <span>{outsideGeorgiaAlert}</span>
-          </div>
-        )}
-
-        {/* 5. الخريطة التفاعلية */}
-        {hasSelectedAnyLocation && (
-          <div
-            ref={mapWrapperRef}
-            className="pt-2 animate-in fade-in slide-in-from-top-2 duration-300"
-          >
-            <div className="mb-2 flex items-center justify-between px-1">
+      {/* نافذة البحث والخريطة (Uber-style Modal) */}
+      {modalOpen && (
+        <div className="fixed inset-0 z-[10000] flex items-end justify-center bg-black/55 backdrop-blur-[2px] sm:items-center sm:p-4">
+          <div className="flex h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:h-[85vh] sm:max-w-3xl sm:rounded-3xl">
+            {/* الهيدر */}
+            <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3.5 sm:px-5">
               <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#0a1122] sm:text-sm">
-                  <span className="text-[#ea580c]">📍</span>
-                  <span>DualDealz Maps</span>
-                </span>
-                {reverseGeoLoading && (
-                  <Loader2 className="size-3.5 animate-spin text-[#2563eb]" />
+                <div className="flex size-8 items-center justify-center rounded-xl bg-blue-50 text-[#2563eb]">
+                  <MapPin className="size-4" />
+                </div>
+                <h3 className="text-sm font-extrabold text-[#0a1122] sm:text-base">
+                  {ui.modalTitle}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalOpen(false)}
+                disabled={isConfirming}
+                className="rounded-full p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="size-5" />
+              </button>
+            </div>
+
+            {/* شريط البحث العلوي (Google Places) */}
+            <div className="relative z-20 border-b border-slate-100 bg-white p-3 sm:px-5">
+              <div className="relative">
+                <Search className="pointer-events-none absolute top-1/2 start-3.5 size-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={query}
+                  onChange={(e) => handleQueryChange(e.target.value)}
+                  onFocus={() => {
+                    if (suggestions.length > 0) setShowDropdown(true)
+                  }}
+                  placeholder={ui.searchPlaceholder}
+                  className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/70 ps-10 pe-10 text-start text-sm font-semibold text-[#0a1122] transition placeholder:font-normal placeholder:text-slate-400 focus:border-[#2563eb] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2563eb]/15"
+                />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuery('')
+                      setSuggestions([])
+                      setShowDropdown(false)
+                    }}
+                    className="absolute top-1/2 end-3 -translate-y-1/2 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                  >
+                    <X className="size-4" />
+                  </button>
                 )}
               </div>
 
-              <span
-                dir="ltr"
-                className="font-mono text-xs font-semibold text-slate-400"
-              >
-                {`${liveCoords.lat.toFixed(5)}, ${liveCoords.lng.toFixed(5)}`}
-              </span>
-            </div>
-
-            <div
-              dir="ltr"
-              className={
-                isFullscreenMap
-                  ? 'fixed inset-0 z-[9999] h-[100dvh] w-screen bg-[#e5e9e2]'
-                  : 'relative h-[380px] w-full overflow-hidden rounded-[22px] border border-slate-200/90 bg-[#e5e9e2] shadow-sm transition-all duration-300 sm:h-[460px]'
-              }
-            >
-              <div
-                ref={mapContainerRef}
-                style={{ width: '100%', height: '100%' }}
-                className="h-full w-full"
-              />
-
-              <div className="absolute top-4 right-4 z-20 flex flex-col items-end gap-2.5">
-                <div className="flex flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 shadow-md backdrop-blur-md">
-                  <button
-                    type="button"
-                    onClick={() => handleZoomAroundCenter(1)}
-                    className="hidden size-10 items-center justify-center border-b border-slate-100 text-slate-700 transition hover:bg-slate-100 sm:flex"
-                    title={mapUiT.zoomInTitle}
-                  >
-                    <Plus className="size-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleZoomAroundCenter(-1)}
-                    className="hidden size-10 items-center justify-center border-b border-slate-100 text-slate-700 transition hover:bg-slate-100 sm:flex"
-                    title={mapUiT.zoomOutTitle}
-                  >
-                    <Minus className="size-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={resetCompass}
-                    className="hidden size-10 items-center justify-center border-b border-slate-100 text-slate-700 transition hover:bg-slate-100 sm:flex"
-                    title={mapUiT.resetBearingTitle}
-                  >
-                    <Compass className="size-4" />
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={gpsLoading}
-                    onClick={handleDetectMyGps}
-                    className="flex size-10 items-center justify-center border-b border-slate-100 text-slate-700 transition hover:bg-slate-100 disabled:opacity-50"
-                    title={locT.detectMyGpsBtn}
-                  >
-                    {gpsLoading ? (
+              {showDropdown && (
+                <div className="absolute inset-x-3 top-[66px] z-30 max-h-64 overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl sm:inset-x-5">
+                  {isSearching ? (
+                    <div className="flex items-center justify-center gap-2 py-5 text-xs font-semibold text-slate-500">
                       <Loader2 className="size-4 animate-spin text-[#2563eb]" />
-                    ) : (
-                      <LocateFixed className="size-4" />
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setIsFullscreenMap((p) => !p)}
-                    className="flex size-10 items-center justify-center text-slate-700 transition hover:bg-slate-100"
-                    title={mapUiT.fullscreenMapTitle}
-                  >
-                    {isFullscreenMap ? (
-                      <Minimize2 className="size-4" />
-                    ) : (
-                      <Maximize2 className="size-4" />
-                    )}
-                  </button>
-                </div>
-
-                <div ref={styleMenuRef} className="relative flex items-center">
-                  {styleMenuOpen && (
-                    <div className="absolute top-0 right-24 z-30 grid w-[265px] grid-cols-2 gap-1.5 rounded-2xl border border-slate-200/90 bg-white/95 p-2.5 shadow-xl backdrop-blur-md">
-                      {MAP_STYLE_ITEMS.map((opt) => {
-                        const active = mapStyleMode === opt.id
-                        const IconComp = opt.icon
-                        const labelText =
-                          mapUiT.styles?.[opt.styleKey] || opt.styleKey
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => {
-                              setMapStyleMode(opt.id)
-                              setStyleMenuOpen(false)
-                            }}
-                            className={`flex items-center gap-2 rounded-xl px-3 py-2 text-start text-xs font-extrabold transition ${
-                              active
-                                ? 'bg-[#2563eb] text-white shadow-2xs'
-                                : 'text-slate-700 hover:bg-slate-100'
-                            }`}
-                          >
-                            <IconComp
-                              className={`size-3.5 shrink-0 ${
-                                active ? 'text-white' : 'text-slate-500'
-                              }`}
-                            />
-                            <span className="truncate">{labelText}</span>
-                          </button>
-                        )
-                      })}
+                      <span>{ui.searching}</span>
+                    </div>
+                  ) : suggestions.length > 0 ? (
+                    suggestions.map((item) => (
+                      <button
+                        key={item.placeId}
+                        type="button"
+                        onClick={() => handleSelectSuggestion(item)}
+                        className="flex w-full items-start gap-2.5 rounded-xl px-3 py-2.5 text-start transition hover:bg-blue-50/70"
+                      >
+                        <MapPin className="mt-0.5 size-4 shrink-0 text-[#2563eb]" />
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-sm font-bold text-[#0a1122]">
+                            {item.mainText}
+                          </div>
+                          {item.secondaryText && (
+                            <div className="truncate text-xs font-medium text-slate-500">
+                              {item.secondaryText}
+                            </div>
+                          )}
+                        </div>
+                      </button>
+                    ))
+                  ) : (
+                    <div className="py-5 text-center text-xs font-medium text-slate-400">
+                      {ui.noResults}
                     </div>
                   )}
+                </div>
+              )}
+            </div>
 
-                  <div className="flex items-center overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-md backdrop-blur-md">
-                    <button
-                      type="button"
-                      onClick={toggle3dCameraPitch}
-                      className={`flex h-10 min-w-[44px] items-center justify-center px-3 text-xs font-black transition ${
-                        is3dPitch && !isPureRasterMode
-                          ? 'bg-[#2563eb] text-white'
-                          : 'bg-transparent text-slate-700 hover:bg-slate-100'
-                      }`}
-                    >
-                      3D
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setStyleMenuOpen((p) => !p)}
-                      title={mapUiT.mapStylesTitle}
-                      className={`flex size-10 items-center justify-center transition ${
-                        styleMenuOpen
-                          ? 'bg-[#2563eb] text-white'
-                          : 'bg-transparent text-slate-700 hover:bg-slate-100'
-                      }`}
-                    >
-                      <Layers className="size-4" />
-                    </button>
-                  </div>
+            {/* الخريطة التفاعلية */}
+            <div className="relative flex-1 bg-slate-100">
+              <div ref={mapContainerRef} className="h-full w-full" />
+              <div className="pointer-events-none absolute top-3 inset-x-3 flex justify-center">
+                <div className="flex items-center gap-1.5 rounded-full bg-white/95 px-3.5 py-1.5 text-[11px] font-bold text-slate-700 shadow-md backdrop-blur">
+                  <Navigation className="size-3.5 text-[#2563eb]" />
+                  <span>{ui.dragHint}</span>
                 </div>
               </div>
             </div>
 
-            <p className="mt-2.5 text-start text-xs font-medium text-slate-400">
-              {mapUiT.bottomSnapHint}
-            </p>
+            {/* الفوتر: العنوان + زر التأكيد */}
+            <div className="border-t border-slate-100 bg-white p-4 sm:px-5">
+              <div className="mb-3 flex items-start justify-between gap-3 rounded-xl bg-slate-50 px-3.5 py-2.5">
+                <div className="min-w-0 flex-1">
+                  <div className="text-[11px] font-bold text-slate-400">
+                    {ui.selectedAddress}
+                  </div>
+                  <div className="truncate text-sm font-extrabold text-[#0a1122]">
+                    {isResolvingPin
+                      ? ui.locating
+                      : draftLoc.street
+                        ? `${draftLoc.street}${draftLoc.houseNumber ? ` ${draftLoc.houseNumber}` : ''}`
+                        : draftLoc.formattedAddress || draftLoc.displayLabel}
+                  </div>
+                  <div className="truncate text-xs font-medium text-slate-500">
+                    {draftLoc.displayLabel}
+                  </div>
+                </div>
+                {isResolvingPin && (
+                  <Loader2 className="mt-1 size-4 shrink-0 animate-spin text-[#2563eb]" />
+                )}
+              </div>
+
+              <button
+                type="button"
+                disabled={isConfirming || isResolvingPin}
+                onClick={handleConfirmLocation}
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#2563eb] px-5 text-sm font-extrabold text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-65"
+              >
+                {isConfirming ? (
+                  <>
+                    <Loader2 className="size-4 animate-spin" />
+                    <span>{ui.confirmingBtn}</span>
+                  </>
+                ) : (
+                  <>
+                    <Check className="size-4" />
+                    <span>{ui.confirmBtn}</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </section>
   )
 }

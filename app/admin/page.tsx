@@ -35,6 +35,10 @@ import {
 } from "@/lib/session-security"
 import { getLocalizedGeorgiaAreaName } from "@/lib/smart-matcher"
 import { getServerI18n } from "@/lib/get-server-dictionary"
+import {
+  getUnifiedUnitCode,
+  isUnitCompleteForReview,
+} from "@/lib/unit-display-helpers"
 
 export const dynamic = "force-dynamic"
 export const revalidate = 0
@@ -86,17 +90,6 @@ function isUnitEligibleForOffers(status?: string | null): boolean {
   )
 }
 
-function deriveUnitCode(id: string, dbCode?: string | null) {
-  if (dbCode && String(dbCode).trim()) return String(dbCode).trim()
-  const numericCode = String(id || "")
-    .replace(/\D/g, "")
-    .slice(0, 5)
-  const fallbackCode = String(id || "")
-    .slice(0, 5)
-    .toUpperCase()
-  return `U-${numericCode.length >= 4 ? numericCode : fallbackCode}`
-}
-
 function cleanAreaDisplay(rawArea: string | null | undefined, locale: string) {
   const localized = getLocalizedGeorgiaAreaName(rawArea, locale)
   if (locale === "ar") {
@@ -130,7 +123,8 @@ async function getSupabase() {
   const cookieStore = await cookies()
   return createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
       cookies: { getAll: () => cookieStore.getAll(), setAll: () => {} },
     }
@@ -188,7 +182,9 @@ export default async function AdminPage() {
     {}
 
   const georgiaCurrency = "$"
-  const commPct = Number(siteSettings?.buyerCommission) || 1.25
+  const rawCommPct = Number(siteSettings?.buyerCommission)
+  const commPct =
+    Number.isFinite(rawCommPct) && rawCommPct >= 0 ? rawCommPct : 3
   const listSep = dir === "rtl" ? "، " : ", "
 
   let propertiesData: any[] = []
@@ -239,11 +235,14 @@ export default async function AdminPage() {
     return {
       ...p,
       id: String(p.id),
+      code: p.code || meta.code || null,
       status: normalizeUnitStatus(p.status),
       project_name: sanitizeGeorgiaProjectTitle(p.project_name),
       area: p.area || meta.area || null,
+      exact_street: p.exact_street || meta.exact_street || null,
       unit_type: p.unit_type || meta.unit_type || null,
       size: p.size ?? meta.size ?? null,
+      rooms: p.rooms ?? meta.rooms ?? null,
     }
   })
 
@@ -295,9 +294,13 @@ export default async function AdminPage() {
     )
   }).length
 
-  const pendingReviewProperties = properties.filter(
-    (p) => !p.status || p.status === "pending" || p.status === "under_review"
-  )
+  // مطابقة 100% مع تاب "بانتظار المراجعة" في طلبات البيع والسايدبار (استبعاد غير المكتمل)
+  const pendingReviewProperties = properties.filter((p) => {
+    const st = normalizeUnitStatus(p.status)
+    if (st === "under_review") return true
+    if (st === "pending") return isUnitCompleteForReview(p)
+    return false
+  })
 
   const newUncontactedLeads = leadsData.filter((l: any) => {
     const st = String(l.status || "new").trim().toLowerCase()
@@ -570,7 +573,7 @@ export default async function AdminPage() {
 
           <div className="divide-y divide-slate-100">
             {validPendingBoostAlerts.slice(0, 2).map(({ boost, unit }) => {
-              const uCode = deriveUnitCode(unit.id, unit.code)
+              const uCode = getUnifiedUnitCode(unit.id, unit.code)
               const isFlittPaid = boost.status === "paid_pending_approval"
 
               return (
@@ -707,7 +710,7 @@ export default async function AdminPage() {
           <div>
             <div className="divide-y divide-slate-100 md:hidden">
               {readyDeals.map(({ offer, unit }) => {
-                const uCode = deriveUnitCode(unit.id, unit.code)
+                const uCode = getUnifiedUnitCode(unit.id, unit.code)
                 const cur = georgiaCurrency
                 const agreedCash = Number(offer.offered_cash) || 0
                 const commissionBase =
@@ -750,7 +753,10 @@ export default async function AdminPage() {
                         <span className="text-[10px] font-bold text-slate-400">
                           {L.colCommission}:{" "}
                           <strong className="text-[#0f1d40]">
-                            <span dir="ltr" className="inline-block tabular-nums">
+                            <span
+                              dir="ltr"
+                              className="inline-block tabular-nums"
+                            >
                               {cur}
                               {platformCommission.toLocaleString("en-US")}
                             </span>
@@ -829,7 +835,7 @@ export default async function AdminPage() {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {readyDeals.map(({ offer, unit }) => {
-                    const uCode = deriveUnitCode(unit.id, unit.code)
+                    const uCode = getUnifiedUnitCode(unit.id, unit.code)
                     const cur = georgiaCurrency
                     const agreedCash = Number(offer.offered_cash) || 0
                     const commissionBase =
@@ -881,7 +887,10 @@ export default async function AdminPage() {
                                 {unit.name || "—"}
                               </p>
                               <p className="text-[11px] text-slate-400">
-                                <span dir="ltr" className="inline-block font-mono">
+                                <span
+                                  dir="ltr"
+                                  className="inline-block font-mono"
+                                >
                                   {unit.phone || "—"}
                                 </span>
                               </p>
@@ -906,7 +915,10 @@ export default async function AdminPage() {
                                 {offer.buyer_name || "—"}
                               </p>
                               <p className="text-[11px] text-slate-400">
-                                <span dir="ltr" className="inline-block font-mono">
+                                <span
+                                  dir="ltr"
+                                  className="inline-block font-mono"
+                                >
                                   {offer.buyer_phone || "—"}
                                 </span>
                               </p>
@@ -916,7 +928,10 @@ export default async function AdminPage() {
 
                         <td className="px-3 py-3.5">
                           <strong className="text-sm font-black text-[#007a5a]">
-                            <span dir="ltr" className="inline-block tabular-nums">
+                            <span
+                              dir="ltr"
+                              className="inline-block tabular-nums"
+                            >
                               {cur}
                               {agreedCash.toLocaleString("en-US")}
                             </span>
@@ -925,7 +940,10 @@ export default async function AdminPage() {
 
                         <td className="px-3 py-3.5">
                           <strong className="inline-block rounded-md bg-[#eaf8f2] px-2.5 py-1 text-xs font-black text-[#007a5a]">
-                            <span dir="ltr" className="inline-block tabular-nums">
+                            <span
+                              dir="ltr"
+                              className="inline-block tabular-nums"
+                            >
                               {cur}
                               {platformCommission.toLocaleString("en-US")}
                             </span>
@@ -995,7 +1013,7 @@ export default async function AdminPage() {
           <div>
             <div className="divide-y divide-slate-100 md:hidden">
               {actionableOffers.slice(0, 6).map(({ offer, unit }) => {
-                const uCode = deriveUnitCode(unit.id, unit.code)
+                const uCode = getUnifiedUnitCode(unit.id, unit.code)
                 const cur = georgiaCurrency
                 const isCounter = offer.status === "counter_offered"
                 const offeredCash = Number(offer.offered_cash) || 0
@@ -1040,7 +1058,10 @@ export default async function AdminPage() {
                         {isCounter && counterCash > 0 && (
                           <span className="text-[10px] font-extrabold text-purple-800">
                             →{" "}
-                            <span dir="ltr" className="inline-block tabular-nums">
+                            <span
+                              dir="ltr"
+                              className="inline-block tabular-nums"
+                            >
                               {cur}
                               {counterCash.toLocaleString("en-US")}
                             </span>
@@ -1125,7 +1146,7 @@ export default async function AdminPage() {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {actionableOffers.slice(0, 6).map(({ offer, unit }) => {
-                    const uCode = deriveUnitCode(unit.id, unit.code)
+                    const uCode = getUnifiedUnitCode(unit.id, unit.code)
                     const cur = georgiaCurrency
                     const isCounter = offer.status === "counter_offered"
                     const offeredCash = Number(offer.offered_cash) || 0
@@ -1183,7 +1204,10 @@ export default async function AdminPage() {
                                 {offer.buyer_name || "—"}
                               </p>
                               <p className="text-[11px] text-slate-400">
-                                <span dir="ltr" className="inline-block font-mono">
+                                <span
+                                  dir="ltr"
+                                  className="inline-block font-mono"
+                                >
                                   {offer.buyer_phone || "—"}
                                 </span>
                               </p>
@@ -1208,7 +1232,10 @@ export default async function AdminPage() {
                                 {unit.name || "—"}
                               </p>
                               <p className="text-[11px] text-slate-400">
-                                <span dir="ltr" className="inline-block font-mono">
+                                <span
+                                  dir="ltr"
+                                  className="inline-block font-mono"
+                                >
                                   {unit.phone || "—"}
                                 </span>
                               </p>
@@ -1218,7 +1245,10 @@ export default async function AdminPage() {
 
                         <td className="px-3 py-3.5">
                           <strong className="text-sm font-black text-[#007a5a]">
-                            <span dir="ltr" className="inline-block tabular-nums">
+                            <span
+                              dir="ltr"
+                              className="inline-block tabular-nums"
+                            >
                               {cur}
                               {offeredCash.toLocaleString("en-US")}
                             </span>
@@ -1226,7 +1256,10 @@ export default async function AdminPage() {
                           {isCounter && counterCash > 0 && (
                             <p className="mt-0.5 text-[10.5px] font-extrabold text-purple-800">
                               →{" "}
-                              <span dir="ltr" className="inline-block tabular-nums">
+                              <span
+                                dir="ltr"
+                                className="inline-block tabular-nums"
+                              >
                                 {cur}
                                 {counterCash.toLocaleString("en-US")}
                               </span>
@@ -1312,7 +1345,7 @@ export default async function AdminPage() {
                     const stCls =
                       STATUS_BADGE_CLASSES[stKey] ||
                       STATUS_BADGE_CLASSES.pending
-                    const uCode = deriveUnitCode(prop.id, prop.code)
+                    const uCode = getUnifiedUnitCode(prop.id, prop.code)
                     const localizedArea = cleanAreaDisplay(prop.area, locale)
                     const sellerWaMsg = `${leadsDict.waGeneralPrefix || ""} ${prop.name}${listSep}(${prop.project_name || t.defaultUnit || ""} - ${localizedArea} - ${uCode}) — $${Number(prop.paid_amount || 0).toLocaleString("en-US")}`
 
@@ -1348,7 +1381,10 @@ export default async function AdminPage() {
 
                         <div className="flex items-center justify-between border-t border-slate-100 pt-2">
                           <span className="text-xs font-black text-[#007a5a] sm:text-sm">
-                            <span dir="ltr" className="inline-block tabular-nums">
+                            <span
+                              dir="ltr"
+                              className="inline-block tabular-nums"
+                            >
                               {prop.paid_amount
                                 ? `$${Number(prop.paid_amount).toLocaleString("en-US")}`
                                 : "—"}
@@ -1403,7 +1439,7 @@ export default async function AdminPage() {
                         const stCls =
                           STATUS_BADGE_CLASSES[stKey] ||
                           STATUS_BADGE_CLASSES.pending
-                        const uCode = deriveUnitCode(prop.id, prop.code)
+                        const uCode = getUnifiedUnitCode(prop.id, prop.code)
                         const localizedArea = cleanAreaDisplay(
                           prop.area,
                           locale
@@ -1442,7 +1478,10 @@ export default async function AdminPage() {
                                 {prop.name || "—"}
                               </p>
                               <p className="text-[11px] text-slate-400">
-                                <span dir="ltr" className="inline-block font-mono">
+                                <span
+                                  dir="ltr"
+                                  className="inline-block font-mono"
+                                >
                                   {prop.phone || "—"}
                                 </span>
                               </p>
@@ -1450,7 +1489,10 @@ export default async function AdminPage() {
 
                             <td className="px-3 py-3.5">
                               <span className="font-black text-[#007a5a]">
-                                <span dir="ltr" className="inline-block tabular-nums">
+                                <span
+                                  dir="ltr"
+                                  className="inline-block tabular-nums"
+                                >
                                   {prop.paid_amount
                                     ? `$${Number(prop.paid_amount).toLocaleString("en-US")}`
                                     : "—"}
@@ -1565,7 +1607,10 @@ export default async function AdminPage() {
                           </p>
                           <div className="mt-1 flex flex-wrap items-center gap-1.5">
                             <span className="inline-block rounded-md bg-[#eaf8f2] px-2 py-0.5 text-[10px] font-black text-[#007a5a]">
-                              <span dir="ltr" className="inline-block tabular-nums">
+                              <span
+                                dir="ltr"
+                                className="inline-block tabular-nums"
+                              >
                                 ${cashFormatted}
                               </span>
                             </span>

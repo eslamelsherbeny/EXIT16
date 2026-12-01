@@ -129,12 +129,14 @@ export default function AdminShell({
   adminRole,
   notifications = [],
   initialUnreadCount = 0,
+  navBadges = {},
   children,
 }: {
   adminName: string
   adminRole: StaffRole
   notifications?: AdminNotificationItem[]
   initialUnreadCount?: number
+  navBadges?: Record<string, number>
   children: React.ReactNode
 }) {
   const router = useRouter()
@@ -260,6 +262,39 @@ export default function AdminShell({
   }, [notifications, initialUnreadCount])
 
   useEffect(() => {
+    const handleNotificationsUpdated = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail || {}
+      if (detail.context && detail.context !== "admin") return
+
+      if (typeof detail.unreadCount === "number") {
+        setUnreadCount(Math.max(0, detail.unreadCount))
+        if (detail.unreadCount === 0) {
+          setLocalNotifs((prev) => prev.map((n) => ({ ...n, isRead: true })))
+        }
+      } else if (typeof detail.delta === "number") {
+        setUnreadCount((prev) => Math.max(0, prev + detail.delta))
+      }
+
+      if (detail.id) {
+        setLocalNotifs((prev) =>
+          prev.map((n) => (n.id === detail.id ? { ...n, isRead: true } : n))
+        )
+      }
+    }
+
+    window.addEventListener(
+      "notifications-updated",
+      handleNotificationsUpdated
+    )
+    return () => {
+      window.removeEventListener(
+        "notifications-updated",
+        handleNotificationsUpdated
+      )
+    }
+  }, [])
+
+  useEffect(() => {
     setDrawerOpen(false)
     setDrawerLangOpen(false)
     setNotifOpen(false)
@@ -323,16 +358,16 @@ export default function AdminShell({
     })
   }
 
-  const handleNotificationClick = (item: AdminNotificationItem) => {
+  const handleNotificationClick = async (item: AdminNotificationItem) => {
     setNotifOpen(false)
     if (!item.isRead) {
       setLocalNotifs((prev) =>
         prev.map((n) => (n.id === item.id ? { ...n, isRead: true } : n))
       )
       setUnreadCount((prev) => Math.max(0, prev - 1))
-      startTransition(async () => {
+      try {
         await markNotificationAsReadAction(item.id)
-      })
+      } catch {}
     }
 
     const targetHref = item.href?.includes("tab=featured")
@@ -432,7 +467,10 @@ export default function AdminShell({
               className="group flex min-w-0 items-center gap-2 transition hover:opacity-95"
             >
               <DualDealzSvgLogo className="h-[34px] w-auto shrink-0" />
-              <span className="h-5 w-px shrink-0 bg-slate-200" aria-hidden="true" />
+              <span
+                className="h-5 w-px shrink-0 bg-slate-200"
+                aria-hidden="true"
+              />
               <span className="truncate rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-extrabold text-slate-600">
                 {t.adminPanel}
               </span>
@@ -460,6 +498,7 @@ export default function AdminShell({
             <nav className="flex flex-col gap-1">
               {visibleNavLinks.map(({ href, label, icon: Icon }) => {
                 const active = isActive(href)
+                const badgeCount = Number(navBadges[href] || 0)
                 return (
                   <Link
                     key={href}
@@ -480,9 +519,21 @@ export default function AdminShell({
                       />
                       <span>{label}</span>
                     </div>
-                    {active && (
+
+                    {badgeCount > 0 ? (
+                      <span
+                        dir="ltr"
+                        className={`inline-flex min-w-[20px] items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-black tabular-nums ${
+                          active
+                            ? "bg-white text-[#007a5a]"
+                            : "bg-red-500 text-white"
+                        }`}
+                      >
+                        {badgeCount > 99 ? "99+" : badgeCount}
+                      </span>
+                    ) : active ? (
                       <span className="size-1.5 rounded-full bg-white" />
-                    )}
+                    ) : null}
                   </Link>
                 )
               })}
@@ -549,7 +600,10 @@ export default function AdminShell({
                   className="group flex min-w-0 items-center gap-2"
                 >
                   <DualDealzSvgLogo className="h-[32px] w-auto shrink-0" />
-                  <span className="h-5 w-px shrink-0 bg-slate-200" aria-hidden="true" />
+                  <span
+                    className="h-5 w-px shrink-0 bg-slate-200"
+                    aria-hidden="true"
+                  />
                   <span className="truncate rounded-md bg-[#eaf8f2] px-2 py-0.5 text-[10px] font-extrabold text-[#007a5a]">
                     {roleBadgeLabel}
                   </span>
@@ -567,6 +621,7 @@ export default function AdminShell({
               <nav className="mt-3 flex flex-col gap-1 px-3">
                 {visibleNavLinks.map(({ href, label, icon: Icon }) => {
                   const active = isActive(href)
+                  const badgeCount = Number(navBadges[href] || 0)
                   return (
                     <Link
                       key={href}
@@ -586,9 +641,21 @@ export default function AdminShell({
                         />
                         <span>{label}</span>
                       </div>
-                      {active && (
+
+                      {badgeCount > 0 ? (
+                        <span
+                          dir="ltr"
+                          className={`inline-flex min-w-[20px] items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-black tabular-nums ${
+                            active
+                              ? "bg-white text-[#007a5a]"
+                              : "bg-red-500 text-white"
+                          }`}
+                        >
+                          {badgeCount > 99 ? "99+" : badgeCount}
+                        </span>
+                      ) : active ? (
                         <span className="size-1.5 rounded-full bg-white" />
-                      )}
+                      ) : null}
                     </Link>
                   )
                 })}
@@ -613,7 +680,10 @@ export default function AdminShell({
                     ) : (
                       <LanguageFlagIcon code={locale} />
                     )}
-                    <span dir="ltr" className="font-mono text-[11px] font-black">
+                    <span
+                      dir="ltr"
+                      className="font-mono text-[11px] font-black"
+                    >
                       {activeLangObj.shortCode}
                     </span>
                     <ChevronDown
@@ -910,6 +980,7 @@ export default function AdminShell({
       <nav className="fixed inset-x-0 bottom-0 z-30 flex h-15 items-center justify-around border-t border-slate-200 bg-white/95 px-1 shadow-[0_-4px_16px_rgba(0,0,0,0.04)] backdrop-blur-md lg:hidden">
         {mobileBottomLinks.map(({ href, shortLabel, icon: Icon }) => {
           const active = isActive(href)
+          const badgeCount = Number(navBadges[href] || 0)
           return (
             <Link
               key={href}
@@ -919,11 +990,19 @@ export default function AdminShell({
               }`}
             >
               <span
-                className={`flex h-6 w-10 items-center justify-center rounded-full transition ${
+                className={`relative flex h-6 w-10 items-center justify-center rounded-full transition ${
                   active ? "bg-[#eaf8f2] text-[#007a5a]" : ""
                 }`}
               >
                 <Icon className="size-4" />
+                {badgeCount > 0 && (
+                  <span
+                    dir="ltr"
+                    className="absolute -top-1 right-0.5 flex min-w-[15px] items-center justify-center rounded-full bg-red-500 px-1 text-[8.5px] font-black text-white ring-1 ring-white"
+                  >
+                    {badgeCount > 9 ? "9+" : badgeCount}
+                  </span>
+                )}
               </span>
               <span>{shortLabel}</span>
             </Link>

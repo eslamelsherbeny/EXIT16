@@ -6,6 +6,8 @@ import {
   parseAndVerifySessionCookie,
 } from "@/lib/session-security"
 import { getServerI18n } from "@/lib/get-server-dictionary"
+import { isSelfDealOffer } from "@/lib/offer-helpers"
+import { isUnitCompleteForReview } from "@/lib/unit-display-helpers"
 import AdminShell, {
   type AdminNotificationItem,
   type StaffRole,
@@ -14,12 +16,36 @@ import AdminShell, {
 export const dynamic = "force-dynamic"
 export const revalidate = 0
 
+const PENDING_ADMIN_TAG = "__PENDING_ADMIN_VERIFICATION__"
+
 function sanitizeAdminHref(rawLink: unknown): string {
   const clean = String(rawLink || "").trim()
-  if (clean.startsWith("/") && !clean.startsWith("//") && !clean.startsWith("/\\")) {
+  if (
+    clean.startsWith("/") &&
+    !clean.startsWith("//") &&
+    !clean.startsWith("/\\")
+  ) {
     return clean
   }
   return "/admin/properties"
+}
+
+function normalizeStatus(rawStatus?: string | null): string {
+  const clean = String(rawStatus || "pending").trim().toLowerCase()
+  if (clean === "approved" || clean === "published") return "active"
+  return clean
+}
+
+function normalizeOfferStatus(raw: any): string {
+  const rawDiffs = Array.isArray(raw?.diff_reasons) ? raw.diff_reasons : []
+  if (
+    raw?.status === "pending_admin" ||
+    (raw?.status === "recommended" &&
+      (raw?.initiated_by === "buyer" || rawDiffs.includes(PENDING_ADMIN_TAG)))
+  ) {
+    return "pending_admin"
+  }
+  return String(raw?.status || "pending_admin")
 }
 
 function AdminAuthRequiredScreen({
@@ -208,17 +234,64 @@ export default async function AdminLayout({
 
   let notifications: AdminNotificationItem[] = []
   let unreadCount = 0
+  const navBadges: Record<string, number> = {
+    "/admin/offers": 0,
+    "/admin/deals": 0,
+    "/admin/properties": 0,
+    "/admin/promotions": 0,
+    "/admin/leads": 0,
+    "/admin/users": 0,
+  }
 
   try {
-    const { data: dbNotifs } = await supabase
-      .from("notifications")
-      .select("id, title, message, link, type, is_read, created_at")
-      .is("user_id", null)
-      .neq("title", "__GLOBAL_SITE_CONFIG__")
-      .order("created_at", { ascending: false })
-      .limit(30)
+    const [
+      notifsRes,
+      unreadCountRes,
+      propsRes,
+      offersRes,
+      leadsRes,
+      boostsRes,
+      deletionUsersRes,
+    ] = await Promise.all([
+      supabase
+        .from("notifications")
+        .select("id, title, message, link, type, is_read, created_at")
+        .is("user_id", null)
+        .neq("title", "__GLOBAL_SITE_CONFIG__")
+        .neq("title", "__USER_VERIFICATION_META__")
+        .order("created_at", { ascending: false })
+        .limit(30),
+      supabase
+        .from("notifications")
+        .select("id", { count: "exact", head: true })
+        .is("user_id", null)
+        .neq("title", "__GLOBAL_SITE_CONFIG__")
+        .neq("title", "__USER_VERIFICATION_META__")
+        .eq("is_read", false),
+      supabase
+        .from("sell_requests")
+        .select(
+          "id, user_id, phone, status, project_name, area, exact_street, unit_type, size, rooms, contract_price, paid_amount, images, documents, is_featured, featured_status"
+        )
+        .not("status", "in", '("deleted_by_seller","draft_unverified")'),
+      supabase
+        .from("property_offers")
+        .select(
+          "id, property_id, lead_id, buyer_user_id, buyer_phone, status, initiated_by, diff_reasons"
+        ),
+      supabase.from("buy_requests").select("id, user_id, status"),
+      supabase
+        .from("boost_requests")
+        .select("id, unit_id, status")
+        .in("status", ["paid_pending_approval", "pending_admin_approval"]),
+      supabase
+        .from("users")
+        .select("id", { count: "exact", head: true })
+        .or("deletion_requested.eq.true,status.eq.deletion_pending"),
+    ])
 
-    if (dbNotifs && dbNotifs.length > 0) {
+    const dbNotifs = notifsRes.data || []
+    if (dbNotifs.length > 0) {
       notifications = dbNotifs.map((n: any) => {
         const rawType = String(n.type || "property")
         const mappedType: "property" | "lead" | "investor" =
@@ -240,9 +313,100 @@ export default async function AdminLayout({
             : shellDict.nowLabel,
         }
       })
-
-      unreadCount = notifications.filter((n) => !n.isRead).length
     }
+
+    unreadCount =
+      typeof unreadCountRes.count === "number"
+        ? unreadCountRes.count
+        : notifications.filter((n) => !n.isRead).length
+
+    // حساب عدادات القائمة الجانبية بدقة لتطابق صفحات الأدمن 100%
+    const props = (propsRes.data || []).filter(
+      (p: any) =>
+        p.status !== "deleted_by_seller" && p.status !== "draft_unverified"
+    )
+    const propsMap = new Map<string, any>(
+      props.map((p: any) => [String(p.id), p])
+    )
+
+    // 1. طلبات البيع: الوحدات المكتملة بانتظار المراجعة فقط
+    navBadges["/admin/properties"] = props.filter((p: any) => {
+      const st = normalizeStatus(p.status)
+      if (st === "under_review") return true
+      if (st === "pending") return isUnitCompleteForReview(p)
+      return false
+    }).length
+
+    // 2. العروض والصفقات
+    const validOffers = (offersRes.data || [])
+      .map((o: any) => ({
+        ...o,
+        status: normalizeOfferStatus(o),
+      }))
+      .filter((o: any) => {
+        if (o.status === "recommended" || o.status === "rejected") return false
+        const unit = propsMap.get(String(o.property_id))
+        if (!unit || isSelfDealOffer(o, unit)) return false
+        const uSt = normalizeStatus(unit.status)
+        return (
+          uSt === "active" ||
+          uSt === "offer_received" ||
+          uSt === "transferring" ||
+          uSt === "sold"
+        )
+      })
+
+    const unitsWithAccepted = new Set(
+      validOffers
+        .filter((o: any) => o.status === "accepted")
+        .map((o: any) => String(o.property_id))
+    )
+
+    navBadges["/admin/deals"] = validOffers.filter((o: any) => {
+      if (o.status !== "accepted") return false
+      const unit = propsMap.get(String(o.property_id))
+      return Boolean(unit) && normalizeStatus(unit.status) !== "sold"
+    }).length
+
+    navBadges["/admin/offers"] = validOffers.filter((o: any) => {
+      if (o.status !== "pending_admin" && o.status !== "counter_offered") {
+        return false
+      }
+      if (unitsWithAccepted.has(String(o.property_id))) return false
+      const unit = propsMap.get(String(o.property_id))
+      return Boolean(unit) && normalizeStatus(unit.status) !== "sold"
+    }).length
+
+    // 3. طلبات الشراء الجديدة (لم يتم التواصل ولم تقدم عرضاً بعد)
+    navBadges["/admin/leads"] = (leadsRes.data || []).filter((l: any) => {
+      const st = String(l.status || "new").trim().toLowerCase()
+      if (st !== "new" && st !== "") return false
+      const hasAnyOffer = validOffers.some(
+        (o: any) =>
+          String(o.lead_id || "") === String(l.id) ||
+          (l.user_id && String(o.buyer_user_id || "") === String(l.user_id))
+      )
+      return !hasAnyOffer
+    }).length
+
+    // 4. طلبات الإعلان بانتظار التفعيل
+    const pendingBoostUnitIds = new Set<string>()
+    for (const b of boostsRes.data || []) {
+      if (b.unit_id && propsMap.has(String(b.unit_id))) {
+        pendingBoostUnitIds.add(String(b.unit_id))
+      }
+    }
+    const legacyPendingPromos = props.filter(
+      (p: any) =>
+        !p.is_featured &&
+        p.featured_status === "pending_payment" &&
+        !pendingBoostUnitIds.has(String(p.id))
+    ).length
+    navBadges["/admin/promotions"] =
+      pendingBoostUnitIds.size + legacyPendingPromos
+
+    // 5. طلبات حذف الحسابات في المستخدمين
+    navBadges["/admin/users"] = Number(deletionUsersRes.count) || 0
   } catch (error) {
     console.error("Supabase Error in AdminLayout:", error)
   }
@@ -253,6 +417,7 @@ export default async function AdminLayout({
       adminRole={staffRole}
       notifications={notifications}
       initialUnreadCount={unreadCount}
+      navBadges={navBadges}
     >
       {children}
     </AdminShell>

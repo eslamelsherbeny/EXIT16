@@ -1,18 +1,15 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
-import {
-  ChevronDown,
-  ChevronLeft,
-  LocateFixed,
-  MapPin,
-  Plus,
-  Search,
-  X,
-} from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Check, ChevronDown, MapPin, Plus, Search, X } from 'lucide-react'
 import { Label } from '@/components/ui/label'
 import { RequiredLabel } from '@/components/features/seller/seller-shared'
-import { getInstantLocalGeorgiaSuggestions } from '@/lib/georgia-uber-search'
+import {
+  filterCities,
+  getLocalizedCityName,
+  loadGeorgiaCities,
+  type GeorgiaCityItem,
+} from '@/lib/georgia-streets-engine'
 import { useTranslation, type LocaleCode } from '@/lib/i18n'
 
 export type BuyerSelectedLocationItem = {
@@ -20,36 +17,37 @@ export type BuyerSelectedLocationItem = {
   displayLabel: string
 }
 
+// الـ 10 مدن الأساسية بترتيب العميل
 export const SIVRCE_BUYER_POPULAR_CITIES = [
   'Tbilisi',
   'Batumi',
-  'Kutaisi',
-  'Rustavi',
-  'Kobuleti',
   'Bakuriani',
-  'Gudauri',
   'Borjomi',
+  'Gudauri',
+  'Mtskheta',
+  'Kobuleti',
   'Telavi',
-  'Gori',
+  'Rustavi',
+  'Sighnaghi',
 ]
 
 export const SIVRCE_BUYER_SIDEBAR_CITIES = [
   'Tbilisi',
   'Batumi',
-  'Kutaisi',
-  'Rustavi',
-  'Kobuleti',
   'Bakuriani',
-  'Gudauri',
   'Borjomi',
-  'Telavi',
-  'Gori',
+  'Gudauri',
   'Mtskheta',
+  'Kobuleti',
+  'Telavi',
+  'Rustavi',
+  'Sighnaghi',
+  'Kutaisi',
+  'Gori',
   'Zugdidi',
   'Poti',
   'Tskaltubo',
   'Mestia',
-  'Sighnaghi',
   'Kvareli',
   'Kazbegi',
   'Gonio',
@@ -94,6 +92,7 @@ export const SIVRCE_BUYER_SIDEBAR_CITIES = [
   'Khoni',
 ]
 
+// نحتفظ بهذه الثوابت لعدم كسر أي استيراد قديم في ملفات أخرى
 export const SIVRCE_CITY_DISTRICT_COLUMNS: Record<
   string,
   Array<{ title: string; keys: string[] }>
@@ -237,103 +236,6 @@ export const SIVRCE_CITY_DISTRICT_COLUMNS: Record<
       ],
     },
   ],
-  Kutaisi: [
-    {
-      title: 'Kutaisi Districts',
-      keys: [
-        'City Center',
-        'Chavchavadze',
-        'Balakhvani',
-        'Nikea',
-        'Avtokarkhana',
-        'Akhali Gza',
-        'Sapichkhia',
-        'Gora',
-      ],
-    },
-  ],
-  Rustavi: [
-    {
-      title: 'Rustavi Districts',
-      keys: [
-        'New Rustavi',
-        'Old Rustavi',
-        'Shartava',
-        'Megobroba',
-        'Leonidze',
-        'Tavisupleba',
-      ],
-    },
-  ],
-  Kobuleti: [
-    {
-      title: 'Kobuleti & Coast',
-      keys: [
-        'Agmashenebeli Ave',
-        'Rustaveli St',
-        'Shekvetili',
-        'Tsikhisdziri',
-        'Bobokvati',
-        'Chakvi',
-      ],
-    },
-  ],
-  Gudauri: [
-    {
-      title: 'Gudauri Zones',
-      keys: [
-        'New Gudauri',
-        'Upper Gudauri',
-        'Central Gudauri',
-        'Lower Gudauri',
-        'Kumlistsikhe',
-      ],
-    },
-  ],
-  Bakuriani: [
-    {
-      title: 'Bakuriani Zones',
-      keys: [
-        'Didveli',
-        'Kokhta',
-        'Mitarbi',
-        'Amirani Park',
-        '25-ianebi',
-        'Tsriuli',
-      ],
-    },
-  ],
-  Borjomi: [
-    {
-      title: 'Borjomi Zones',
-      keys: ['Central Park', 'Likani', 'Plateau', 'Tsagveri', 'Sadgeri'],
-    },
-  ],
-  Telavi: [
-    {
-      title: 'Telavi & Kakheti',
-      keys: [
-        'Telavi Center',
-        'Tsinandali',
-        'Lopota',
-        'Kvareli',
-        'Sighnaghi',
-        'Alazani Valley',
-      ],
-    },
-  ],
-  Gori: [
-    {
-      title: 'Gori Districts',
-      keys: [
-        'City Center',
-        'Stalin Ave',
-        'Tsminda Tskali',
-        'Verkhvebi',
-        'Kombinali',
-      ],
-    },
-  ],
 }
 
 export type DistrictAZEntry = {
@@ -343,64 +245,49 @@ export type DistrictAZEntry = {
 }
 
 export const SIVRCE_DISTRICTS_AZ_DIRECTORY: Record<string, DistrictAZEntry[]> =
-  (() => {
-    const all: DistrictAZEntry[] = []
-    const seen = new Set<string>()
+  {}
 
-    for (const [city, cols] of Object.entries(SIVRCE_CITY_DISTRICT_COLUMNS)) {
-      for (const col of cols) {
-        for (const dKey of col.keys) {
-          const uniqueKey = `${dKey.toLowerCase()}_${city.toLowerCase()}`
-          if (seen.has(uniqueKey)) continue
-          seen.add(uniqueKey)
+export const SIVRCE_BUYER_MUNICIPALITIES_AZ: Record<string, string[]> = {}
 
-          const defaultAreaId =
-            city === 'Batumi'
-              ? 'Batumi - New Boulevard'
-              : city === 'Kutaisi'
-                ? 'Kutaisi'
-                : city === 'Rustavi'
-                  ? 'Rustavi'
-                  : city === 'Gudauri'
-                    ? 'Gudauri'
-                    : city === 'Bakuriani'
-                      ? 'Bakuriani'
-                      : city === 'Borjomi'
-                        ? 'Borjomi'
-                        : city === 'Kobuleti'
-                          ? 'Kobuleti / Shekvetili'
-                          : city === 'Telavi'
-                            ? 'Kakheti - Telavi / Kvareli'
-                            : 'Tbilisi - Saburtalo'
-
-          all.push({
-            district: dKey,
-            city,
-            areaId: defaultAreaId,
-          })
-        }
-      }
-    }
-
-    all.sort((a, b) => a.district.localeCompare(b.district))
-
-    const grouped: Record<string, DistrictAZEntry[]> = {}
-    for (const item of all) {
-      const firstChar = (item.district[0] || 'A').toUpperCase()
-      const letter = /[A-Z]/.test(firstChar) ? firstChar : 'A'
-      if (!grouped[letter]) grouped[letter] = []
-      grouped[letter].push(item)
-    }
-    return grouped
-  })()
-
-export const SIVRCE_BUYER_MUNICIPALITIES_AZ: Record<string, string[]> =
-  Object.fromEntries(
-    Object.entries(SIVRCE_DISTRICTS_AZ_DIRECTORY).map(([letter, items]) => [
-      letter,
-      items.map((i) => `${i.district}, ${i.city}`),
-    ])
-  )
+const BUYER_DROPDOWN_COPY: Record<
+  LocaleCode,
+  {
+    searchPlaceholder: string
+    topCities: string
+    otherCities: string
+    noResults: string
+    doneBtn: string
+  }
+> = {
+  ar: {
+    searchPlaceholder: 'ابحث باسم المدينة...',
+    topCities: 'أهم المدن',
+    otherCities: 'باقي مدن جورجيا',
+    noResults: 'لا توجد مدينة مطابقة',
+    doneBtn: 'تم',
+  },
+  en: {
+    searchPlaceholder: 'Search city...',
+    topCities: 'Top Cities',
+    otherCities: 'Other Cities in Georgia',
+    noResults: 'No matching city found',
+    doneBtn: 'Done',
+  },
+  ru: {
+    searchPlaceholder: 'Поиск города...',
+    topCities: 'Основные города',
+    otherCities: 'Другие города Грузии',
+    noResults: 'Город не найден',
+    doneBtn: 'Готово',
+  },
+  ka: {
+    searchPlaceholder: 'ქალაქის ძებნა...',
+    topCities: 'მთავარი ქალაქები',
+    otherCities: 'საქართველოს სხვა ქალაქები',
+    noResults: 'ქალაქი ვერ მოიძებნა',
+    doneBtn: 'მზადაა',
+  },
+}
 
 export function BuyerLocationModalPicker({
   label,
@@ -421,99 +308,96 @@ export function BuyerLocationModalPicker({
   const { t: dict, locale, dir } = useTranslation()
   const activeLocale = (locale as LocaleCode) || 'ar'
   const uT = dict.locationModal
+  const copy = BUYER_DROPDOWN_COPY[activeLocale] || BUYER_DROPDOWN_COPY.en
+
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const searchInputRef = useRef<HTMLInputElement | null>(null)
 
   const [open, setOpen] = useState(false)
-  const [activeCity, setActiveCity] = useState<string | null>(null)
+  const [cities, setCities] = useState<GeorgiaCityItem[]>([])
   const [searchQuery, setSearchQuery] = useState('')
-  const [draftList, setDraftList] = useState<BuyerSelectedLocationItem[]>([])
 
   useEffect(() => {
-    if (open) {
-      setDraftList(
-        selectedAreas.map((id) => ({
-          areaId: id,
-          displayLabel: areaDisplayLabels[id] || id,
-        }))
-      )
-      setSearchQuery('')
-    }
-  }, [open, selectedAreas, areaDisplayLabels])
+    void loadGeorgiaCities().then(setCities)
+  }, [])
 
-  const isSelected = (key: string) => {
-    const clean = key.trim().toLowerCase()
-    return draftList.some((x) => x.areaId.trim().toLowerCase() === clean)
-  }
-
-  const toggleSelection = (areaId: string, displayLabel?: string) => {
-    const clean = areaId.trim()
-    if (!clean) return
-    const labelToSave = (displayLabel || clean).trim()
-
-    setDraftList((prev) => {
-      const exists = prev.some(
-        (x) => x.areaId.trim().toLowerCase() === clean.toLowerCase()
-      )
-      if (exists) {
-        return prev.filter(
-          (x) => x.areaId.trim().toLowerCase() !== clean.toLowerCase()
-        )
-      }
-      return [...prev, { areaId: clean, displayLabel: labelToSave }]
-    })
-  }
-
-  const quickSearchSuggestions = useMemo(() => {
-    const q = searchQuery.trim()
-    if (!q) return []
-    return getInstantLocalGeorgiaSuggestions(q, activeLocale, activeCity).slice(
-      0,
-      15
-    )
-  }, [searchQuery, activeLocale, activeCity])
-
-  const activeCityColumns = useMemo(() => {
-    if (!activeCity) return []
-    const foundKey = Object.keys(SIVRCE_CITY_DISTRICT_COLUMNS).find(
-      (k) => k.toLowerCase() === activeCity.toLowerCase()
-    )
-    return foundKey ? SIVRCE_CITY_DISTRICT_COLUMNS[foundKey] : []
-  }, [activeCity])
-
-  const handleConfirm = () => {
-    let finalItems = [...draftList]
-    if (finalItems.length === 0 && activeCity) {
-      finalItems = [{ areaId: activeCity, displayLabel: activeCity }]
-    }
-    const nextIds: string[] = []
-    const nextLabels: Record<string, string> = { ...areaDisplayLabels }
-    for (const item of finalItems) {
-      if (!nextIds.includes(item.areaId)) {
-        nextIds.push(item.areaId)
-        nextLabels[item.areaId] = item.displayLabel
+  useEffect(() => {
+    if (!open) return
+    const timer = setTimeout(() => searchInputRef.current?.focus(), 30)
+    const onOutside = (e: MouseEvent) => {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(e.target as Node)
+      ) {
+        setOpen(false)
       }
     }
-    onChangeAreas(nextIds, nextLabels)
-    setOpen(false)
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('mousedown', onOutside)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('mousedown', onOutside)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [open])
+
+  const filteredCities = useMemo(
+    () => filterCities(cities, searchQuery),
+    [cities, searchQuery]
+  )
+  const priorityList = useMemo(
+    () => filteredCities.filter((c) => c.isPriority),
+    [filteredCities]
+  )
+  const otherList = useMemo(
+    () => filteredCities.filter((c) => !c.isPriority),
+    [filteredCities]
+  )
+
+  const isSelected = (cityNameEn: string) =>
+    selectedAreas.some(
+      (id) => id.trim().toLowerCase() === cityNameEn.trim().toLowerCase()
+    )
+
+  const toggleCity = (city: GeorgiaCityItem) => {
+    const key = city.nameEn
+    const localized = getLocalizedCityName(city, activeLocale)
+
+    if (isSelected(key)) {
+      const nextIds = selectedAreas.filter(
+        (id) => id.trim().toLowerCase() !== key.toLowerCase()
+      )
+      onChangeAreas(nextIds, areaDisplayLabels)
+    } else {
+      const nextIds = [...selectedAreas, key]
+      const nextLabels = { ...areaDisplayLabels, [key]: localized }
+      onChangeAreas(nextIds, nextLabels)
+    }
   }
 
   const formatTriggerSelected = (count: number) =>
     `${uT.triggerSelectedPrefix} (${count} ${uT.selectedCountSuffix})`
 
   return (
-    <div className="text-start">
+    <div ref={containerRef} dir={dir} className="relative text-start">
       <Label className="mb-2 block text-start text-sm font-bold">
         <RequiredLabel>{label.replace(/\s*\*\s*$/, '')}</RequiredLabel>
       </Label>
 
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => setOpen((p) => !p)}
         className={`flex h-12 w-full items-center justify-between gap-2 rounded-xl border px-4 text-start text-xs font-bold transition sm:text-sm ${
           error
             ? 'border-red-500 bg-red-50/20 text-red-700'
-            : selectedAreas.length > 0
-              ? 'border-[var(--brand-primary,#007a5a)] bg-[#eaf8f2]/40 text-[#0a1122] hover:bg-[#eaf8f2]/70'
-              : 'border-slate-200 bg-white text-slate-500 hover:border-[#2563eb]'
+            : open
+              ? 'border-[#2563eb] bg-white text-[#0a1122] ring-2 ring-blue-500/15'
+              : selectedAreas.length > 0
+                ? 'border-[var(--brand-primary,#007a5a)] bg-[#eaf8f2]/40 text-[#0a1122] hover:bg-[#eaf8f2]/70'
+                : 'border-slate-200 bg-white text-slate-500 hover:border-[#2563eb]'
         }`}
       >
         <span className="flex min-w-0 items-center gap-2 truncate">
@@ -532,7 +416,11 @@ export function BuyerLocationModalPicker({
         </span>
         <span className="flex items-center gap-1 text-slate-400">
           <Plus className="size-4 text-[var(--brand-primary,#007a5a)]" />
-          <ChevronDown className="size-4" />
+          <ChevronDown
+            className={`size-4 transition-transform duration-150 ${
+              open ? 'rotate-180 text-[#2563eb]' : ''
+            }`}
+          />
         </span>
       </button>
 
@@ -542,10 +430,142 @@ export function BuyerLocationModalPicker({
         </p>
       )}
 
+      {/* Dropdown بحث واختيار المدن فقط */}
+      {open && (
+        <div className="absolute top-[82px] start-0 z-50 w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+          <div className="border-b border-slate-100 p-2.5">
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-slate-400" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={copy.searchPlaceholder}
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50/60 ps-9 pe-8 text-start text-xs font-semibold text-[#0a1122] transition focus:border-[#2563eb] focus:bg-white focus:outline-none placeholder:font-normal placeholder:text-slate-400"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute top-1/2 end-2.5 -translate-y-1/2 rounded-full p-0.5 text-slate-400 hover:text-slate-700"
+                >
+                  <X className="size-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="max-h-72 overflow-y-auto p-1.5">
+            {priorityList.length > 0 && (
+              <div className="mb-1.5">
+                <div className="px-3 py-1.5 text-[10px] font-extrabold tracking-wide text-slate-400 uppercase">
+                  {copy.topCities}
+                </div>
+                {priorityList.map((city) => {
+                  const checked = isSelected(city.nameEn)
+                  return (
+                    <button
+                      key={city.slug}
+                      type="button"
+                      onClick={() => toggleCity(city)}
+                      className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-start text-xs transition sm:text-sm ${
+                        checked
+                          ? 'bg-emerald-50/80 font-extrabold text-[#007a5a]'
+                          : 'font-semibold text-[#0a1122] hover:bg-slate-50'
+                      }`}
+                    >
+                      <span className="truncate">
+                        {getLocalizedCityName(city, activeLocale)}
+                      </span>
+                      <span
+                        className={`flex size-4 shrink-0 items-center justify-center rounded border transition ${
+                          checked
+                            ? 'border-[#007a5a] bg-[#007a5a] text-white'
+                            : 'border-slate-300 bg-white'
+                        }`}
+                      >
+                        {checked && <Check className="size-3 stroke-[3]" />}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+
+            {otherList.length > 0 && (
+              <div>
+                <div className="px-3 py-1.5 text-[10px] font-extrabold tracking-wide text-slate-400 uppercase">
+                  {copy.otherCities}
+                </div>
+                {otherList.map((city) => {
+                  const checked = isSelected(city.nameEn)
+                  return (
+                    <button
+                      key={city.slug}
+                      type="button"
+                      onClick={() => toggleCity(city)}
+                      className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-start text-xs transition ${
+                        checked
+                          ? 'bg-emerald-50/80 font-extrabold text-[#007a5a]'
+                          : 'font-medium text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      <span className="truncate">
+                        {getLocalizedCityName(city, activeLocale)}
+                      </span>
+                      <span
+                        className={`flex size-4 shrink-0 items-center justify-center rounded border transition ${
+                          checked
+                            ? 'border-[#007a5a] bg-[#007a5a] text-white'
+                            : 'border-slate-300 bg-white'
+                        }`}
+                      >
+                        {checked && <Check className="size-3 stroke-[3]" />}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+
+            {filteredCities.length === 0 && (
+              <div className="py-6 text-center text-xs font-medium text-slate-400">
+                {copy.noResults}
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/70 px-3 py-2">
+            <button
+              type="button"
+              onClick={() => onChangeAreas([], areaDisplayLabels)}
+              className="text-xs font-semibold text-slate-500 hover:text-red-600"
+            >
+              {uT.clearBtn}
+            </button>
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className="rounded-lg bg-[#007a5a] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#006248]"
+            >
+              {copy.doneBtn}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* شارات المدن المختارة */}
       {selectedAreas.length > 0 && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {selectedAreas.map((areaId) => {
-            const displayLabel = areaDisplayLabels[areaId] || areaId
+            const matchedCity = cities.find(
+              (c) => c.nameEn.toLowerCase() === areaId.toLowerCase()
+            )
+            const displayLabel = matchedCity
+              ? getLocalizedCityName(matchedCity, activeLocale)
+              : areaDisplayLabels[areaId] || areaId
+
             return (
               <span
                 key={areaId}
@@ -577,369 +597,6 @@ export function BuyerLocationModalPicker({
               {uT.clearBtn}
             </button>
           )}
-        </div>
-      )}
-
-      {open && (
-        <div
-          dir={dir}
-          onClick={() => setOpen(false)}
-          className="fixed inset-0 z-[9999] flex items-end justify-center bg-black/50 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="flex h-[90vh] w-full max-w-[920px] flex-col overflow-hidden rounded-t-[20px] bg-white shadow-2xl sm:h-[630px] sm:rounded-[20px]"
-          >
-            <div className="flex items-center justify-between px-5 pt-4 pb-2.5 sm:px-6">
-              <div className="flex items-center gap-2">
-                {activeCity && (
-                  <button
-                    type="button"
-                    onClick={() => setActiveCity(null)}
-                    className="flex size-7 items-center justify-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200"
-                  >
-                    <ChevronLeft className="size-4 rtl:rotate-180" />
-                  </button>
-                )}
-                <h3 className="text-sm font-bold text-slate-800 sm:text-base">
-                  {uT.modalTitle}
-                </h3>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                className="flex size-7 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-              >
-                <X className="size-4" />
-              </button>
-            </div>
-
-            {draftList.length > 0 && (
-              <div className="flex max-h-16 flex-wrap items-center gap-1.5 overflow-y-auto px-5 pb-2 sm:px-6">
-                {draftList.map((sel) => (
-                  <span
-                    key={sel.areaId}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-[#2563eb]"
-                  >
-                    <span>{sel.displayLabel}</span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        toggleSelection(sel.areaId, sel.displayLabel)
-                      }
-                      className="hover:text-blue-900"
-                    >
-                      <X className="size-3" />
-                    </button>
-                  </span>
-                ))}
-              </div>
-            )}
-
-            <div className="px-5 pb-3 sm:px-6">
-              <div className="relative">
-                <Search className="pointer-events-none absolute top-1/2 start-3.5 size-4 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={uT.searchPlaceholder}
-                  className="h-10 w-full rounded-xl border border-slate-200 bg-white ps-10 pe-9 text-start text-xs text-slate-800 transition focus:border-[#2563eb] focus:outline-none placeholder:text-slate-400"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    className="absolute top-1/2 end-3 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                  >
-                    <X className="size-3.5" />
-                  </button>
-                )}
-              </div>
-
-              {searchQuery.trim().length >= 1 &&
-                quickSearchSuggestions.length > 0 && (
-                  <div className="mt-1.5 max-h-52 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-lg">
-                    {quickSearchSuggestions.map((item) => {
-                      const labelStr = item.displayAreaLabel || item.primaryText
-                      const checked = isSelected(labelStr)
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => toggleSelection(labelStr, labelStr)}
-                          className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-start text-xs hover:bg-slate-50"
-                        >
-                          <div className="flex items-center gap-2.5">
-                            <MapPin className="size-3.5 text-[#2563eb]" />
-                            <span className="font-semibold text-slate-800">
-                              {labelStr}
-                            </span>
-                          </div>
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            readOnly
-                            className="size-3.5 rounded border-slate-300 accent-[#2563eb]"
-                          />
-                        </button>
-                      )
-                    })}
-                  </div>
-                )}
-            </div>
-
-            {!activeCity ? (
-              <div className="flex-1 overflow-y-auto px-5 py-1 sm:px-6">
-                <button
-                  type="button"
-                  onClick={() => toggleSelection('Tbilisi', 'Tbilisi')}
-                  className="flex w-full flex-col items-start justify-center rounded-xl bg-[#f8f9fb] p-4 text-start transition hover:bg-[#f1f4f9]"
-                >
-                  <div className="mb-2 flex size-8 items-center justify-center rounded-lg bg-white text-slate-600 shadow-2xs">
-                    <LocateFixed className="size-4" />
-                  </div>
-                  <span className="text-xs font-bold text-slate-800">
-                    {uT.nearbyTitle}
-                  </span>
-                  <span className="mt-0.5 text-[11px] text-slate-400">
-                    {uT.nearbySub}
-                  </span>
-                </button>
-
-                <div className="mt-5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-medium text-slate-400">
-                      {uT.popularCitiesTitle}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setActiveCity('Tbilisi')}
-                      className="text-[11px] font-semibold text-[#2563eb] hover:underline"
-                    >
-                      {uT.browseAllCitiesBtn}
-                    </button>
-                  </div>
-
-                  <div className="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-5">
-                    {SIVRCE_BUYER_POPULAR_CITIES.map((cityEn) => {
-                      const checked = isSelected(cityEn)
-                      return (
-                        <div
-                          key={cityEn}
-                          onClick={() => setActiveCity(cityEn)}
-                          className={`group flex h-11 cursor-pointer items-center justify-between rounded-xl px-3.5 transition ${
-                            checked
-                              ? 'bg-blue-50/90 ring-1 ring-[#2563eb]'
-                              : 'bg-[#f8f9fb] hover:bg-[#eef2f6]'
-                          }`}
-                        >
-                          <div className="flex min-w-0 items-center gap-2">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onClick={(e) => e.stopPropagation()}
-                              onChange={() => toggleSelection(cityEn, cityEn)}
-                              title={uT.wholeCityBtn}
-                              className="size-3.5 shrink-0 cursor-pointer rounded border-slate-300 accent-[#2563eb]"
-                            />
-                            <span className="truncate text-xs font-semibold text-slate-800 group-hover:text-[#2563eb]">
-                              {cityEn}
-                            </span>
-                          </div>
-
-                          <ChevronLeft className="size-3.5 shrink-0 text-slate-400 transition group-hover:text-[#2563eb] ltr:rotate-180" />
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
-
-                <div className="mt-6 pb-5">
-                  <span className="block text-[11px] font-medium text-slate-400">
-                    {uT.districtsAZTitle}
-                  </span>
-
-                  <div className="mt-2.5 grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-3">
-                    {Object.entries(SIVRCE_DISTRICTS_AZ_DIRECTORY).map(
-                      ([letter, list]) => (
-                        <div key={letter} className="text-start">
-                          <div className="mb-2 rounded-lg bg-[#f8f9fb] px-3 py-1 text-xs font-semibold text-slate-500">
-                            {letter}
-                          </div>
-                          <ul className="space-y-1.5 px-1">
-                            {list.map((item) => {
-                              const fullKey = `${item.district}, ${item.city}`
-                              const checked = isSelected(fullKey)
-
-                              return (
-                                <li key={fullKey}>
-                                  <label
-                                    onClick={() =>
-                                      toggleSelection(fullKey, fullKey)
-                                    }
-                                    className="flex cursor-pointer items-center justify-between gap-2 py-0.5 text-start text-xs font-normal text-slate-700 hover:text-[#2563eb]"
-                                  >
-                                    <span className="flex min-w-0 items-center gap-2">
-                                      <input
-                                        type="checkbox"
-                                        checked={checked}
-                                        readOnly
-                                        className="size-3.5 shrink-0 cursor-pointer rounded border-slate-300 accent-[#2563eb]"
-                                      />
-                                      <span className="truncate">
-                                        {item.district}
-                                      </span>
-                                    </span>
-                                    <span className="shrink-0 text-[10px] text-slate-400">
-                                      {item.city}
-                                    </span>
-                                  </label>
-                                </li>
-                              )
-                            })}
-                          </ul>
-                        </div>
-                      )
-                    )}
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="flex flex-1 flex-col overflow-hidden border-t border-slate-100">
-                <div className="grid flex-1 grid-cols-1 overflow-hidden sm:grid-cols-12">
-                  <div className="flex max-h-36 flex-col overflow-hidden border-b border-slate-100 sm:col-span-3 sm:max-h-none sm:border-e sm:border-b-0">
-                    <div className="border-b border-slate-100 px-5 py-2.5 text-start text-xs font-semibold text-slate-500">
-                      {uT.citiesHeader}
-                    </div>
-                    <div className="flex-1 space-y-0.5 overflow-y-auto p-2">
-                      {SIVRCE_BUYER_SIDEBAR_CITIES.map((cityItem) => {
-                        const isCurrent =
-                          activeCity.toLowerCase() === cityItem.toLowerCase()
-                        return (
-                          <button
-                            key={cityItem}
-                            type="button"
-                            onClick={() => setActiveCity(cityItem)}
-                            className={`flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-start text-xs transition ${
-                              isCurrent
-                                ? 'bg-blue-50/80 font-bold text-[#2563eb]'
-                                : 'font-normal text-slate-600 hover:bg-slate-50'
-                            }`}
-                          >
-                            <MapPin
-                              className={`size-3.5 shrink-0 ${
-                                isCurrent ? 'text-[#2563eb]' : 'text-slate-400'
-                              }`}
-                            />
-                            <span className="truncate">{cityItem}</span>
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="flex flex-1 flex-col overflow-hidden sm:col-span-9">
-                    <div className="flex items-center border-b border-slate-100 px-5 pt-2.5">
-                      <span className="border-b-2 border-[#2563eb] pb-2 text-xs font-bold text-[#2563eb]">
-                        {uT.districtsTab}
-                      </span>
-                    </div>
-
-                    <div className="flex-1 overflow-y-auto p-5 text-start">
-                      <button
-                        type="button"
-                        onClick={() => toggleSelection(activeCity, activeCity)}
-                        className={`mb-5 inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold text-white transition ${
-                          isSelected(activeCity)
-                            ? 'bg-[#007a5a]'
-                            : 'bg-[#2563eb] hover:bg-blue-700'
-                        }`}
-                      >
-                        <span>
-                          {uT.wholeCityBtn} ({activeCity})
-                        </span>
-                      </button>
-
-                      {activeCityColumns.length > 0 ? (
-                        <div
-                          className={`grid grid-cols-2 gap-5 text-start ${
-                            activeCityColumns.length >= 5
-                              ? 'sm:grid-cols-3 md:grid-cols-5'
-                              : 'sm:grid-cols-3'
-                          }`}
-                        >
-                          {activeCityColumns.map((col) => (
-                            <div key={col.title}>
-                              <strong className="mb-2.5 block text-xs font-bold text-slate-800">
-                                {col.title}
-                              </strong>
-                              <div className="space-y-2">
-                                {col.keys.map((dKey) => {
-                                  const fullKey = `${dKey}, ${activeCity}`
-                                  const checked = isSelected(fullKey)
-                                  return (
-                                    <label
-                                      key={dKey}
-                                      onClick={() =>
-                                        toggleSelection(fullKey, fullKey)
-                                      }
-                                      className="flex cursor-pointer items-center gap-2 text-start text-xs font-normal text-slate-600 hover:text-[#2563eb]"
-                                    >
-                                      <input
-                                        type="checkbox"
-                                        checked={checked}
-                                        readOnly
-                                        className="size-3.5 shrink-0 rounded border-slate-300 accent-[#2563eb]"
-                                      />
-                                      <span className="leading-snug">
-                                        {dKey}
-                                      </span>
-                                    </label>
-                                  )
-                                })}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <p className="text-xs text-slate-400">
-                          {activeCity} — {uT.wholeCityBtn}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <div className="flex items-center justify-between border-t border-slate-100 bg-white px-5 py-3 sm:px-6">
-              <button
-                type="button"
-                onClick={() => {
-                  setDraftList([])
-                  setActiveCity(null)
-                  setSearchQuery('')
-                }}
-                className="text-xs font-medium text-slate-600 hover:text-slate-900"
-              >
-                {uT.clearBtn}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleConfirm}
-                className="inline-flex min-w-[100px] items-center justify-center rounded-full bg-[#2563eb] px-6 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-700"
-              >
-                <span>
-                  {draftList.length > 0
-                    ? `${uT.selectBtn} (${draftList.length})`
-                    : uT.selectBtn}
-                </span>
-              </button>
-            </div>
-          </div>
         </div>
       )}
     </div>

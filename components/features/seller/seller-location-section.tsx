@@ -28,6 +28,7 @@ import {
 } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { GeorgiaCityCombobox } from '@/components/shared/georgia-city-combobox'
 import { getCoordinatesForArea } from '@/lib/georgia-coordinates'
 import {
   fetchRealNearbyPlacesAndWeatherAction,
@@ -37,17 +38,27 @@ import {
   apply3DBuildingsToMap,
   extractInstantAddressFromMapFeatures,
   geocodeExactBuildingInGeorgia,
-  getInstantLocalGeorgiaSuggestions,
   getReliableGeorgiaMapStyle,
   highlight3DBuildingAtCoordinates,
   mapDetectedAddressToGeorgiaAreaId,
   matchStreetAndDistrictToOurDatabase,
   type GeorgiaMapThemeMode,
-  type GeorgiaPlaceSuggestion,
 } from '@/lib/georgia-uber-search'
+import {
+  getLocalizedCityName,
+  getLocalizedStreetName,
+  liveSearchGeorgiaStreetsFallback,
+  loadCityStreets,
+  loadGeorgiaCities,
+  matchCityFromText,
+  parseGeorgiaAddressInput,
+  searchStreetsLocally,
+  type GeorgiaCityItem,
+  type GeorgiaStreetItem,
+} from '@/lib/georgia-streets-engine'
 import { useTranslation, type LocaleCode } from '@/lib/i18n'
 import { getSellerFormTranslations } from './seller-i18n'
-import { RequiredLabel, SivrceLocationModalPicker } from './seller-shared'
+import { RequiredLabel } from './seller-shared'
 
 export { mapDetectedAddressToGeorgiaAreaId }
 
@@ -87,6 +98,61 @@ const MAP_STYLE_ITEMS: Array<{
   { id: 'minimal', styleKey: 'minimal', icon: Circle },
   { id: 'contrast', styleKey: 'contrast', icon: Contrast },
 ]
+
+const STREET_UI_COPY: Record<
+  LocaleCode,
+  {
+    cityLabel: string
+    streetsCountSuffix: string
+    typeToFilterHint: string
+    loadingStreets: string
+    searchingLive: string
+    liveResultBadge: string
+    noStreetsFound: string
+    autoDetectedBadge: string
+  }
+> = {
+  ar: {
+    cityLabel: 'المدينة',
+    streetsCountSuffix: 'شارع',
+    typeToFilterHint: 'اكتب اسم الشارع أو الصق عنوان Google Maps للبحث الفوري',
+    loadingStreets: 'جاري تحميل شوارع المدينة...',
+    searchingLive: 'جاري البحث على الخريطة الحية...',
+    liveResultBadge: 'خريطة حية',
+    noStreetsFound: 'لم يتم العثور على شارع مطابق — جرّب كتابة الاسم بالإنجليزية',
+    autoDetectedBadge: 'تم تحديد الحي تلقائياً',
+  },
+  en: {
+    cityLabel: 'City',
+    streetsCountSuffix: 'streets',
+    typeToFilterHint: 'Type street name or paste a Google Maps address to filter instantly',
+    loadingStreets: 'Loading city streets...',
+    searchingLive: 'Searching live Georgia map...',
+    liveResultBadge: 'Live map',
+    noStreetsFound: 'No matching street found — try English spelling',
+    autoDetectedBadge: 'District detected automatically',
+  },
+  ru: {
+    cityLabel: 'Город',
+    streetsCountSuffix: 'улиц',
+    typeToFilterHint: 'Введите улицу или вставьте адрес из Google Maps для быстрого поиска',
+    loadingStreets: 'Загрузка улиц города...',
+    searchingLive: 'Поиск на живой карте...',
+    liveResultBadge: 'Карта',
+    noStreetsFound: 'Улица не найдена — попробуйте на английском',
+    autoDetectedBadge: 'Район определён автоматически',
+  },
+  ka: {
+    cityLabel: 'ქალაქი',
+    streetsCountSuffix: 'ქუჩა',
+    typeToFilterHint: 'ჩაწერეთ ქუჩა ან ჩასვით Google Maps მისამართი სწრაფი ძებნისთვის',
+    loadingStreets: 'ქუჩების ჩატვირთვა...',
+    searchingLive: 'ძებნა რუკაზე...',
+    liveResultBadge: 'რუკა',
+    noStreetsFound: 'ქუჩა ვერ მოიძებნა',
+    autoDetectedBadge: 'უბანი ავტომატურად განისაზღვრა',
+  },
+}
 
 function loadSellerMapLibre(): Promise<any> {
   return new Promise((resolve, reject) => {
@@ -140,6 +206,32 @@ function createOrangePinElement(): HTMLDivElement {
   return wrapper
 }
 
+function inferCityFromFormValues(
+  location: string,
+  locationDisplay: string,
+  cities: GeorgiaCityItem[]
+): GeorgiaCityItem | null {
+  if (!cities.length) return null
+  const candidates: string[] = []
+
+  if (locationDisplay) {
+    const parts = locationDisplay.split(',').map((p) => p.trim())
+    if (parts.length > 1) candidates.push(parts[parts.length - 1])
+    candidates.push(locationDisplay)
+  }
+  if (location) {
+    const dashParts = location.split(/[-—/]/).map((p) => p.trim())
+    candidates.push(...dashParts)
+    candidates.push(location)
+  }
+
+  for (const cand of candidates) {
+    const matched = matchCityFromText(cand, cities)
+    if (matched) return matched
+  }
+  return null
+}
+
 export function LocationSection({
   sectionRef,
   onHover,
@@ -160,9 +252,11 @@ export function LocationSection({
   fieldErrors?: Record<string, string>
 }) {
   const { t: dict, locale, dir } = useTranslation()
-  const fT = getSellerFormTranslations(locale as LocaleCode, dict)
+  const activeLocale = (locale as LocaleCode) || 'ar'
+  const fT = getSellerFormTranslations(activeLocale, dict)
   const locT = fT.locationSection
   const mapUiT = dict.sell.mapUi
+  const stUi = STREET_UI_COPY[activeLocale] || STREET_UI_COPY.en
 
   const mapContainerRef = useRef<HTMLDivElement | null>(null)
   const mapWrapperRef = useRef<HTMLDivElement | null>(null)
@@ -175,10 +269,70 @@ export function LocationSection({
 
   const updateRef = useRef(update)
   updateRef.current = update
-  const localeRef = useRef(locale as LocaleCode)
-  localeRef.current = locale as LocaleCode
+  const localeRef = useRef(activeLocale)
+  localeRef.current = activeLocale
   const formRef = useRef(form)
   formRef.current = form
+
+  // قائمة المدن والشوارع (Lazy Loaded)
+  const [cities, setCities] = useState<GeorgiaCityItem[]>([])
+  const [selectedCitySlug, setSelectedCitySlug] = useState<string>('')
+  const [cityStreets, setCityStreets] = useState<GeorgiaStreetItem[]>([])
+  const [streetsLoading, setStreetsLoading] = useState(false)
+  const [liveFallbackStreets, setLiveFallbackStreets] = useState<
+    GeorgiaStreetItem[]
+  >([])
+  const [liveFallbackLoading, setLiveFallbackLoading] = useState(false)
+
+  useEffect(() => {
+    void loadGeorgiaCities().then(setCities)
+  }, [])
+
+  // مزامنة المدينة المختارة مع قيم الفورم (في حالة التعديل أو الضغط على الخريطة أو GPS)
+  useEffect(() => {
+    if (!cities.length) return
+    const inferred = inferCityFromFormValues(
+      form.location || '',
+      form.locationDisplay || '',
+      cities
+    )
+    if (inferred && inferred.slug !== selectedCitySlug) {
+      setSelectedCitySlug(inferred.slug)
+    }
+  }, [cities, form.location, form.locationDisplay, selectedCitySlug])
+
+  const selectedCityObj = useMemo(
+    () => cities.find((c) => c.slug === selectedCitySlug) || null,
+    [cities, selectedCitySlug]
+  )
+
+  // تحليل النص المكتوب في خانة الشارع (حتى لو لصق عنوان Google Maps كامل)
+  const parsedStreetInput = useMemo(
+    () => parseGeorgiaAddressInput(form.exactStreet || '', cities),
+    [form.exactStreet, cities]
+  )
+
+  // لو البائع لصق عنوان فيه اسم مدينة (مثل Tbilisi) وهو لسه مختارش مدينة، نحمّل شوارعها فوراً
+  const effectiveCitySlugForStreets =
+    selectedCitySlug || parsedStreetInput.cityHint || 'tbilisi'
+
+  useEffect(() => {
+    if (!effectiveCitySlugForStreets) {
+      setCityStreets([])
+      return
+    }
+    let cancelled = false
+    setStreetsLoading(true)
+    void loadCityStreets(effectiveCitySlugForStreets).then((list) => {
+      if (!cancelled) {
+        setCityStreets(list)
+        setStreetsLoading(false)
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [effectiveCitySlugForStreets])
 
   const defaultAreaCoords = getCoordinatesForArea(
     form.location || 'Tbilisi - Saburtalo'
@@ -228,26 +382,80 @@ export function LocationSection({
   const [cachedPlacesJson, setCachedPlacesJson] = useState<string>(
     form.nearbyPlacesJson || ''
   )
-
   const [naprParcelAddress, setNaprParcelAddress] = useState<string>('')
   const hideCadastralOnSite = form.hideCadastral === 'true'
 
   const isPureRasterMode =
     mapStyleMode === 'photoreal' || mapStyleMode === 'satellite'
 
-  const streetSuggestions = useMemo(() => {
-    const q = (form.exactStreet || '').trim()
-    const rawLoc = (form.locationDisplay || form.location || '').trim()
-    const cityContext = rawLoc.includes(',')
-      ? rawLoc.split(',').pop()?.trim()
-      : rawLoc.split(/[-—]/)[0]?.trim()
-
-    return getInstantLocalGeorgiaSuggestions(
-      q,
-      locale as LocaleCode,
-      cityContext
+  // بحث فوري في شوارع المدينة المحلية
+  const localStreetSearch = useMemo(() => {
+    return searchStreetsLocally(
+      cityStreets,
+      form.exactStreet || '',
+      cities,
+      120
     )
-  }, [form.exactStreet, form.location, form.locationDisplay, locale])
+  }, [cityStreets, form.exactStreet, cities])
+
+  // احتياطي حي (Live Fallback) لو كتب شارع فرعي جداً أو عنوان من Google Maps ومفيش نتيجة محلية كافية
+  useEffect(() => {
+    const q = (parsedStreetInput.streetQuery || '').trim()
+    if (!streetDropdownOpen || q.length < 3 || localStreetSearch.items.length >= 3) {
+      setLiveFallbackStreets([])
+      setLiveFallbackLoading(false)
+      return
+    }
+
+    const controller = new AbortController()
+    setLiveFallbackLoading(true)
+    const timer = setTimeout(async () => {
+      const targetCity =
+        selectedCityObj ||
+        cities.find((c) => c.slug === parsedStreetInput.cityHint) ||
+        null
+
+      const liveItems = await liveSearchGeorgiaStreetsFallback({
+        query: q,
+        cityName: targetCity?.nameEn,
+        defaultAreaId: targetCity?.defaultAreaId,
+        signal: controller.signal,
+      })
+
+      if (!controller.signal.aborted) {
+        setLiveFallbackStreets(liveItems)
+        setLiveFallbackLoading(false)
+      }
+    }, 350)
+
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [
+    streetDropdownOpen,
+    parsedStreetInput.streetQuery,
+    parsedStreetInput.cityHint,
+    localStreetSearch.items.length,
+    selectedCityObj,
+    cities,
+  ])
+
+  // دمج النتائج المحلية + الاحتياطي الحي بدون تكرار
+  const displayedStreets = useMemo(() => {
+    const merged: GeorgiaStreetItem[] = [...localStreetSearch.items]
+    const seen = new Set(
+      merged.map((s) => `${s.en.toLowerCase()}|${(s.district || '').toLowerCase()}`)
+    )
+    for (const live of liveFallbackStreets) {
+      const k = `${live.en.toLowerCase()}|${(live.district || '').toLowerCase()}`
+      if (!seen.has(k)) {
+        seen.add(k)
+        merged.push(live)
+      }
+    }
+    return merged
+  }, [localStreetSearch.items, liveFallbackStreets])
 
   const syncCoordsAndMarker = useCallback((lat: number, lng: number) => {
     if (!isPointInsideGeorgia(lat, lng)) return
@@ -354,6 +562,58 @@ export function LocationSection({
       }, 580)
     },
     [isPureRasterMode, syncCoordsAndMarker]
+  )
+
+  /**
+   * تحديد المدينة والحي بدقة من الإحداثيات في الخلفية وحفظهم في الفورم عشان الفلترة في الداتا بيز
+   */
+  const enrichCityAndDistrictFromCoords = useCallback(
+    async (lat: number, lng: number, preserveStreet?: string, preserveHouse?: string) => {
+      if (!isPointInsideGeorgia(lat, lng)) return
+      setReverseGeoLoading(true)
+      try {
+        const serverData = await reverseGeocodeGeorgiaPinAction({
+          lat,
+          lng,
+          locale: localeRef.current,
+        })
+        if (!serverData || serverData.outsideGeorgia) return
+
+        const matched = matchStreetAndDistrictToOurDatabase({
+          rawStreet: serverData.rawStreet,
+          rawStreetKa: serverData.rawStreetKa,
+          rawSuburb: serverData.rawSuburb,
+          rawCity: serverData.rawCity,
+          locale: localeRef.current,
+        })
+
+        if (matched.areaId) updateRef.current('location', matched.areaId)
+        if (matched.displayLabel) {
+          updateRef.current('locationDisplay', matched.displayLabel)
+        }
+        if (preserveStreet) {
+          updateRef.current('exactStreet', preserveStreet)
+        } else if (matched.street) {
+          updateRef.current('exactStreet', matched.street)
+        }
+        if (preserveHouse !== undefined && preserveHouse !== '') {
+          updateRef.current('houseNumber', preserveHouse)
+        } else if (serverData.rawHouse) {
+          updateRef.current('houseNumber', serverData.rawHouse)
+        }
+
+        if (serverData.cadastralCode) {
+          updateRef.current('cadastralCode', serverData.cadastralCode)
+          setNaprParcelAddress(serverData.naprAddress || '')
+        }
+
+        lastManualTypedRef.current = `${preserveStreet || matched.street || ''}|${preserveHouse || serverData.rawHouse || ''}|${matched.displayLabel || ''}`
+      } catch {
+      } finally {
+        setReverseGeoLoading(false)
+      }
+    },
+    []
   )
 
   const selectPointOnMap = useCallback(
@@ -478,9 +738,12 @@ export function LocationSection({
   const selectPointRef = useRef(selectPointOnMap)
   selectPointRef.current = selectPointOnMap
 
+  // لو البائع لصق عنوان Google Maps كامل وخرج من الخانة بدون ما يضغط على اقتراح، نبحث عنه ونحدد الحي والمدينة تلقائياً
   useEffect(() => {
-    const streetClean = (form.exactStreet || '').trim()
-    const houseClean = (form.houseNumber || '').trim()
+    const rawStreet = (form.exactStreet || '').trim()
+    const parsed = parseGeorgiaAddressInput(rawStreet, cities)
+    const streetClean = (parsed.streetQuery || rawStreet).trim()
+    const houseClean = (form.houseNumber || parsed.houseNumber || '').trim()
     const signature = `${streetClean}|${houseClean}|${form.locationDisplay || ''}`
 
     if (
@@ -494,19 +757,23 @@ export function LocationSection({
     const controller = new AbortController()
     const timer = setTimeout(async () => {
       lastManualTypedRef.current = signature
-      const rawLoc = (form.locationDisplay || form.location || 'Tbilisi').trim()
-      const parts = rawLoc.split(',')
-      const districtCtx = parts.length > 1 ? parts[0].trim() : ''
-      const cityCtx =
-        parts.length > 1
-          ? parts[parts.length - 1].trim()
-          : parts[0].split(/[-—]/)[0].trim()
+
+      // لو فصلنا رقم المبنى من العنوان المنسوخ، ننقله أوتوماتيك لخانة رقم المبنى
+      if (parsed.houseNumber && !form.houseNumber) {
+        updateRef.current('houseNumber', parsed.houseNumber)
+      }
+
+      const cityMatch =
+        selectedCityObj ||
+        cities.find((c) => c.slug === parsed.cityHint) ||
+        null
+      const cityCtx = cityMatch?.nameEn || 'Tbilisi'
 
       const coords = await geocodeExactBuildingInGeorgia({
         street: streetClean,
         houseNumber: houseClean,
-        district: districtCtx,
-        city: cityCtx || 'Tbilisi',
+        district: '',
+        city: cityCtx,
         signal: controller.signal,
       })
 
@@ -520,6 +787,13 @@ export function LocationSection({
           updateRef.current('cadastralCode', coords.cadastralCode)
           setNaprParcelAddress(coords.naprAddress || '')
         }
+        // استخراج الحي والمدينة الرسمية من إحداثيات العنوان المنسوخ عشان يتسجلوا في الداتا بيز للفلترة
+        await enrichCityAndDistrictFromCoords(
+          coords.lat,
+          coords.lng,
+          streetClean,
+          houseClean
+        )
       }
     }, 550)
 
@@ -530,10 +804,12 @@ export function LocationSection({
   }, [
     form.exactStreet,
     form.houseNumber,
-    form.location,
     form.locationDisplay,
     streetDropdownOpen,
+    cities,
+    selectedCityObj,
     flyMapToExactPoint,
+    enrichCityAndDistrictFromCoords,
   ])
 
   useEffect(() => {
@@ -653,46 +929,108 @@ export function LocationSection({
     const map = mapInstanceRef.current
     if (!map || isPureRasterMode) return
     if (map.isStyleLoaded?.()) {
-      apply3DBuildingsToMap(
-        map,
-        locale as LocaleCode,
-        mapStyleMode,
-        is3dPitch
-      )
+      apply3DBuildingsToMap(map, activeLocale, mapStyleMode, is3dPitch)
       highlight3DBuildingAtCoordinates(
         map,
         liveCoordsRef.current.lng,
         liveCoordsRef.current.lat
       )
     }
-  }, [is3dPitch, locale, mapStyleMode, isPureRasterMode])
+  }, [is3dPitch, activeLocale, mapStyleMode, isPureRasterMode])
 
-  const handleSelectStreetSuggestion = async (item: GeorgiaPlaceSuggestion) => {
+  const handleSelectCity = (city: GeorgiaCityItem | null) => {
+    setOutsideGeorgiaAlert('')
+    if (!city) {
+      setSelectedCitySlug('')
+      update('location', '')
+      update('locationDisplay', '')
+      update('exactStreet', '')
+      update('houseNumber', '')
+      update('cadastralCode', '')
+      update('lat', '')
+      update('lng', '')
+      setNaprParcelAddress('')
+      return
+    }
+
+    setSelectedCitySlug(city.slug)
+    update('location', city.defaultAreaId)
+    update('locationDisplay', city.nameEn)
+    update('exactStreet', '')
+    update('houseNumber', '')
+    update('cadastralCode', '')
+    setNaprParcelAddress('')
+    lastManualTypedRef.current = `||${city.nameEn}`
+
+    syncCoordsAndMarker(city.lat, city.lng)
+    setTimeout(() => flyMapToExactPoint(city.lat, city.lng, 13.8), 80)
+  }
+
+  const handleSelectStreetSuggestion = async (item: GeorgiaStreetItem) => {
     setStreetDropdownOpen(false)
     setOutsideGeorgiaAlert('')
-    const selectedStreet = item.street || item.primaryText
-    const nextHouse = item.houseNumber || form.houseNumber || ''
-    lastManualTypedRef.current = `${selectedStreet}|${nextHouse}|${item.displayAreaLabel}`
-    update('exactStreet', selectedStreet)
-    if (item.houseNumber) update('houseNumber', item.houseNumber)
-    update('location', item.areaId)
-    update('locationDisplay', item.displayAreaLabel)
 
-    const cityPart =
-      item.displayAreaLabel.split(',').pop()?.trim() || 'Tbilisi'
-    const distPart = item.displayAreaLabel.split(',')[0]?.trim() || ''
+    const chosenStreetName = getLocalizedStreetName(item, activeLocale)
+    const extractedHouse =
+      parsedStreetInput.houseNumber || form.houseNumber || ''
+
+    // تحديد المدينة تلقائياً لو البائع لسه مختارهاش
+    const resolvedCity =
+      selectedCityObj ||
+      (item.cityName ? matchCityFromText(item.cityName, cities) : null) ||
+      cities.find((c) => c.slug === effectiveCitySlugForStreets) ||
+      null
+
+    const cityEn = resolvedCity?.nameEn || item.cityName || 'Tbilisi'
+    if (resolvedCity && resolvedCity.slug !== selectedCitySlug) {
+      setSelectedCitySlug(resolvedCity.slug)
+    }
+
+    // مطابقة الحي الرسمي و areaId عشان يتسجلوا صح في الداتا بيز للفلترة
+    let resolvedAreaId = item.areaId || resolvedCity?.defaultAreaId || cityEn
+    let resolvedDistrict = item.district || ''
+
+    if (!resolvedDistrict || item.isLiveFallback) {
+      const dbMatched = matchStreetAndDistrictToOurDatabase({
+        rawStreet: item.en,
+        rawStreetKa: item.ka,
+        rawSuburb: item.district,
+        rawCity: cityEn,
+        locale: activeLocale,
+      })
+      if (dbMatched.areaId) resolvedAreaId = dbMatched.areaId
+      if (!resolvedDistrict && dbMatched.displayLabel.includes(',')) {
+        resolvedDistrict = dbMatched.displayLabel.split(',')[0].trim()
+      }
+    }
+
+    const displayLabel = resolvedDistrict
+      ? `${resolvedDistrict}, ${cityEn}`
+      : cityEn
+
+    lastManualTypedRef.current = `${chosenStreetName}|${extractedHouse}|${displayLabel}`
+    update('exactStreet', chosenStreetName)
+    if (extractedHouse) update('houseNumber', extractedHouse)
+    update('location', resolvedAreaId)
+    update('locationDisplay', displayLabel)
+
+    // تحريك الخريطة فوراً لإحداثيات الشارع، ثم تدقيق المبنى والـ Cadastral والحي لو ناقص
+    syncCoordsAndMarker(item.lat, item.lng)
+    flyMapToExactPoint(item.lat, item.lng, extractedHouse ? 17.8 : 17.2)
 
     const exactCoords = await geocodeExactBuildingInGeorgia({
-      street: selectedStreet,
-      houseNumber: nextHouse,
-      district: distPart,
-      city: cityPart,
+      street: item.en || chosenStreetName,
+      houseNumber: extractedHouse,
+      district: resolvedDistrict,
+      city: cityEn,
     })
 
-    const targetLat = exactCoords?.lat || item.lat
-    const targetLng = exactCoords?.lng || item.lng
+    const finalLat = exactCoords?.lat || item.lat
+    const finalLng = exactCoords?.lng || item.lng
 
-    flyMapToExactPoint(targetLat, targetLng, 17.6)
+    if (exactCoords?.lat && exactCoords?.lng) {
+      flyMapToExactPoint(finalLat, finalLng, extractedHouse ? 17.9 : 17.5)
+    }
 
     if (exactCoords?.cadastralCode) {
       update('cadastralCode', exactCoords.cadastralCode)
@@ -700,6 +1038,16 @@ export function LocationSection({
     } else {
       update('cadastralCode', '')
       setNaprParcelAddress('')
+    }
+
+    // لو الحي ماكانش محدد محلياً (مثلاً شارع من Live Fallback أو عنوان منسوخ)، نجيبه من Reverse Geocode
+    if (!resolvedDistrict || item.isLiveFallback) {
+      await enrichCityAndDistrictFromCoords(
+        finalLat,
+        finalLng,
+        chosenStreetName,
+        extractedHouse
+      )
     }
   }
 
@@ -768,6 +1116,10 @@ export function LocationSection({
   const subtleInputClass =
     'h-12 rounded-xl text-xs font-semibold text-[#0a1122] sm:text-sm placeholder:text-[11px] placeholder:font-normal placeholder:text-slate-300'
 
+  const activeCityDisplayName = selectedCityObj
+    ? getLocalizedCityName(selectedCityObj, activeLocale)
+    : ''
+
   return (
     <section
       ref={sectionRef}
@@ -815,87 +1167,202 @@ export function LocationSection({
       </div>
 
       <div className="mt-5 space-y-4">
-        <div id="field-wrap-location">
-          <SivrceLocationModalPicker
-            label={locT.cityDistrictLabel}
-            value={form.location}
-            displayText={form.locationDisplay}
+        {/* 1. اختيار المدينة (Country-style Searchable Dropdown) */}
+        <div id="field-wrap-location" className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <Label className="text-start text-xs font-extrabold text-[#0a1122]">
+              <RequiredLabel>{stUi.cityLabel}</RequiredLabel>
+            </Label>
+            {form.locationDisplay && form.locationDisplay.includes(',') && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-bold text-[#007a5a]">
+                <Check className="size-3" />
+                <span>
+                  {stUi.autoDetectedBadge}:{' '}
+                  {form.locationDisplay.split(',')[0].trim()}
+                </span>
+              </span>
+            )}
+          </div>
+
+          <GeorgiaCityCombobox
+            selectedCitySlug={selectedCitySlug}
+            onSelectCity={handleSelectCity}
             error={fieldErrors.location}
-            onSelectLocation={({
-              areaId,
-              displayLabel,
-              street,
-              houseNumber,
-              cadastralCode,
-              naprAddress,
-              lat,
-              lng,
-            }) => {
-              setOutsideGeorgiaAlert('')
-              update('location', areaId)
-              update('locationDisplay', displayLabel)
-
-              const nextStreet = street !== undefined ? street : ''
-              const nextHouse = houseNumber !== undefined ? houseNumber : ''
-              update('exactStreet', nextStreet)
-              update('houseNumber', nextHouse)
-
-              update('cadastralCode', cadastralCode || '')
-              setNaprParcelAddress(naprAddress || '')
-
-              if (!areaId && !nextStreet) {
-                update('lat', '')
-                update('lng', '')
-                return
-              }
-
-              const fallbackArea = getCoordinatesForArea(
-                areaId || 'Tbilisi - Saburtalo'
-              )
-              const resolvedLat = lat || fallbackArea.lat
-              const resolvedLng = lng || fallbackArea.lng
-
-              if (!nextStreet) {
-                lastManualTypedRef.current = `||${displayLabel}`
-                syncCoordsAndMarker(resolvedLat, resolvedLng)
-                setTimeout(
-                  () => flyMapToExactPoint(resolvedLat, resolvedLng, 16.2),
-                  80
-                )
-              } else {
-                lastManualTypedRef.current = `${nextStreet}|${nextHouse}|${displayLabel}`
-                const cityPart =
-                  displayLabel.split(',').pop()?.trim() || 'Tbilisi'
-                const distPart =
-                  displayLabel.split(',')[0]?.trim() || ''
-
-                syncCoordsAndMarker(resolvedLat, resolvedLng)
-
-                void (async () => {
-                  const exactRes = await geocodeExactBuildingInGeorgia({
-                    street: nextStreet,
-                    houseNumber: nextHouse,
-                    district: distPart,
-                    city: cityPart,
-                  })
-                  const targetLat = exactRes?.lat || resolvedLat
-                  const targetLng = exactRes?.lng || resolvedLng
-                  flyMapToExactPoint(targetLat, targetLng, 17.5)
-                  if (exactRes?.cadastralCode) {
-                    update('cadastralCode', exactRes.cadastralCode)
-                    setNaprParcelAddress(exactRes.naprAddress || '')
-                  }
-                })()
-              }
-            }}
           />
+
           {fieldErrors.location && (
-            <p className="mt-1.5 text-start text-xs font-extrabold text-red-600">
+            <p className="mt-1 text-start text-xs font-extrabold text-red-600">
               {fieldErrors.location}
             </p>
           )}
         </div>
 
+        {/* 2. الشارع + رقم المبنى (بحث فوري + سكرول + دعم لصق عناوين Google Maps) */}
+        <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-3">
+          <div
+            id="field-wrap-exactStreet"
+            ref={streetDropdownRef}
+            className="relative flex flex-col gap-2 sm:col-span-2"
+          >
+            <Label
+              htmlFor="exactStreet"
+              className="text-start text-xs font-extrabold text-[#0a1122]"
+            >
+              <RequiredLabel>{locT.streetLabel}</RequiredLabel>
+            </Label>
+
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 start-3.5 size-4 -translate-y-1/2 text-slate-400" />
+              <Input
+                id="exactStreet"
+                name="exactStreet"
+                type="text"
+                dir={dir}
+                autoComplete="off"
+                placeholder={mapUiT.shortStreetPlaceholder}
+                value={form.exactStreet ?? ''}
+                onFocus={() => setStreetDropdownOpen(true)}
+                onClick={() => setStreetDropdownOpen(true)}
+                onChange={(e) => {
+                  update('exactStreet', e.target.value)
+                  setStreetDropdownOpen(true)
+                }}
+                className={`${subtleInputClass} ps-10 pe-10 ${
+                  fieldErrors.exactStreet
+                    ? 'border-2 border-red-500 bg-red-50/20'
+                    : 'border-slate-200 bg-white'
+                }`}
+              />
+              {form.exactStreet ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    update('exactStreet', '')
+                    update('houseNumber', '')
+                    update('cadastralCode', '')
+                    setNaprParcelAddress('')
+                    setStreetDropdownOpen(true)
+                  }}
+                  className="absolute top-1/2 end-3 -translate-y-1/2 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                >
+                  <X className="size-3.5" />
+                </button>
+              ) : null}
+            </div>
+
+            {fieldErrors.exactStreet ? (
+              <p className="mt-1 text-start text-xs font-extrabold text-red-600">
+                {fieldErrors.exactStreet}
+              </p>
+            ) : (
+              <p className="text-start text-[11px] font-medium text-slate-400">
+                {stUi.typeToFilterHint}
+              </p>
+            )}
+
+            {streetDropdownOpen && (
+              <div className="absolute top-[78px] z-40 w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+                {/* شريط علوي يوضح المدينة وعدد الشوارع */}
+                <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/80 px-3.5 py-2 text-[11px] font-bold text-slate-500">
+                  <span className="truncate">
+                    {activeCityDisplayName || 'Tbilisi'}{' '}
+                    {cityStreets.length > 0 &&
+                      `· ${cityStreets.length.toLocaleString('en-US')} ${stUi.streetsCountSuffix}`}
+                  </span>
+                  {(streetsLoading || liveFallbackLoading) && (
+                    <span className="inline-flex items-center gap-1 text-[#2563eb]">
+                      <Loader2 className="size-3 animate-spin" />
+                      <span>
+                        {streetsLoading
+                          ? stUi.loadingStreets
+                          : stUi.searchingLive}
+                      </span>
+                    </span>
+                  )}
+                </div>
+
+                <div className="max-h-72 divide-y divide-slate-100 overflow-y-auto">
+                  {displayedStreets.length > 0 ? (
+                    displayedStreets.map((item, idx) => {
+                      const primaryLabel = getLocalizedStreetName(
+                        item,
+                        activeLocale
+                      )
+                      const citySub =
+                        item.cityName ||
+                        selectedCityObj?.nameEn ||
+                        'Tbilisi'
+                      const secondaryLabel = item.district
+                        ? `${item.district}, ${citySub}`
+                        : citySub
+
+                      return (
+                        <button
+                          key={`${item.en}-${item.district}-${idx}`}
+                          type="button"
+                          onClick={() => handleSelectStreetSuggestion(item)}
+                          className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-start transition hover:bg-blue-50/60"
+                        >
+                          <div className="flex min-w-0 items-center gap-3">
+                            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-blue-50 text-[#2563eb]">
+                              <MapPin className="size-3.5" />
+                            </span>
+                            <div className="min-w-0">
+                              <p className="truncate text-xs font-extrabold text-[#0a1122] sm:text-sm">
+                                {primaryLabel}
+                                {parsedStreetInput.houseNumber && (
+                                  <span className="ms-1.5 font-mono text-[11px] font-bold text-[#2563eb]">
+                                    #{parsedStreetInput.houseNumber}
+                                  </span>
+                                )}
+                              </p>
+                              <p className="flex items-center gap-1.5 truncate text-[11px] font-medium text-slate-500">
+                                <span className="truncate">
+                                  {secondaryLabel}
+                                </span>
+                                {item.isLiveFallback && (
+                                  <span className="shrink-0 rounded bg-amber-50 px-1.5 py-0.2 text-[9px] font-bold text-amber-700">
+                                    {stUi.liveResultBadge}
+                                  </span>
+                                )}
+                              </p>
+                            </div>
+                          </div>
+                          <ArrowUpLeft className="size-3.5 shrink-0 text-slate-400" />
+                        </button>
+                      )
+                    })
+                  ) : !streetsLoading && !liveFallbackLoading ? (
+                    <div className="px-4 py-6 text-center text-xs font-medium text-slate-400">
+                      {stUi.noStreetsFound}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <Label
+              htmlFor="houseNumber"
+              className="text-start text-xs font-extrabold text-[#0a1122]"
+            >
+              {locT.houseNoLabel}
+            </Label>
+            <Input
+              id="houseNumber"
+              name="houseNumber"
+              type="text"
+              dir="ltr"
+              placeholder={mapUiT.shortHousePlaceholder}
+              value={form.houseNumber ?? ''}
+              onChange={(e) => update('houseNumber', e.target.value)}
+              className={`${subtleInputClass} border-slate-200 bg-white`}
+            />
+          </div>
+        </div>
+
+        {/* 3. المشروع والمطور */}
         {(isExitDeal || isDirectSale) && (
           <div className="grid grid-cols-1 items-start gap-4 rounded-2xl border border-slate-100 bg-slate-50/50 p-4 sm:grid-cols-2">
             <div id="field-wrap-project" className="flex flex-col gap-2">
@@ -947,117 +1414,7 @@ export function LocationSection({
           </div>
         )}
 
-        <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-3">
-          <div
-            id="field-wrap-exactStreet"
-            ref={streetDropdownRef}
-            className="relative flex flex-col gap-2 sm:col-span-2"
-          >
-            <Label
-              htmlFor="exactStreet"
-              className="text-start text-xs font-extrabold text-[#0a1122]"
-            >
-              <RequiredLabel>{locT.streetLabel}</RequiredLabel>
-            </Label>
-
-            <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 start-3.5 size-4 -translate-y-1/2 text-slate-300" />
-              <Input
-                id="exactStreet"
-                name="exactStreet"
-                type="text"
-                dir={dir}
-                autoComplete="off"
-                placeholder={mapUiT.shortStreetPlaceholder}
-                value={form.exactStreet ?? ''}
-                onFocus={() => setStreetDropdownOpen(true)}
-                onChange={(e) => {
-                  update('exactStreet', e.target.value)
-                  setStreetDropdownOpen(true)
-                }}
-                className={`${subtleInputClass} ps-10 pe-10 ${
-                  fieldErrors.exactStreet
-                    ? 'border-2 border-red-500 bg-red-50/20'
-                    : 'border-slate-200 bg-white'
-                }`}
-              />
-              {form.exactStreet ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    update('exactStreet', '')
-                    update('houseNumber', '')
-                    update('cadastralCode', '')
-                    setNaprParcelAddress('')
-                  }}
-                  className="absolute top-1/2 end-3 -translate-y-1/2 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                >
-                  <X className="size-3.5" />
-                </button>
-              ) : null}
-            </div>
-
-            {fieldErrors.exactStreet ? (
-              <p className="mt-1 text-start text-xs font-extrabold text-red-600">
-                {fieldErrors.exactStreet}
-              </p>
-            ) : (
-              <p className="text-start text-[11px] font-medium text-slate-400">
-                {locT.streetAutocompleteHint}
-              </p>
-            )}
-
-            {streetDropdownOpen && streetSuggestions.length > 0 && (
-              <div className="absolute top-[78px] z-40 w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
-                <div className="max-h-64 divide-y divide-slate-100 overflow-y-auto">
-                  {streetSuggestions.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => handleSelectStreetSuggestion(item)}
-                      className="flex w-full items-center justify-between gap-3 px-4 py-3 text-start transition hover:bg-blue-50/60"
-                    >
-                      <div className="flex min-w-0 items-center gap-3">
-                        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-blue-50 text-[#2563eb]">
-                          <MapPin className="size-4" />
-                        </span>
-                        <div className="min-w-0">
-                          <p className="truncate text-xs font-extrabold text-[#0a1122] sm:text-sm">
-                            {item.primaryText}
-                          </p>
-                          <p className="truncate text-[11px] font-medium text-slate-500">
-                            {item.secondaryText}
-                          </p>
-                        </div>
-                      </div>
-                      <ArrowUpLeft className="size-4 shrink-0 text-slate-400" />
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <Label
-              htmlFor="houseNumber"
-              className="text-start text-xs font-extrabold text-[#0a1122]"
-            >
-              {locT.houseNoLabel}
-            </Label>
-            <Input
-              id="houseNumber"
-              name="houseNumber"
-              type="text"
-              dir="ltr"
-              placeholder={mapUiT.shortHousePlaceholder}
-              value={form.houseNumber ?? ''}
-              onChange={(e) => update('houseNumber', e.target.value)}
-              className={`${subtleInputClass} border-slate-200 bg-white`}
-            />
-          </div>
-        </div>
-
+        {/* 4. الكود العقاري (Cadastral Code) */}
         <div className="space-y-2.5">
           <div className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1099,10 +1456,7 @@ export function LocationSection({
                   <CheckCircle2 className="size-4 shrink-0 text-[#2563eb]" />
                   <span>{mapUiT.parcelFoundText}</span>
                 </div>
-                <p
-                  dir="ltr"
-                  className="text-xs font-medium text-slate-500"
-                >
+                <p dir="ltr" className="text-xs font-medium text-slate-500">
                   {naprParcelAddress ||
                     [
                       form.locationDisplay || 'Tbilisi',
@@ -1155,6 +1509,7 @@ export function LocationSection({
           </div>
         )}
 
+        {/* 5. الخريطة التفاعلية */}
         {hasSelectedAnyLocation && (
           <div
             ref={mapWrapperRef}

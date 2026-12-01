@@ -22,6 +22,8 @@ export type GeorgiaStreetItem = {
   areaId: string
   lat: number
   lng: number
+  cityName?: string
+  citySlug?: string
   isLiveFallback?: boolean
 }
 
@@ -391,8 +393,16 @@ export async function liveSearchGeorgiaStreetsFallback(params: {
       const lng = Number(r.lon)
       if (!road || !Number.isFinite(lat) || !Number.isFinite(lng)) continue
 
-      const district = addr.suburb || addr.neighbourhood || addr.city_district || ''
-      const key = `${road.toLowerCase()}|${district.toLowerCase()}`
+      const district =
+        addr.suburb || addr.neighbourhood || addr.city_district || ''
+      const detectedCity =
+        addr.city ||
+        addr.town ||
+        addr.village ||
+        addr.municipality ||
+        params.cityName ||
+        ''
+      const key = `${road.toLowerCase()}|${district.toLowerCase()}|${detectedCity.toLowerCase()}`
       if (seen.has(key)) continue
       seen.add(key)
 
@@ -401,9 +411,11 @@ export async function liveSearchGeorgiaStreetsFallback(params: {
         ka: '',
         ru: '',
         district,
-        areaId: params.defaultAreaId || params.cityName || 'Tbilisi - Saburtalo',
+        areaId: params.defaultAreaId || detectedCity || 'Tbilisi - Saburtalo',
         lat,
         lng,
+        cityName: detectedCity,
+        citySlug: detectedCity.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
         isLiveFallback: true,
       })
     }

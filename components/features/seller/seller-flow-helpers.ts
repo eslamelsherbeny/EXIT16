@@ -399,6 +399,7 @@ export function createSellerFormData(params: {
   if (form.hideCadastral === 'true') put('hide_cadastral', 'true')
   if (form.lat) put('lat', form.lat)
   if (form.lng) put('lng', form.lng)
+  if (form.nearbyPlacesJson) put('nearby_places_json', form.nearbyPlacesJson)
 
   if (!isUnderConstruction && form.yearBuilt) {
     put('year_built', form.yearBuilt)

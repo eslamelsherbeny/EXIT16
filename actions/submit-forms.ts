@@ -128,6 +128,18 @@ function isValidGeorgiaCoord(lat: number, lng: number): boolean {
   )
 }
 
+function parseNearbyPlacesFromForm(formData: FormData): any[] | null {
+  const raw = text(formData, 'nearby_places_json')
+  if (!raw) return null
+  try {
+    const parsed = JSON.parse(raw)
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      return parsed.slice(0, 80)
+    }
+  } catch {}
+  return null
+}
+
 async function enrichUnitPayloadWithLocationAndNearbyCache(
   formData: FormData,
   payload: Record<string, any>,
@@ -198,6 +210,17 @@ async function enrichUnitPayloadWithLocationAndNearbyCache(
           ? false
           : Boolean(currentMeta.hide_cadastral ?? existingMeta.hide_cadastral)
 
+    const parsedNearby = parseNearbyPlacesFromForm(formData)
+    const resolvedNearby =
+      parsedNearby ||
+      (Array.isArray(currentMeta.nearby_places) &&
+      currentMeta.nearby_places.length > 0
+        ? currentMeta.nearby_places
+        : Array.isArray(existingMeta.nearby_places) &&
+            existingMeta.nearby_places.length > 0
+          ? existingMeta.nearby_places
+          : null)
+
     payload.documents = {
       ...(payload.documents || {}),
       __unit_meta: {
@@ -207,6 +230,7 @@ async function enrichUnitPayloadWithLocationAndNearbyCache(
         lng: Number(finalLng.toFixed(6)),
         ...(locDisplay ? { location_display: locDisplay } : {}),
         hide_cadastral: hideCadastral,
+        ...(resolvedNearby ? { nearby_places: resolvedNearby } : {}),
       },
     }
   } catch {}
@@ -250,7 +274,6 @@ async function canModifySellUnit(
     }
   }
 
-  // اشتراط توثيق فعلي للبريد أو الهاتف قبل ربط وحدة غير مربوطة بحساب
   const emailMatch =
     Boolean(sessionUser.is_verified) &&
     sessionUser.email &&
@@ -335,7 +358,6 @@ export async function saveSellProgress(
   const { t: msg } = await getFormsDict()
   try {
     const supabase = await getSupabase()
-    // الاعتماد حصرياً على الجلسة الموقّعة لمنع أي تعديل غير مصرح به
     const sessionUser = await getVerifiedSellerSession(supabase)
     const unitId = text(formData, 'unit_id')
 
@@ -369,6 +391,7 @@ export async function saveSellProgress(
     const rawLng = Number(text(formData, 'lng'))
     const locDisplay = text(formData, 'location_display')
     const hideCad = text(formData, 'hide_cadastral')
+    const parsedNearby = parseNearbyPlacesFromForm(formData)
 
     if (!targetUnitId) {
       const docOwnership = await buildDocOwnershipContext(sessionUser, null)
@@ -397,6 +420,7 @@ export async function saveSellProgress(
           : {}),
         ...(locDisplay ? { location_display: locDisplay } : {}),
         ...(hideCad ? { hide_cadastral: hideCad === 'true' } : {}),
+        ...(parsedNearby ? { nearby_places: parsedNearby } : {}),
       }
 
       let { data: inserted, error: insErr } = await supabase
@@ -436,7 +460,6 @@ export async function saveSellProgress(
       .trim()
       .toLowerCase()
 
-    // منع تعديل وحدة مقفولة بصفقة مقبولة أو مباعة عبر saveSellProgress
     const { data: acceptedDealOnUnit } = await supabase
       .from('property_offers')
       .select('id')
@@ -486,7 +509,6 @@ export async function saveSellProgress(
       !isStaff &&
       ['active', 'approved', 'published'].includes(prevCleanStatus)
     ) {
-      // منع تمرير تعديلات غير مراجَعة على وحدة منشورة بالفعل
       payload.status = 'pending'
       payload.submission_type = 'edited_by_seller'
       payload.last_seller_edit_at = new Date().toISOString()
@@ -501,6 +523,7 @@ export async function saveSellProgress(
         : {}),
       ...(locDisplay ? { location_display: locDisplay } : {}),
       ...(hideCad ? { hide_cadastral: hideCad === 'true' } : {}),
+      ...(parsedNearby ? { nearby_places: parsedNearby } : {}),
     }
 
     const { error } = await resilientUpdateUnit(
@@ -533,7 +556,6 @@ export async function submitSellRequest(
   const { t: msg } = await getFormsDict()
   try {
     const supabase = await getSupabase()
-    // الاعتماد حصرياً على الجلسة الموقّعة
     const sessionUser = await getVerifiedSellerSession(supabase)
     let existingUnitId = text(formData, 'unit_id')
     const projectName = text(formData, 'project_name')

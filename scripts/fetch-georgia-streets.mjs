@@ -1,6 +1,6 @@
 /**
- * Script: Fetch complete Georgia streets from OpenStreetMap (Overpass API)
- * and merge with existing src/lib/georgia_locations_slim.json
+ * Script: Resumable & crash-proof Georgia streets fetcher from OpenStreetMap
+ * Merges with lib/georgia_locations_slim.json and writes to public/data/georgia/
  *
  * Usage:
  *   node scripts/fetch-georgia-streets.mjs
@@ -16,11 +16,12 @@ const STREETS_OUT_DIR = path.join(OUT_DIR, 'streets')
 
 const OVERPASS_MIRRORS = [
   'https://overpass-api.de/api/interpreter',
-  'https://overpass.kumi.systems/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+  'https://z.overpass-api.de/api/interpreter',
   'https://lz4.overpass-api.de/api/interpreter',
 ]
 
-// الـ 10 مدن الأساسية بترتيب العميل + حدودها الجغرافية الدقيقة (south, west, north, east)
 const PRIORITY_CITIES = [
   {
     slug: 'tbilisi',
@@ -144,7 +145,6 @@ const PRIORITY_CITIES = [
   },
 ]
 
-// جدول النقل الصوتي الجورجي الرسمي عشان أي شارع في OSM اسمه بالجورجي بس يتولد له اسم إنجليزي سليم
 const KA_MAP = {
   ა: 'a', ბ: 'b', გ: 'g', დ: 'd', ე: 'e', ვ: 'v', ზ: 'z', თ: 't',
   ი: 'i', კ: 'k', ლ: 'l', მ: 'm', ნ: 'n', ო: 'o', პ: 'p', ჟ: 'zh',
@@ -189,7 +189,6 @@ function transliterateGeorgian(ka) {
     out += KA_MAP[ch] ?? ch
   }
 
-  // Title case words
   out = out
     .replace(/\s+/g, ' ')
     .trim()
@@ -224,7 +223,6 @@ function distSq(lat1, lng1, lat2, lng2) {
   return dLat * dLat + dLng * dLng
 }
 
-// ربط الحي الأقرب بـ areaId الرسمي في قاعدة البيانات
 const TBILISI_DISTRICT_AREA_MAP = {
   saburtalo: 'Tbilisi - Saburtalo',
   'nutsubidzis perdobi': 'Tbilisi - Saburtalo',
@@ -295,40 +293,42 @@ function resolveAreaId(citySlug, cityDefaultAreaId, districtName) {
 
 async function queryOverpass(bbox, cityName) {
   const [s, w, n, e] = bbox
-  const query = `
-    [out:json][timeout:90];
-    (
-      way["highway"]["name"](${s},${w},${n},${e});
-      way["highway"]["name:en"](${s},${w},${n},${e});
-      way["highway"]["name:ka"](${s},${w},${n},${e});
-    );
-    out tags center;
-  `
+  // استعلام أخف 3 مرات عشان السيرفرات العامة ما تديش 502/504
+  const query = `[out:json][timeout:60];way["highway"]["name"](${s},${w},${n},${e});out tags center;`
 
-  let lastErr = null
   for (let attempt = 0; attempt < OVERPASS_MIRRORS.length * 2; attempt++) {
     const endpoint = OVERPASS_MIRRORS[attempt % OVERPASS_MIRRORS.length]
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 35000)
+
     try {
       const res = await fetch(endpoint, {
         method: 'POST',
+        signal: controller.signal,
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-          'User-Agent': 'DualDealzGeorgiaStreetsBuilder/1.0',
+          'User-Agent': 'DualDealzGeorgiaStreetsBuilder/2.0',
         },
         body: `data=${encodeURIComponent(query)}`,
       })
+      clearTimeout(timer)
+
       if (!res.ok) {
-        throw new Error(`HTTP ${res.status} from ${endpoint}`)
+        throw new Error(`HTTP ${res.status}`)
       }
       const json = await res.json()
-      return json.elements || []
+      return { ok: true, elements: json.elements || [] }
     } catch (err) {
-      lastErr = err
-      console.warn(`  [retry ${attempt + 1}] ${cityName} failed on ${endpoint}: ${err.message}`)
-      await new Promise((r) => setTimeout(r, 2500))
+      clearTimeout(timer)
+      const waitMs = Math.min(4000 + attempt * 2000, 14000)
+      console.warn(
+        `  [retry ${attempt + 1}] ${cityName} on ${new URL(endpoint).hostname} (${err.message}) -> waiting ${waitMs / 1000}s...`
+      )
+      await new Promise((r) => setTimeout(r, waitMs))
     }
   }
-  throw lastErr
+
+  return { ok: false, elements: [] }
 }
 
 function findNearestDistrict(lat, lng, districtCentroids) {
@@ -350,21 +350,58 @@ function findNearestDistrict(lat, lng, districtCentroids) {
 async function main() {
   await fs.mkdir(STREETS_OUT_DIR, { recursive: true })
 
-  // 1. قراءة قاعدة البيانات الحالية عشان نحافظ على كل المدن الـ 107 والأحياء الموجودة
   let slimDb = { cities: {} }
   try {
     const raw = await fs.readFile(EXISTING_SLIM_PATH, 'utf8')
     slimDb = JSON.parse(raw)
-  } catch (e) {
-    console.warn('Warning: could not read existing georgia_locations_slim.json, continuing with OSM only.')
+    console.log(`✔ Loaded existing database: ${EXISTING_SLIM_PATH}`)
+  } catch {
+    console.warn(`Warning: could not read ${EXISTING_SLIM_PATH}, continuing with OSM only.`)
   }
 
   const priorityMap = new Map(PRIORITY_CITIES.map((c) => [c.slug, c]))
   const allCitiesSummary = []
   const auditRows = []
 
-  // 2. سحب شوارع الـ 10 مدن الأساسية من OpenStreetMap ودمجها مع الموجود
   for (const pCity of PRIORITY_CITIES) {
+    const cityOutPath = path.join(STREETS_OUT_DIR, `${pCity.slug}.json`)
+
+    // لو المدينة اتسحبت قبل كده بنجاح ومفيش عليها needsRetry، نعدّيها فوراً
+    try {
+      const existingRaw = await fs.readFile(cityOutPath, 'utf8')
+      const parsed = JSON.parse(existingRaw)
+      if (
+        Array.isArray(parsed?.streets) &&
+        parsed.streets.length > 0 &&
+        !parsed.needsRetry
+      ) {
+        console.log(
+          `\n✔ Skipping ${pCity.nameEn} (already saved: ${parsed.streets.length} streets)`
+        )
+        allCitiesSummary.push({
+          slug: pCity.slug,
+          nameEn: pCity.nameEn,
+          nameAr: pCity.nameAr,
+          nameRu: pCity.nameRu,
+          nameKa: pCity.nameKa,
+          lat: pCity.lat,
+          lng: pCity.lng,
+          defaultAreaId: pCity.defaultAreaId,
+          isPriority: true,
+          streetCount: parsed.streets.length,
+          aliases: pCity.aliases,
+        })
+        auditRows.push({
+          city: pCity.nameEn,
+          count: parsed.streets.length,
+          note: 'cached',
+        })
+        continue
+      }
+    } catch {
+      // الملف غير موجود بعد -> نكمل السحب
+    }
+
     console.log(`\nFetching complete OSM streets for ${pCity.nameEn}...`)
     const existingCity = slimDb.cities?.[pCity.slug] || {}
     const districtCentroids = Object.entries(existingCity.districts || {})
@@ -377,7 +414,6 @@ async function main() {
 
     const streetBucket = new Map()
 
-    // (أ) أولاً: إدخال الشوارع الموجودة في ملفك القديم لو موجودة
     for (const [dName, dVal] of Object.entries(existingCity.districts || {})) {
       const dLat = Number(dVal?.lat) || pCity.lat
       const dLng = Number(dVal?.lng) || pCity.lng
@@ -395,19 +431,22 @@ async function main() {
             areaId: resolveAreaId(pCity.slug, pCity.defaultAreaId, dName),
             lat: Number(dLat.toFixed(5)),
             lng: Number(dLng.toFixed(5)),
-            _fromOsm: false,
           })
         }
       }
     }
 
-    // (ب) ثانياً: سحب كل شوارع OpenStreetMap الحقيقية للمدينة
-    const elements = await queryOverpass(pCity.bbox, pCity.nameEn)
-    console.log(`  OSM ways returned: ${elements.length}`)
+    const osmRes = await queryOverpass(pCity.bbox, pCity.nameEn)
+    if (osmRes.ok) {
+      console.log(`  ✔ OSM ways returned: ${osmRes.elements.length}`)
+    } else {
+      console.warn(
+        `  ⚠ OSM temporarily busy for ${pCity.nameEn} — keeping local streets for now (re-run script later to fetch OSM).`
+      )
+    }
 
-    // تجميع قطع نفس الشارع وحساب متوسط إحداثياته
     const osmGrouped = new Map()
-    for (const el of elements) {
+    for (const el of osmRes.elements) {
       const tags = el.tags || {}
       const rawName = (tags.name || '').trim()
       const nameEn = (tags['name:en'] || tags['int_name'] || '').trim()
@@ -448,7 +487,6 @@ async function main() {
         cur.count += 1
         if (!cur.ka && nameKa) cur.ka = nameKa
         if (!cur.ru && nameRu) cur.ru = nameRu
-        // تفضيل الاسم الإنجليزي الأطول/الأوضح (مثلاً Mikheil Asatiani Street بدل Asatiani)
         if (finalEn.length > cur.en.length && !finalEn.includes('(')) {
           cur.en = finalEn
         }
@@ -456,32 +494,28 @@ async function main() {
     }
 
     for (const [k, v] of osmGrouped.entries()) {
-      const avgLat = Number((v.latSum / v.count).toFixed(5))
-      const avgLng = Number((v.lngSum / v.count).toFixed(5))
-      // إحداثيات OSM أدق من إحداثيات مركز الحي فبتتفوق على القديم
       streetBucket.set(k, {
         en: v.en,
         ka: v.ka,
         ru: v.ru,
         district: v.district,
         areaId: v.areaId,
-        lat: avgLat,
-        lng: avgLng,
-        _fromOsm: true,
+        lat: Number((v.latSum / v.count).toFixed(5)),
+        lng: Number((v.lngSum / v.count).toFixed(5)),
       })
     }
 
-    // إزالة التكرار النهائي بنفس الاسم الإنجليزي والحي وترتيب أبجدي
-    const finalStreets = Array.from(streetBucket.values())
-      .map(({ _fromOsm, ...rest }) => rest)
-      .sort((a, b) => a.en.localeCompare(b.en, 'en'))
+    const finalStreets = Array.from(streetBucket.values()).sort((a, b) =>
+      a.en.localeCompare(b.en, 'en')
+    )
 
     await fs.writeFile(
-      path.join(STREETS_OUT_DIR, `${pCity.slug}.json`),
+      cityOutPath,
       JSON.stringify({
         city: pCity.slug,
         nameEn: pCity.nameEn,
         updatedAt: new Date().toISOString().slice(0, 10),
+        needsRetry: !osmRes.ok,
         total: finalStreets.length,
         streets: finalStreets,
       }),
@@ -502,13 +536,17 @@ async function main() {
       aliases: pCity.aliases,
     })
 
-    auditRows.push({ city: pCity.nameEn, count: finalStreets.length })
+    auditRows.push({
+      city: pCity.nameEn,
+      count: finalStreets.length,
+      note: osmRes.ok ? 'OSM ok' : 'local fallback (needsRetry)',
+    })
 
-    // استراحة بسيطة لاحترام حدود Overpass API
-    await new Promise((r) => setTimeout(r, 1500))
+    // استراحة 3.5 ثواني بين المدن عشان Overpass ما يعملش بلوك مؤقت
+    await new Promise((r) => setTimeout(r, 3500))
   }
 
-  // 3. استكمال باقي مدن جورجيا (الـ 97 مدينة التانية) من الملف الحالي
+  // استكمال باقي مدن جورجيا من lib/georgia_locations_slim.json
   const otherCities = []
   for (const [cityKey, cityObj] of Object.entries(slimDb.cities || {})) {
     const slug = slugify(cityKey)
@@ -589,26 +627,32 @@ async function main() {
     'utf8'
   )
 
-  // 4. فحص وتحقق تلقائي (Verification Audit)
-  console.log('\n========================================')
+  console.log('\n================================================')
   console.log('PRIORITY CITIES STREET COVERAGE REPORT')
-  console.log('========================================')
+  console.log('================================================')
   for (const row of auditRows) {
-    console.log(`  ✔ ${row.city.padEnd(14)} -> ${row.count} streets`)
+    console.log(
+      `  ✔ ${row.city.padEnd(14)} -> ${String(row.count).padEnd(5)} streets (${row.note})`
+    )
   }
 
-  const tbilisiData = JSON.parse(
-    await fs.readFile(path.join(STREETS_OUT_DIR, 'tbilisi.json'), 'utf8')
-  )
-  const asatianiMatches = tbilisiData.streets.filter((s) =>
-    s.en.toLowerCase().includes('asatiani')
-  )
-  console.log('\nAudit check for "Mikheil Asatiani":')
-  console.log(
-    asatianiMatches.length > 0
-      ? `  ✔ FOUND (${asatianiMatches.length}): ${asatianiMatches.map((m) => `${m.en} (${m.district})`).join(' | ')}`
-      : '  ✖ NOT FOUND — check Overpass response!'
-  )
+  try {
+    const tbilisiData = JSON.parse(
+      await fs.readFile(path.join(STREETS_OUT_DIR, 'tbilisi.json'), 'utf8')
+    )
+    const asatianiMatches = tbilisiData.streets.filter((s) =>
+      s.en.toLowerCase().includes('asatiani')
+    )
+    console.log('\nAudit check for "Mikheil Asatiani":')
+    console.log(
+      asatianiMatches.length > 0
+        ? `  ✔ FOUND (${asatianiMatches.length}): ${asatianiMatches
+            .map((m) => `${m.en} (${m.district || 'no-district'})`)
+            .join(' | ')}`
+        : '  ✖ NOT FOUND'
+    )
+  } catch {}
+
   console.log(`\nTotal cities indexed: ${finalCitiesIndex.totalCities}`)
   console.log(`Output written to: ${OUT_DIR}`)
 }

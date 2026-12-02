@@ -136,6 +136,7 @@ const MODAL_COPY: Record<
     cityLabel: string
     streetSearchPlaceholder: string
     openMapBtnTitle: string
+    pickOnMapInlineBtn: string
     changeLocationBtn: string
     modalTitle: string
     searchPlaceholder: string
@@ -149,12 +150,14 @@ const MODAL_COPY: Record<
     locateMeTitle: string
     outsideGeorgiaGpsError: string
     gpsPermissionError: string
+    cadastralOptionalHint: string
   }
 > = {
   ar: {
     cityLabel: 'المدينة',
     streetSearchPlaceholder: 'اكتب اسم الشارع أو الصقه هنا...',
     openMapBtnTitle: 'تحديد على الخريطة',
+    pickOnMapInlineBtn: 'أو حدد الموقع مباشرة على الخريطة',
     changeLocationBtn: 'تعديل على الخريطة',
     modalTitle: 'حدد موقع الوحدة بدقة',
     searchPlaceholder: 'ابحث باسم الشارع أو رقم العمارة...',
@@ -170,11 +173,14 @@ const MODAL_COPY: Record<
       'موقعك الحالي خارج جورجيا — ابحث عن العنوان أو حرّك الدبوس يدوياً',
     gpsPermissionError:
       'تعذّر الوصول لموقعك — يرجى تفعيل الـ GPS أو البحث يدوياً',
+    cadastralOptionalHint:
+      'اختياري — يساعد في توثيق الملكية وزيادة ثقة المشترين',
   },
   en: {
     cityLabel: 'City',
     streetSearchPlaceholder: 'Type or paste street name...',
     openMapBtnTitle: 'Pin on map',
+    pickOnMapInlineBtn: 'Or pin location directly on the map',
     changeLocationBtn: 'Adjust on map',
     modalTitle: 'Pin Exact Property Location',
     searchPlaceholder: 'Search street name or building number...',
@@ -190,11 +196,14 @@ const MODAL_COPY: Record<
       'Your current location is outside Georgia — search or move the pin manually',
     gpsPermissionError:
       'Unable to access GPS — please allow location access or search manually',
+    cadastralOptionalHint:
+      'Optional — helps verify ownership & increase buyer trust',
   },
   ru: {
     cityLabel: 'Город',
     streetSearchPlaceholder: 'Введите или вставьте улицу...',
     openMapBtnTitle: 'Указать на карте',
+    pickOnMapInlineBtn: 'Или укажите точку прямо на карте',
     changeLocationBtn: 'Изменить на карте',
     modalTitle: 'Укажите точное расположение',
     searchPlaceholder: 'Поиск улицы или номера дома...',
@@ -210,11 +219,14 @@ const MODAL_COPY: Record<
       'Вы находитесь за пределами Грузии — найдите адрес вручную',
     gpsPermissionError:
       'Не удалось определить GPS — разрешите доступ или введите адрес',
+    cadastralOptionalHint:
+      'Необязательно — помогает подтвердить право собственности',
   },
   ka: {
     cityLabel: 'ქალაქი',
     streetSearchPlaceholder: 'ჩაწერეთ ან ჩასვით ქუჩის სახელი...',
     openMapBtnTitle: 'რუკაზე მონიშვნა',
+    pickOnMapInlineBtn: 'ან მონიშნეთ მდებარეობა პირდაპირ რუკაზე',
     changeLocationBtn: 'შეცვლა რუკაზე',
     modalTitle: 'მიუთითეთ ზუსტი მდებარეობა',
     searchPlaceholder: 'მოძებნეთ ქუჩა ან შენობის ნომერი...',
@@ -229,6 +241,8 @@ const MODAL_COPY: Record<
     outsideGeorgiaGpsError:
       'თქვენი მდებარეობა საქართველოს ფარგლებს გარეთაა — მოძებნეთ ხელით',
     gpsPermissionError: 'GPS მიუწვდომელია — გთხოვთ მოძებნოთ მისამართი ხელით',
+    cadastralOptionalHint:
+      'არასავალდებულო — ზრდის მყიდველების ნდობას და ადასტურებს საკუთრებას',
   },
 }
 
@@ -434,12 +448,13 @@ export function LocationSection({
     }
   }
 
+  // البحث المباشر من أول حرف واحد
   const handleInlineStreetChange = (val: string) => {
     update('exactStreet', val)
     if (inlineSearchTimerRef.current) clearTimeout(inlineSearchTimerRef.current)
 
     const trimmed = val.trim()
-    if (trimmed.length < 2) {
+    if (trimmed.length < 1) {
       setInlineSuggestions([])
       setInlineDropdownOpen(false)
       return
@@ -458,7 +473,7 @@ export function LocationSection({
       })
       setInlineSearching(false)
       setInlineSuggestions(res.suggestions || [])
-    }, 280)
+    }, 260)
   }
 
   const handleSelectInlineSuggestion = async (
@@ -496,7 +511,6 @@ export function LocationSection({
     }
   }
 
-  // تغيير رقم المبنى من بره يبحث في Google Places مباشرة ويحرّك الخريطة للعمارة الجديدة بالمللي
   const handleHouseNumberChange = (val: string) => {
     update('houseNumber', val)
     if (houseGeocodeTimerRef.current) clearTimeout(houseGeocodeTimerRef.current)
@@ -870,13 +884,14 @@ export function LocationSection({
     }
   }, [confirmedLat, confirmedLng, hasValidCoords, hasStreetSelected])
 
+  // البحث داخل النافذة المنبثقة من أول حرف واحد
   const handleQueryChange = (val: string) => {
     setQuery(val)
     setGpsError('')
     if (searchTimerRef.current) clearTimeout(searchTimerRef.current)
 
     const trimmed = val.trim()
-    if (trimmed.length < 2) {
+    if (trimmed.length < 1) {
       setSuggestions([])
       setShowDropdown(false)
       return
@@ -895,7 +910,7 @@ export function LocationSection({
       })
       setIsSearching(false)
       setSuggestions(res.suggestions || [])
-    }, 280)
+    }, 260)
   }
 
   const handleSelectSuggestion = async (item: GoogleAutocompleteSuggestion) => {
@@ -1025,7 +1040,7 @@ export function LocationSection({
           )}
         </div>
 
-        {/* 2. الشارع (كتابة وبحث حي مباشر + زرار X + زرار فتح الخريطة) + رقم المبنى */}
+        {/* 2. الشارع (بحث من أول حرف + زرار واضح للتحديد على الخريطة) + رقم المبنى */}
         <div className="relative z-30 grid grid-cols-1 items-start gap-4 sm:grid-cols-3">
           <div
             id="field-wrap-exactStreet"
@@ -1080,6 +1095,16 @@ export function LocationSection({
                 </button>
               </div>
             </div>
+
+            {/* زرار واضح تحت حقل الشارع مباشرة لفتح الخريطة بدون سكرول */}
+            <button
+              type="button"
+              onClick={openLocationModal}
+              className="inline-flex w-fit items-center gap-1.5 text-xs font-extrabold text-[#2563eb] transition hover:text-blue-700 hover:underline"
+            >
+              <MapPin className="size-3.5 shrink-0 text-[#ea580c]" />
+              <span>{ui.pickOnMapInlineBtn}</span>
+            </button>
 
             {inlineDropdownOpen && (
               <div className="absolute top-[78px] start-0 z-50 max-h-64 w-full overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xl">
@@ -1234,7 +1259,7 @@ export function LocationSection({
           </div>
         )}
 
-        {/* 4. الكود العقاري */}
+        {/* 4. الكود العقاري (اختياري) */}
         <div className="space-y-2.5">
           <div className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1293,7 +1318,7 @@ export function LocationSection({
           ) : (
             <div className="flex items-center gap-1.5 text-xs font-medium text-slate-400">
               <CheckCircle2 className="size-4 shrink-0 text-[#2563eb]" />
-              <span>{mapUiT.optionalNaprHint}</span>
+              <span>{ui.cadastralOptionalHint}</span>
             </div>
           )}
         </div>
@@ -1412,7 +1437,6 @@ export function LocationSection({
                 )}
               </div>
 
-              {/* زرار تحديد موقعي الحالي (GPS) بحجم أكبر وأوضح للموبايل */}
               <button
                 type="button"
                 disabled={gpsLoading}

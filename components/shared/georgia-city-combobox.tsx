@@ -151,7 +151,6 @@ export default function GeorgiaCityCombobox({
     }
   }, [])
 
-  // إغلاق القائمة عند الضغط خارجها على الكمبيوتر
   useEffect(() => {
     if (!open) return
     const handleClickOutside = (e: MouseEvent) => {
@@ -173,7 +172,6 @@ export default function GeorgiaCityCombobox({
     }
   }, [open])
 
-  // منع سكرول الصفحة الخلفية على الموبايل أثناء فتح الـ Bottom Sheet
   useEffect(() => {
     if (!open) return
     const isMobile = typeof window !== 'undefined' && window.innerWidth < 640
@@ -273,33 +271,29 @@ export default function GeorgiaCityCombobox({
       </button>
 
       {open && (
-        <>
-          {/* خلفية معتمة على الموبايل فقط */}
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/45 p-5 backdrop-blur-[1px] sm:static sm:inset-auto sm:block sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
           <div
             onClick={() => setOpen(false)}
-            className="fixed inset-0 z-[9998] bg-black/45 backdrop-blur-[1px] sm:hidden"
+            className="fixed inset-0 sm:hidden"
           />
 
-          <div className="fixed inset-x-0 bottom-0 z-[9999] flex max-h-[82dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl sm:absolute sm:inset-auto sm:top-[52px] sm:start-0 sm:z-50 sm:max-h-none sm:rounded-2xl">
-            {/* مقبض سحب وعنوان للموبايل فقط */}
-            <div className="flex flex-col items-center border-b border-slate-100 pt-2.5 pb-2 sm:hidden">
-              <div className="mb-2 h-1.5 w-12 rounded-full bg-slate-200" />
-              <div className="flex w-full items-center justify-between px-4">
-                <span className="text-sm font-extrabold text-[#0a1122]">
-                  {copy.selectCityTitle}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setOpen(false)}
-                  className="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                >
-                  <X className="size-4" />
-                </button>
-              </div>
+          <div className="relative z-10 flex max-h-[60dvh] w-full max-w-sm flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl sm:absolute sm:top-[52px] sm:start-0 sm:z-50 sm:max-h-none sm:max-w-none">
+            {/* هيدر خفيف للموبايل فقط */}
+            <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2.5 sm:hidden">
+              <span className="text-xs font-extrabold text-[#0a1122]">
+                {copy.selectCityTitle}
+              </span>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="size-4" />
+              </button>
             </div>
 
             {/* خانة البحث السريع */}
-            <div className="border-b border-slate-100 p-3 sm:p-2.5">
+            <div className="border-b border-slate-100 p-2.5">
               <div className="relative">
                 <Search className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-slate-400" />
                 <input
@@ -308,7 +302,7 @@ export default function GeorgiaCityCombobox({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder={copy.searchPlaceholder}
-                  className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/60 ps-9 pe-8 text-start text-sm font-semibold text-[#0a1122] transition placeholder:font-normal placeholder:text-slate-400 focus:border-[#2563eb] focus:bg-white focus:outline-none sm:h-10 sm:text-xs"
+                  className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50/60 ps-9 pe-8 text-start text-xs font-semibold text-[#0a1122] transition placeholder:font-normal placeholder:text-slate-400 focus:border-[#2563eb] focus:bg-white focus:outline-none"
                 />
                 {query && (
                   <button
@@ -322,20 +316,20 @@ export default function GeorgiaCityCombobox({
               </div>
             </div>
 
-            {/* قائمة المدن بسكرول ناعم ومعزول للموبايل */}
-            <div className="flex-1 touch-pan-y overflow-y-auto overscroll-contain p-2 pb-6 sm:max-h-72 sm:p-1.5">
+            {/* قائمة المدن بسكرول ناعم */}
+            <div className="flex-1 touch-pan-y overflow-y-auto overscroll-contain p-1.5 sm:max-h-72">
               {showAllOption && !query.trim() && (
                 <button
                   type="button"
                   onClick={() => handleChoose(null)}
-                  className={`mb-1 flex w-full items-center justify-between rounded-xl px-3 py-3 text-start text-sm font-bold transition sm:py-2.5 sm:text-xs ${
+                  className={`mb-1 flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-start text-xs font-bold transition ${
                     !selectedCity
                       ? 'bg-blue-50 text-[#2563eb]'
                       : 'text-slate-700 hover:bg-slate-50'
                   }`}
                 >
                   <span className="flex items-center gap-2">
-                    <Globe className="size-4 shrink-0 sm:size-3.5" />
+                    <Globe className="size-3.5 shrink-0" />
                     <span>{copy.allGeorgia}</span>
                   </span>
                   {!selectedCity && <Check className="size-4 shrink-0" />}
@@ -343,8 +337,8 @@ export default function GeorgiaCityCombobox({
               )}
 
               {priorityList.length > 0 && (
-                <div className="mb-1.5">
-                  <div className="px-3 py-1.5 text-[10px] font-extrabold tracking-wide text-slate-400 uppercase">
+                <div className="mb-1">
+                  <div className="px-3 py-1 text-[10px] font-extrabold tracking-wide text-slate-400 uppercase">
                     {copy.topCities}
                   </div>
                   {priorityList.map((city) => {
@@ -354,7 +348,7 @@ export default function GeorgiaCityCombobox({
                         key={city.slug}
                         type="button"
                         onClick={() => handleChoose(city)}
-                        className={`flex w-full items-center justify-between rounded-xl px-3 py-3 text-start text-sm transition sm:py-2.5 ${
+                        className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-start text-sm transition ${
                           isActive
                             ? 'bg-blue-50 font-extrabold text-[#2563eb]'
                             : 'font-semibold text-[#0a1122] hover:bg-slate-50'
@@ -374,7 +368,7 @@ export default function GeorgiaCityCombobox({
 
               {otherList.length > 0 && (
                 <div>
-                  <div className="px-3 py-1.5 text-[10px] font-extrabold tracking-wide text-slate-400 uppercase">
+                  <div className="px-3 py-1 text-[10px] font-extrabold tracking-wide text-slate-400 uppercase">
                     {copy.otherCities}
                   </div>
                   {otherList.map((city) => {
@@ -384,7 +378,7 @@ export default function GeorgiaCityCombobox({
                         key={city.slug}
                         type="button"
                         onClick={() => handleChoose(city)}
-                        className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-start text-sm transition sm:py-2 sm:text-xs ${
+                        className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-start text-xs transition ${
                           isActive
                             ? 'bg-blue-50 font-extrabold text-[#2563eb]'
                             : 'font-medium text-slate-700 hover:bg-slate-50'
@@ -409,7 +403,7 @@ export default function GeorgiaCityCombobox({
               )}
             </div>
           </div>
-        </>
+        </div>
       )}
     </div>
   )

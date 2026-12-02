@@ -611,37 +611,16 @@ export function ensureMapLibreRTLPlugin() {
   } catch {}
 }
 
+/**
+ * جميع الأنماط تعتمد على OpenFreeMap Vector لضمان وجود أسماء الشوارع وأرقام العمارات و3D دائماً،
+ * مع إدراج طبقة القمر الصناعي (Esri World Imagery) أسفل الشوارع في وضعي الصورة الجوية والهجين.
+ */
 export function getReliableGeorgiaMapStyle(
   mode: GeorgiaMapThemeMode = 'realistic'
-): string | Record<string, any> {
+): string {
   ensureMapLibreRTLPlugin()
 
-  if (mode === 'photoreal' || mode === 'satellite') {
-    return {
-      version: 8,
-      sources: {
-        'esri-world-imagery': {
-          type: 'raster',
-          tiles: [
-            'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-          ],
-          tileSize: 256,
-          maxzoom: 19,
-        },
-      },
-      layers: [
-        {
-          id: 'esri-satellite-layer',
-          type: 'raster',
-          source: 'esri-world-imagery',
-          minzoom: 0,
-          maxzoom: 22,
-        },
-      ],
-    }
-  }
-
-  if (mode === 'minimal' || mode === 'sivrce') {
+  if (mode === 'minimal') {
     return 'https://tiles.openfreemap.org/styles/positron'
   }
 
@@ -694,7 +673,11 @@ export function apply3DBuildingsToMap(
     const style = map.getStyle()
     if (!style?.layers) return
 
-    if (mode === 'hybrid') {
+    const isSatelliteBase =
+      mode === 'photoreal' || mode === 'satellite' || mode === 'hybrid'
+    const isPhotorealOnly = mode === 'photoreal' || mode === 'satellite'
+
+    if (isSatelliteBase) {
       if (!map.getSource('esri-satellite-underlay')) {
         map.addSource('esri-satellite-underlay', {
           type: 'raster',
@@ -705,21 +688,25 @@ export function apply3DBuildingsToMap(
           maxzoom: 19,
         })
       }
-      const firstExtrusionOrSymbol = style.layers.find(
+
+      // وضع طبقة القمر الصناعي فوق الخلفية وتحت الطرق والمباني والأسماء
+      const firstLineOrBuilding = style.layers.find(
         (l: any) =>
+          l.type === 'line' ||
           l.type === 'fill-extrusion' ||
           l.type === 'symbol' ||
           String(l.id || '').includes('building')
       )?.id
+
       if (!map.getLayer('esri-satellite-underlay-layer')) {
         map.addLayer(
           {
             id: 'esri-satellite-underlay-layer',
             type: 'raster',
             source: 'esri-satellite-underlay',
-            paint: { 'raster-opacity': 0.92 },
+            paint: { 'raster-opacity': 1 },
           },
-          firstExtrusionOrSymbol
+          firstLineOrBuilding
         )
       }
     } else if (map.getLayer('esri-satellite-underlay-layer')) {
@@ -745,14 +732,6 @@ export function apply3DBuildingsToMap(
         bldg2dOutline: '#d0c2b0',
         bldg3d: ['#e8ddd0', '#d6c5b3', '#bca690'],
       },
-      sivrce: {
-        bg: '#edf1f7',
-        park: '#d0e8dd',
-        water: '#a6cee3',
-        bldg2d: '#d9e1ec',
-        bldg2dOutline: '#c3cfdf',
-        bldg3d: ['#dce3ed', '#c6d0de', '#aab6c8'],
-      },
       minimal: {
         bg: '#f8fafc',
         park: '#e4f2e9',
@@ -775,7 +754,15 @@ export function apply3DBuildingsToMap(
         water: '#1e3a8a',
         bldg2d: '#d6c7b8',
         bldg2dOutline: '#ffffff',
-        bldg3d: ['#d6c7b8', '#bca896', '#9e8977'],
+        bldg3d: ['#e2d5c7', '#c7b39e', '#a38d77'],
+      },
+      photoreal: {
+        bg: '#0f172a',
+        park: '#1e293b',
+        water: '#1e3a8a',
+        bldg2d: '#d6c7b8',
+        bldg2dOutline: '#ffffff',
+        bldg3d: ['#e2d5c7', '#c7b39e', '#a38d77'],
       },
     }
 
@@ -821,7 +808,7 @@ export function apply3DBuildingsToMap(
         } catch {}
       }
 
-      if (layer.type === 'background' && mode !== 'hybrid') {
+      if (layer.type === 'background' && !isSatelliteBase) {
         try {
           map.setPaintProperty(layer.id, 'background-color', activePalette.bg)
         } catch {}
@@ -829,32 +816,59 @@ export function apply3DBuildingsToMap(
 
       if (layer.type === 'fill') {
         try {
-          if (
-            layerId.includes('park') ||
-            layerId.includes('grass') ||
-            layerId.includes('wood') ||
-            layerId.includes('forest') ||
-            layerId.includes('vegetation')
-          ) {
-            if (mode !== 'hybrid') {
-              map.setPaintProperty(layer.id, 'fill-color', activePalette.park)
+          const isBuildingLayer =
+            layerId.includes('building') || sourceLayer === 'building'
+
+          if (isSatelliteBase) {
+            // إخفاء طبقات الأرض والحدائق والمياه المعتمة عشان الصورة الجوية تبان كاملة ونقية
+            if (!isBuildingLayer) {
+              map.setLayoutProperty(layer.id, 'visibility', 'none')
+            } else {
+              map.setLayoutProperty(layer.id, 'visibility', 'visible')
+              map.setPaintProperty(
+                layer.id,
+                'fill-opacity',
+                isPhotorealOnly ? 0 : 0.25
+              )
             }
-          } else if (layerId.includes('water') && mode !== 'hybrid') {
-            map.setPaintProperty(layer.id, 'fill-color', activePalette.water)
-          } else if (
-            layerId.includes('building') ||
-            sourceLayer === 'building'
+          } else {
+            map.setLayoutProperty(layer.id, 'visibility', 'visible')
+            if (
+              layerId.includes('park') ||
+              layerId.includes('grass') ||
+              layerId.includes('wood') ||
+              layerId.includes('forest') ||
+              layerId.includes('vegetation')
+            ) {
+              map.setPaintProperty(layer.id, 'fill-color', activePalette.park)
+            } else if (layerId.includes('water')) {
+              map.setPaintProperty(layer.id, 'fill-color', activePalette.water)
+            } else if (isBuildingLayer) {
+              map.setPaintProperty(layer.id, 'fill-color', activePalette.bldg2d)
+              map.setPaintProperty(
+                layer.id,
+                'fill-outline-color',
+                activePalette.bldg2dOutline
+              )
+              map.setPaintProperty(layer.id, 'fill-opacity', 0.9)
+            }
+          }
+        } catch {}
+      }
+
+      if (layer.type === 'line') {
+        try {
+          if (
+            layerId.includes('road') ||
+            layerId.includes('highway') ||
+            layerId.includes('bridge') ||
+            layerId.includes('tunnel') ||
+            sourceLayer === 'transportation'
           ) {
-            map.setPaintProperty(layer.id, 'fill-color', activePalette.bldg2d)
             map.setPaintProperty(
               layer.id,
-              'fill-outline-color',
-              activePalette.bldg2dOutline
-            )
-            map.setPaintProperty(
-              layer.id,
-              'fill-opacity',
-              mode === 'hybrid' ? 0.35 : 0.9
+              'line-opacity',
+              isPhotorealOnly ? 0.35 : mode === 'hybrid' ? 0.65 : 1
             )
           }
         } catch {}
@@ -865,10 +879,12 @@ export function apply3DBuildingsToMap(
         layer.id !== 'selected-building-3d-highlight'
       ) {
         try {
+          // في وضع الصورة الجوية الصافية نخفي المجسمات عشان أسطح العمارات الحقيقية تبان بوضوح
+          const showExtrusion = is3d && !isPhotorealOnly
           map.setLayoutProperty(
             layer.id,
             'visibility',
-            is3d ? 'visible' : 'none'
+            showExtrusion ? 'visible' : 'none'
           )
           map.setLayerZoomRange(layer.id, 13, 24)
           map.setPaintProperty(
@@ -891,7 +907,7 @@ export function apply3DBuildingsToMap(
           map.setPaintProperty(
             layer.id,
             'fill-extrusion-opacity',
-            mode === 'hybrid' ? 0.85 : 0.93
+            mode === 'hybrid' ? 0.72 : 0.93
           )
         } catch {}
       }
@@ -918,6 +934,15 @@ export function apply3DBuildingsToMap(
               mode === 'minimal' ? 'none' : 'visible'
             )
             map.setLayoutProperty(layer.id, 'text-field', labelLangExpr)
+            if (isSatelliteBase) {
+              map.setPaintProperty(layer.id, 'text-color', '#ffffff')
+              map.setPaintProperty(
+                layer.id,
+                'text-halo-color',
+                'rgba(15,23,42,0.9)'
+              )
+              map.setPaintProperty(layer.id, 'text-halo-width', 1.6)
+            }
           } catch {}
           continue
         }
@@ -926,6 +951,15 @@ export function apply3DBuildingsToMap(
           const currentField = map.getLayoutProperty(layer.id, 'text-field')
           if (currentField) {
             map.setLayoutProperty(layer.id, 'text-field', labelLangExpr)
+            if (isSatelliteBase) {
+              map.setPaintProperty(layer.id, 'text-color', '#ffffff')
+              map.setPaintProperty(
+                layer.id,
+                'text-halo-color',
+                'rgba(15,23,42,0.9)'
+              )
+              map.setPaintProperty(layer.id, 'text-halo-width', 1.6)
+            }
           }
         } catch {}
       }
@@ -946,7 +980,7 @@ export function apply3DBuildingsToMap(
             'source-layer': 'building',
             minzoom: 13,
             layout: {
-              visibility: is3d ? 'visible' : 'none',
+              visibility: is3d && !isPhotorealOnly ? 'visible' : 'none',
             },
             paint: {
               'fill-extrusion-color': building3dColorExpr as any,
@@ -962,7 +996,7 @@ export function apply3DBuildingsToMap(
                 ['get', 'min_height'],
                 0,
               ],
-              'fill-extrusion-opacity': 0.92,
+              'fill-extrusion-opacity': mode === 'hybrid' ? 0.72 : 0.92,
             },
           },
           firstSymbolLayerId
@@ -988,7 +1022,7 @@ export function apply3DBuildingsToMap(
               ? ['coalesce', ['get', 'render_height'], ['get', 'height'], 18]
               : 0.25,
             'fill-extrusion-base': 0,
-            'fill-extrusion-opacity': 0.95,
+            'fill-extrusion-opacity': isPhotorealOnly ? 0.65 : 0.95,
           },
         },
         firstSymbolLayerId
@@ -1001,6 +1035,11 @@ export function apply3DBuildingsToMap(
           is3d
             ? ['coalesce', ['get', 'render_height'], ['get', 'height'], 18]
             : 0.25
+        )
+        map.setPaintProperty(
+          'selected-building-3d-highlight',
+          'fill-extrusion-opacity',
+          isPhotorealOnly ? 0.65 : 0.95
         )
       } catch {}
     }
@@ -1017,7 +1056,7 @@ export function apply3DBuildingsToMap(
           type: 'symbol',
           source: vectorSourceName,
           'source-layer': 'housenumber',
-          minzoom: 16.8,
+          minzoom: 16.5,
           maxzoom: 24,
           layout: {
             'text-field': ['coalesce', ['get', 'housenumber'], ['get', 'name']],
@@ -1026,23 +1065,24 @@ export function apply3DBuildingsToMap(
               'interpolate',
               ['linear'],
               ['zoom'],
-              16.8,
+              16.5,
               9.5,
               17.5,
-              10.5,
+              11,
               19,
-              12,
+              12.5,
             ],
             'text-allow-overlap': false,
             'text-ignore-placement': false,
             'text-padding': 2,
           },
           paint: {
-            'text-color': mode === 'hybrid' ? '#ffffff' : '#334155',
-            'text-halo-color':
-              mode === 'hybrid' ? 'rgba(15,23,42,0.85)' : 'rgba(255,255,255,0.9)',
-            'text-halo-width': 1.4,
-            'text-opacity': 0.92,
+            'text-color': isSatelliteBase ? '#ffffff' : '#334155',
+            'text-halo-color': isSatelliteBase
+              ? 'rgba(15,23,42,0.92)'
+              : 'rgba(255,255,255,0.92)',
+            'text-halo-width': 1.6,
+            'text-opacity': 0.95,
           },
         })
       } catch {}

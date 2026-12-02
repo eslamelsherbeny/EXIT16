@@ -35,7 +35,6 @@ import {
 } from '@/actions/google-places-actions'
 import {
   apply3DBuildingsToMap,
-  geocodeExactBuildingInGeorgia,
   getReliableGeorgiaMapStyle,
   highlight3DBuildingAtCoordinates,
   mapDetectedAddressToGeorgiaAreaId,
@@ -154,7 +153,7 @@ const MODAL_COPY: Record<
 > = {
   ar: {
     cityLabel: 'المدينة',
-    streetSearchPlaceholder: 'اكتب اسم الشارع أو ابحث على الخريطة...',
+    streetSearchPlaceholder: 'اكتب اسم الشارع أو الصقه هنا...',
     openMapBtnTitle: 'تحديد على الخريطة',
     changeLocationBtn: 'تعديل على الخريطة',
     modalTitle: 'حدد موقع الوحدة بدقة',
@@ -174,7 +173,7 @@ const MODAL_COPY: Record<
   },
   en: {
     cityLabel: 'City',
-    streetSearchPlaceholder: 'Type street name or pick on map...',
+    streetSearchPlaceholder: 'Type or paste street name...',
     openMapBtnTitle: 'Pin on map',
     changeLocationBtn: 'Adjust on map',
     modalTitle: 'Pin Exact Property Location',
@@ -194,7 +193,7 @@ const MODAL_COPY: Record<
   },
   ru: {
     cityLabel: 'Город',
-    streetSearchPlaceholder: 'Введите улицу или выберите на карте...',
+    streetSearchPlaceholder: 'Введите или вставьте улицу...',
     openMapBtnTitle: 'Указать на карте',
     changeLocationBtn: 'Изменить на карте',
     modalTitle: 'Укажите точное расположение',
@@ -214,7 +213,7 @@ const MODAL_COPY: Record<
   },
   ka: {
     cityLabel: 'ქალაქი',
-    streetSearchPlaceholder: 'ჩაწერეთ ქუჩის სახელი ან მონიშნეთ რუკაზე...',
+    streetSearchPlaceholder: 'ჩაწერეთ ან ჩასვით ქუჩის სახელი...',
     openMapBtnTitle: 'რუკაზე მონიშვნა',
     changeLocationBtn: 'შეცვლა რუკაზე',
     modalTitle: 'მიუთითეთ ზუსტი მდებარეობა',
@@ -263,7 +262,7 @@ export function LocationSection({
   const [selectedCitySlug, setSelectedCitySlug] = useState<string>('')
   const [modalOpen, setModalOpen] = useState(false)
 
-  // بحث الشارع المباشر من بره (Inline Autocomplete)
+  // بحث الشارع المباشر من بره
   const [inlineSuggestions, setInlineSuggestions] = useState<
     GoogleAutocompleteSuggestion[]
   >([])
@@ -275,7 +274,7 @@ export function LocationSection({
   const houseGeocodeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const inlineSessionTokenRef = useRef<string>(makeSessionToken())
 
-  // حالات النافذة المنبثقة (Full-Screen Modal)
+  // حالات النافذة المنبثقة
   const [mapStyleMode, setMapStyleMode] =
     useState<GeorgiaMapThemeMode>('realistic')
   const [styleMenuOpen, setStyleMenuOpen] = useState(false)
@@ -329,7 +328,6 @@ export function LocationSection({
       .catch(() => {})
   }, [])
 
-  // إغلاق قائمة اقتراحات الشارع الخارجية عند الضغط خارجها
   useEffect(() => {
     if (!inlineDropdownOpen) return
     const handleOutside = (e: MouseEvent) => {
@@ -393,7 +391,6 @@ export function LocationSection({
     [cities]
   )
 
-  // تغيير المدينة يمسح الشارع ورقم المبنى ويفتح الخريطة على المدينة الجديدة كلها
   const handleSelectCity = (city: GeorgiaCityItem | null) => {
     setInlineDropdownOpen(false)
     setInlineSuggestions([])
@@ -437,7 +434,6 @@ export function LocationSection({
     }
   }
 
-  // البحث المباشر في خانة الشارع الخارجية
   const handleInlineStreetChange = (val: string) => {
     update('exactStreet', val)
     if (inlineSearchTimerRef.current) clearTimeout(inlineSearchTimerRef.current)
@@ -486,7 +482,6 @@ export function LocationSection({
       if (loc.displayLabel) update('locationDisplay', loc.displayLabel)
       matchAndSelectCity(loc.city, loc.displayLabel)
 
-      // سحب المرافق القريبة بصمت في الخلفية
       googleFetchNearbyPlacesAction({
         lat: loc.lat,
         lng: loc.lng,
@@ -501,7 +496,7 @@ export function LocationSection({
     }
   }
 
-  // تغيير رقم المبنى من بره يحرّك الخريطة والدبوس أوتوماتيك للعمارة الجديدة
+  // تغيير رقم المبنى من بره يبحث في Google Places مباشرة ويحرّك الخريطة للعمارة الجديدة بالمللي
   const handleHouseNumberChange = (val: string) => {
     update('houseNumber', val)
     if (houseGeocodeTimerRef.current) clearTimeout(houseGeocodeTimerRef.current)
@@ -514,14 +509,37 @@ export function LocationSection({
       setHouseGeocoding(true)
       try {
         const cityCtx = selectedCityObj?.nameEn || 'Tbilisi'
-        const coords = await geocodeExactBuildingInGeorgia({
-          street: streetClean,
-          houseNumber: houseClean,
-          city: cityCtx,
+        const searchStr = houseClean
+          ? `${streetClean} ${houseClean}, ${cityCtx}`
+          : `${streetClean}, ${cityCtx}`
+
+        const token = makeSessionToken()
+        const autoRes = await googlePlacesAutocompleteAction({
+          input: searchStr,
+          cityLat: selectedCityObj?.lat ?? (Number(form.lat) || 41.7151),
+          cityLng: selectedCityObj?.lng ?? (Number(form.lng) || 44.8271),
+          locale: activeLocale,
+          sessionToken: token,
         })
-        if (coords && isPointInsideGeorgia(coords.lat, coords.lng)) {
-          update('lat', String(coords.lat.toFixed(6)))
-          update('lng', String(coords.lng.toFixed(6)))
+
+        const firstMatch = autoRes.suggestions?.[0]
+        if (firstMatch?.placeId) {
+          const detRes = await googlePlaceDetailsAction({
+            placeId: firstMatch.placeId,
+            locale: activeLocale,
+            sessionToken: token,
+          })
+          if (
+            detRes.location &&
+            isPointInsideGeorgia(detRes.location.lat, detRes.location.lng)
+          ) {
+            update('lat', String(detRes.location.lat.toFixed(6)))
+            update('lng', String(detRes.location.lng.toFixed(6)))
+            if (detRes.location.areaId) update('location', detRes.location.areaId)
+            if (detRes.location.displayLabel) {
+              update('locationDisplay', detRes.location.displayLabel)
+            }
+          }
         }
       } finally {
         setHouseGeocoding(false)
@@ -604,7 +622,6 @@ export function LocationSection({
     }
   }, [])
 
-  // تشغيل خريطة النافذة المنبثقة
   useEffect(() => {
     if (!modalOpen) return
     let mounted = true
@@ -761,7 +778,6 @@ export function LocationSection({
     }
   }
 
-  // خريطة المعاينة الخارجية: تظهر بمجرد اختيار مدينة أو شارع، وتتحرك بسلاسة بدون إعادة تحميل
   const confirmedLat = Number(form.lat)
   const confirmedLng = Number(form.lng)
   const hasValidCoords = isPointInsideGeorgia(confirmedLat, confirmedLng)
@@ -770,7 +786,6 @@ export function LocationSection({
     hasValidCoords && (hasStreetSelected || selectedCitySlug)
   )
 
-  // تهيئة الخريطة الخارجية مرة واحدة فقط
   useEffect(() => {
     if (!showInlineMap) return
     let mounted = true
@@ -829,7 +844,6 @@ export function LocationSection({
     }
   }, [showInlineMap, activeLocale])
 
-  // تحريك الخريطة الخارجية بسلاسة عند تغيير المدينة أو الشارع أو رقم المبنى
   useEffect(() => {
     const map = miniMapRef.current
     const marker = miniMarkerRef.current
@@ -978,7 +992,7 @@ export function LocationSection({
       </div>
 
       <div className="mt-5 space-y-4">
-        {/* 1. اختيار المدينة (z-40 عشان القائمة المنسدلة تظهر فوق كل حاجة بدون أي تداخل مع الخريطة) */}
+        {/* 1. اختيار المدينة */}
         <div
           id="field-wrap-location"
           className="relative z-40 flex flex-col gap-2"
@@ -1011,7 +1025,7 @@ export function LocationSection({
           )}
         </div>
 
-        {/* 2. الشارع (حقل كتابة وبحث حي مباشر + زرار X + زرار فتح الخريطة) + رقم المبنى */}
+        {/* 2. الشارع (كتابة وبحث حي مباشر + زرار X + زرار فتح الخريطة) + رقم المبنى */}
         <div className="relative z-30 grid grid-cols-1 items-start gap-4 sm:grid-cols-3">
           <div
             id="field-wrap-exactStreet"
@@ -1067,7 +1081,6 @@ export function LocationSection({
               </div>
             </div>
 
-            {/* قائمة اقتراحات الشارع الخارجية (نفس أناقة النافذة) */}
             {inlineDropdownOpen && (
               <div className="absolute top-[78px] start-0 z-50 max-h-64 w-full overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xl">
                 {inlineSearching ? (
@@ -1134,7 +1147,7 @@ export function LocationSection({
           </div>
         </div>
 
-        {/* خريطة المعاينة الخارجية (z-10 isolate لمنع أي تداخل مع القوائم المنسدلة فوقها) */}
+        {/* خريطة المعاينة الخارجية */}
         {showInlineMap && (
           <div className="relative z-10 isolate overflow-hidden rounded-2xl border border-emerald-200 bg-emerald-50/35 shadow-2xs">
             <div
@@ -1399,17 +1412,18 @@ export function LocationSection({
                 )}
               </div>
 
+              {/* زرار تحديد موقعي الحالي (GPS) بحجم أكبر وأوضح للموبايل */}
               <button
                 type="button"
                 disabled={gpsLoading}
                 onClick={handleDetectMyGps}
                 title={ui.locateMeTitle}
-                className="absolute bottom-36 right-2.5 z-10 flex size-9 items-center justify-center rounded-xl border border-slate-200/90 bg-white/95 text-[#2563eb] shadow-md backdrop-blur-md transition hover:bg-blue-50 disabled:opacity-60"
+                className="absolute bottom-36 right-2.5 z-10 flex size-11 items-center justify-center rounded-2xl border border-blue-100 bg-white text-[#2563eb] shadow-lg transition hover:bg-blue-50 active:scale-95 disabled:opacity-60"
               >
                 {gpsLoading ? (
-                  <Loader2 className="size-4 animate-spin" />
+                  <Loader2 className="size-5 animate-spin" />
                 ) : (
-                  <LocateFixed className="size-4" />
+                  <LocateFixed className="size-5" />
                 )}
               </button>
 

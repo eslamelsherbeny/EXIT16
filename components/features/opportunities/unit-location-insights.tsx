@@ -60,7 +60,11 @@ function mapGoogleCategoryToUi(
     return 'bus'
   }
   if (c === 'school') {
-    if (n.includes('university') || n.includes('college') || n.includes('academy')) {
+    if (
+      n.includes('university') ||
+      n.includes('college') ||
+      n.includes('academy')
+    ) {
       return 'university'
     }
     if (n.includes('kindergarten') || n.includes('preschool')) {
@@ -161,6 +165,8 @@ export function UnitLocationInsights({
   const [is3D, setIs3D] = useState(true)
   const is3DRef = useRef(true)
   is3DRef.current = is3D
+  const mapStyleModeRef = useRef<GeorgiaMapThemeMode>('realistic')
+  mapStyleModeRef.current = mapStyleMode
 
   const [isFullscreenMap, setIsFullscreenMap] = useState(false)
   const [activeCategory, setActiveCategory] =
@@ -173,9 +179,6 @@ export function UnitLocationInsights({
     temp: number
     aqi: number
   }>({ temp: 18, aqi: 22 })
-
-  const isPureRasterMode =
-    mapStyleMode === 'photoreal' || mapStyleMode === 'satellite'
 
   const places = useMemo(() => {
     if (Array.isArray(cachedPlaces) && cachedPlaces.length >= 5) {
@@ -301,17 +304,19 @@ export function UnitLocationInsights({
     let map: any = null
     let marker: any = null
 
+    const initialMode = mapStyleModeRef.current
+
     loadMapLibreFromCDN()
       .then((maplibregl) => {
         if (!isMounted || !mapContainerRef.current || !maplibregl) return
 
         map = new maplibregl.Map({
           container: mapContainerRef.current,
-          style: getReliableGeorgiaMapStyle(mapStyleMode),
+          style: getReliableGeorgiaMapStyle(initialMode),
           center: [coords.lng, coords.lat],
-          zoom: 17.3,
-          pitch: is3DRef.current && !isPureRasterMode ? 54 : 0,
-          bearing: is3DRef.current && !isPureRasterMode ? -14 : 0,
+          zoom: 17.5,
+          pitch: is3DRef.current ? 52 : 0,
+          bearing: is3DRef.current ? -14 : 0,
           attributionControl: false,
           cooperativeGestures: true,
           locale: {
@@ -334,24 +339,18 @@ export function UnitLocationInsights({
         markerInstanceRef.current = marker
 
         map.on('load', () => {
-          if (!isPureRasterMode) {
-            apply3DBuildingsToMap(
-              map,
-              activeLocale,
-              mapStyleMode,
-              is3DRef.current
-            )
-            highlight3DBuildingAtCoordinates(map, coords.lng, coords.lat)
-          } else {
-            map.resize()
-          }
+          apply3DBuildingsToMap(
+            map,
+            activeLocale,
+            mapStyleModeRef.current,
+            is3DRef.current
+          )
+          highlight3DBuildingAtCoordinates(map, coords.lng, coords.lat)
           setTimeout(() => map?.resize(), 120)
         })
 
         map.on('idle', () => {
-          if (!isPureRasterMode) {
-            highlight3DBuildingAtCoordinates(map, coords.lng, coords.lat)
-          }
+          highlight3DBuildingAtCoordinates(map, coords.lng, coords.lat)
         })
       })
       .catch(() => {})
@@ -371,8 +370,6 @@ export function UnitLocationInsights({
     coords.lat,
     coords.lng,
     isLocationSectionOpen,
-    mapStyleMode,
-    isPureRasterMode,
     activeLocale,
     iT.windowsHelpText,
     iT.macHelpText,
@@ -384,20 +381,33 @@ export function UnitLocationInsights({
     if (!map) return
     setTimeout(() => {
       map.resize()
-      if (!isPureRasterMode && map.isStyleLoaded?.()) {
+      if (map.isStyleLoaded?.()) {
         apply3DBuildingsToMap(map, activeLocale, mapStyleMode, is3D)
         highlight3DBuildingAtCoordinates(map, coords.lng, coords.lat)
       }
     }, 120)
-  }, [
-    is3D,
-    isFullscreenMap,
-    activeLocale,
-    mapStyleMode,
-    isPureRasterMode,
-    coords.lng,
-    coords.lat,
-  ])
+  }, [is3D, isFullscreenMap, activeLocale, mapStyleMode, coords.lng, coords.lat])
+
+  const handleSelectMapStyle = (nextMode: GeorgiaMapThemeMode) => {
+    const prevBase = getReliableGeorgiaMapStyle(mapStyleModeRef.current)
+    const nextBase = getReliableGeorgiaMapStyle(nextMode)
+
+    setMapStyleMode(nextMode)
+    setStyleMenuOpen(false)
+    const map = mapInstanceRef.current
+    if (!map) return
+
+    if (prevBase !== nextBase) {
+      map.setStyle(nextBase)
+      map.once('style.load', () => {
+        apply3DBuildingsToMap(map, activeLocale, nextMode, is3DRef.current)
+        highlight3DBuildingAtCoordinates(map, coords.lng, coords.lat)
+      })
+    } else if (map.isStyleLoaded?.()) {
+      apply3DBuildingsToMap(map, activeLocale, nextMode, is3DRef.current)
+      highlight3DBuildingAtCoordinates(map, coords.lng, coords.lat)
+    }
+  }
 
   const handleZoomAroundUnit = useCallback(
     (delta: number) => {
@@ -416,20 +426,21 @@ export function UnitLocationInsights({
     [coords.lat, coords.lng]
   )
 
+  // زرار 3D يميل الخريطة الحالية فقط بدون تغيير نوعها
   const toggle3DPitch = () => {
-    if (isPureRasterMode) {
-      setMapStyleMode('realistic')
-      setIs3D(true)
-      return
-    }
     const next3D = !is3D
     setIs3D(next3D)
-    mapInstanceRef.current?.easeTo({
+    const map = mapInstanceRef.current
+    if (!map) return
+    map.easeTo({
       center: [coords.lng, coords.lat],
-      pitch: next3D ? 54 : 0,
+      pitch: next3D ? 52 : 0,
       bearing: next3D ? -14 : 0,
       duration: 420,
     })
+    if (map.isStyleLoaded?.()) {
+      apply3DBuildingsToMap(map, activeLocale, mapStyleModeRef.current, next3D)
+    }
   }
 
   const visibleCategories =
@@ -675,7 +686,6 @@ export function UnitLocationInsights({
                 className="absolute inset-0"
               />
 
-              {/* أدوات التحكم على الخريطة */}
               <div className="absolute top-3 right-3 z-20 flex flex-col items-end gap-2">
                 <div className="flex flex-col overflow-hidden rounded-xl border border-slate-200/80 bg-white/95 shadow-md backdrop-blur-md">
                   <button
@@ -699,9 +709,9 @@ export function UnitLocationInsights({
                     onClick={() =>
                       mapInstanceRef.current?.flyTo({
                         center: [coords.lng, coords.lat],
-                        zoom: 17.4,
-                        pitch: is3D && !isPureRasterMode ? 54 : 0,
-                        bearing: is3D && !isPureRasterMode ? -14 : 0,
+                        zoom: 17.5,
+                        pitch: is3D ? 52 : 0,
+                        bearing: is3D ? -14 : 0,
                         duration: 550,
                       })
                     }
@@ -737,10 +747,7 @@ export function UnitLocationInsights({
                           <button
                             key={opt.id}
                             type="button"
-                            onClick={() => {
-                              setMapStyleMode(opt.id)
-                              setStyleMenuOpen(false)
-                            }}
+                            onClick={() => handleSelectMapStyle(opt.id)}
                             className={`flex items-center gap-2 rounded-xl px-2.5 py-2 text-start text-xs font-extrabold transition ${
                               active
                                 ? 'bg-[#2563eb] text-white shadow-2xs'
@@ -764,7 +771,7 @@ export function UnitLocationInsights({
                       type="button"
                       onClick={toggle3DPitch}
                       className={`flex h-9 min-w-[40px] items-center justify-center px-2.5 text-xs font-black transition ${
-                        is3D && !isPureRasterMode
+                        is3D
                           ? 'bg-[#2563eb] text-white'
                           : 'bg-transparent text-slate-700 hover:bg-slate-100'
                       }`}
@@ -787,7 +794,6 @@ export function UnitLocationInsights({
                 </div>
               </div>
 
-              {/* زرار إغلاق ملء الشاشة عند التكبير */}
               {isFullscreenMap && (
                 <div className="absolute bottom-5 inset-x-4 z-20 flex justify-center">
                   <button
@@ -802,7 +808,6 @@ export function UnitLocationInsights({
               )}
             </div>
 
-            {/* شريط الأزرار تحت الخريطة (نظيف ومريح على الموبايل بدون تداخل مع الخريطة أو زر الواتساب) */}
             <div className="mt-3 grid grid-cols-2 gap-2.5">
               <a
                 href={`https://www.google.com/maps/search/?api=1&query=${coords.lat},${coords.lng}`}
@@ -836,7 +841,6 @@ export function UnitLocationInsights({
                 </div>
               </div>
 
-              {/* شريط فئات أفقي ناعم على الموبايل */}
               <div className="mt-3.5 flex flex-nowrap gap-1.5 overflow-x-auto pb-1 no-scrollbar sm:flex-wrap sm:overflow-visible sm:pb-0">
                 <button
                   type="button"

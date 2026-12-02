@@ -211,6 +211,16 @@ export function UnitLocationInsights({
     return () => document.removeEventListener('mousedown', handleOutsideClick)
   }, [])
 
+  // منع سكرول الصفحة الخلفية عند تكبير الخريطة لملء الشاشة
+  useEffect(() => {
+    if (!isFullscreenMap) return
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = prev
+    }
+  }, [isFullscreenMap])
+
   useEffect(() => {
     if (hasSavedExactCoords) {
       setCoords({ lat: Number(savedLat), lng: Number(savedLng) })
@@ -376,9 +386,17 @@ export function UnitLocationInsights({
     iT.mobileHelpText,
   ])
 
+  // تعطيل قيد الإصبعين في وضع ملء الشاشة للتحريك الحر بإصبع واحد، وإعادة تفعيله عند التصغير
   useEffect(() => {
     const map = mapInstanceRef.current
     if (!map) return
+
+    if (isFullscreenMap) {
+      map.cooperativeGestures?.disable?.()
+    } else {
+      map.cooperativeGestures?.enable?.()
+    }
+
     setTimeout(() => {
       map.resize()
       if (map.isStyleLoaded?.()) {
@@ -426,7 +444,6 @@ export function UnitLocationInsights({
     [coords.lat, coords.lng]
   )
 
-  // زرار 3D يميل الخريطة الحالية فقط بدون تغيير نوعها
   const toggle3DPitch = () => {
     const next3D = !is3D
     setIs3D(next3D)

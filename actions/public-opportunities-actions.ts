@@ -14,7 +14,6 @@ const PUBLIC_SAFE_UNIT_COLUMNS =
 const CORE_SAFE_UNIT_COLUMNS =
   'id, user_id, project_name, developer_name, area, unit_type, size, rooms, bathrooms, finishing, delivery_status, features, description, contract_price, paid_amount, market_price, installment_amount, installment_frequency, contract_year, years_left, willing_to_discount, images, status, created_at'
 
-// تصفية الحقول الداخلية والحساسة على السيرفر قبل إرسالها للمتصفح
 function sanitizePublicUnitRow(
   row: any,
   opts?: { canViewPrivateMeta?: boolean }
@@ -39,6 +38,9 @@ function sanitizePublicUnitRow(
     hide_cadastral: hideCadastral,
     lat: rawMeta.lat ?? null,
     lng: rawMeta.lng ?? null,
+    nearby_places: Array.isArray(rawMeta.nearby_places)
+      ? rawMeta.nearby_places
+      : null,
     developer_name: rawMeta.developer_name ?? null,
     unit_type: rawMeta.unit_type ?? null,
     size: rawMeta.size ?? null,
@@ -76,11 +78,8 @@ function sanitizePublicUnitRow(
 
   return {
     ...row,
-    // إخفاء معرف المالك عن الزوار لمنع ربط وتتبع جميع إعلانات نفس المالك
     user_id: canViewPrivate ? row.user_id : null,
-    // إخفاء الرقم العقاري على السيرفر إذا اختار البائع إخفاءه
     cadastral_code: allowCadastral ? (row.cadastral_code ?? null) : null,
-    // عدم كشف قيمة الخصم السرية للمشترين أبداً
     discount_amount: 0,
     unit_meta: cleanMeta,
   }

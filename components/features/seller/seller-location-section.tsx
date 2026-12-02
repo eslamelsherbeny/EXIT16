@@ -5,6 +5,8 @@ import {
   Camera,
   Check,
   CheckCircle2,
+  Circle,
+  Contrast,
   Layers,
   Loader2,
   Lock,
@@ -13,6 +15,7 @@ import {
   Mountain,
   Navigation,
   Search,
+  Sparkles,
   X,
 } from 'lucide-react'
 import { Input } from '@/components/ui/input'
@@ -48,12 +51,21 @@ const GEORGIA_MAX_BOUNDS: [[number, number], [number, number]] = [
 
 const MAP_STYLE_ITEMS: Array<{
   id: GeorgiaMapThemeMode
-  styleKey: 'realistic' | 'photoreal' | 'streets'
+  styleKey:
+    | 'streets'
+    | 'realistic'
+    | 'photoreal'
+    | 'hybrid'
+    | 'minimal'
+    | 'contrast'
   icon: any
 }> = [
+  { id: 'streets', styleKey: 'streets', icon: MapIcon },
   { id: 'realistic', styleKey: 'realistic', icon: Mountain },
   { id: 'photoreal', styleKey: 'photoreal', icon: Camera },
-  { id: 'streets', styleKey: 'streets', icon: MapIcon },
+  { id: 'hybrid', styleKey: 'hybrid', icon: Sparkles },
+  { id: 'minimal', styleKey: 'minimal', icon: Circle },
+  { id: 'contrast', styleKey: 'contrast', icon: Contrast },
 ]
 
 function isPointInsideGeorgia(lat: number, lng: number): boolean {
@@ -233,9 +245,6 @@ export function LocationSection({
   const mapStyleModeRef = useRef<GeorgiaMapThemeMode>('realistic')
   mapStyleModeRef.current = mapStyleMode
 
-  const isPureRasterMode =
-    mapStyleMode === 'photoreal' || mapStyleMode === 'satellite'
-
   const [query, setQuery] = useState('')
   const [suggestions, setSuggestions] = useState<GoogleAutocompleteSuggestion[]>([])
   const [showDropdown, setShowDropdown] = useState(false)
@@ -386,8 +395,6 @@ export function LocationSection({
     const startLng = draftLocRef.current.lng
     const startZoom = form.exactStreet ? 18.0 : 14.5
     const initialMode = mapStyleModeRef.current
-    const initialRaster =
-      initialMode === 'photoreal' || initialMode === 'satellite'
 
     loadSellerMapLibre()
       .then((maplibregl) => {
@@ -398,8 +405,8 @@ export function LocationSection({
           style: getReliableGeorgiaMapStyle(initialMode),
           center: [startLng, startLat],
           zoom: startZoom,
-          pitch: is3dPitchRef.current && !initialRaster ? 45 : 0,
-          bearing: is3dPitchRef.current && !initialRaster ? -10 : 0,
+          pitch: is3dPitchRef.current ? 45 : 0,
+          bearing: is3dPitchRef.current ? -10 : 0,
           maxBounds: GEORGIA_MAX_BOUNDS,
           attributionControl: false,
         })
@@ -417,24 +424,19 @@ export function LocationSection({
           .addTo(map)
 
         map.on('load', () => {
-          if (!initialRaster) {
-            apply3DBuildingsToMap(
-              map,
-              activeLocale,
-              initialMode,
-              is3dPitchRef.current
-            )
-            highlight3DBuildingAtCoordinates(map, startLng, startLat)
-          }
+          apply3DBuildingsToMap(
+            map,
+            activeLocale,
+            initialMode,
+            is3dPitchRef.current
+          )
+          highlight3DBuildingAtCoordinates(map, startLng, startLat)
           setTimeout(() => map?.resize(), 120)
         })
 
         const resolvePin = async (lat: number, lng: number) => {
           if (!isPointInsideGeorgia(lat, lng)) return
-          const curMode = mapStyleModeRef.current
-          if (curMode !== 'photoreal' && curMode !== 'satellite') {
-            highlight3DBuildingAtCoordinates(map, lng, lat)
-          }
+          highlight3DBuildingAtCoordinates(map, lng, lat)
           if (map.getZoom() < 17.5) {
             map.easeTo({ center: [lng, lat], zoom: 18.0, duration: 400 })
           }
@@ -481,38 +483,36 @@ export function LocationSection({
   }, [modalOpen])
 
   const handleSelectMapStyle = (nextMode: GeorgiaMapThemeMode) => {
+    const prevBase = getReliableGeorgiaMapStyle(mapStyleModeRef.current)
+    const nextBase = getReliableGeorgiaMapStyle(nextMode)
+
     setMapStyleMode(nextMode)
     setStyleMenuOpen(false)
     const map = mapRef.current
     if (!map) return
 
-    const nextIsRaster = nextMode === 'photoreal' || nextMode === 'satellite'
-    map.setStyle(getReliableGeorgiaMapStyle(nextMode))
-    map.once('style.load', () => {
-      if (!nextIsRaster) {
+    if (prevBase !== nextBase) {
+      map.setStyle(nextBase)
+      map.once('style.load', () => {
         apply3DBuildingsToMap(map, activeLocale, nextMode, is3dPitchRef.current)
         highlight3DBuildingAtCoordinates(
           map,
           draftLocRef.current.lng,
           draftLocRef.current.lat
         )
-        map.easeTo({
-          pitch: is3dPitchRef.current ? 45 : 0,
-          bearing: is3dPitchRef.current ? -10 : 0,
-          duration: 300,
-        })
-      } else {
-        map.easeTo({ pitch: 0, bearing: 0, duration: 300 })
-      }
-    })
+      })
+    } else if (map.isStyleLoaded?.()) {
+      apply3DBuildingsToMap(map, activeLocale, nextMode, is3dPitchRef.current)
+      highlight3DBuildingAtCoordinates(
+        map,
+        draftLocRef.current.lng,
+        draftLocRef.current.lat
+      )
+    }
   }
 
+  // زرار 3D يميل الخريطة الحالية فقط بدون تغيير نوعها
   const handleToggle3d = () => {
-    if (isPureRasterMode) {
-      setIs3dPitch(true)
-      handleSelectMapStyle('realistic')
-      return
-    }
     const next = !is3dPitch
     setIs3dPitch(next)
     const map = mapRef.current
@@ -523,7 +523,7 @@ export function LocationSection({
       duration: 380,
     })
     if (map.isStyleLoaded?.()) {
-      apply3DBuildingsToMap(map, activeLocale, mapStyleMode, next)
+      apply3DBuildingsToMap(map, activeLocale, mapStyleModeRef.current, next)
     }
   }
 
@@ -630,16 +630,14 @@ export function LocationSection({
         mapRef.current.flyTo({
           center: [res.location.lng, res.location.lat],
           zoom: 18.2,
-          pitch: is3dPitchRef.current && !isPureRasterMode ? 45 : 0,
+          pitch: is3dPitchRef.current ? 45 : 0,
           duration: 650,
         })
-        if (!isPureRasterMode) {
-          highlight3DBuildingAtCoordinates(
-            mapRef.current,
-            res.location.lng,
-            res.location.lat
-          )
-        }
+        highlight3DBuildingAtCoordinates(
+          mapRef.current,
+          res.location.lng,
+          res.location.lat
+        )
       }
     }
   }
@@ -1049,7 +1047,7 @@ export function LocationSection({
                 {styleMenuOpen && (
                   <div
                     dir={dir}
-                    className="absolute bottom-12 right-0 z-30 flex w-[170px] flex-col gap-1 rounded-2xl border border-slate-200/90 bg-white/95 p-2 shadow-xl backdrop-blur-md"
+                    className="absolute bottom-12 right-0 z-30 grid w-[240px] grid-cols-2 gap-1.5 rounded-2xl border border-slate-200/90 bg-white/95 p-2 shadow-xl backdrop-blur-md"
                   >
                     {MAP_STYLE_ITEMS.map((opt) => {
                       const active = mapStyleMode === opt.id
@@ -1061,7 +1059,7 @@ export function LocationSection({
                           key={opt.id}
                           type="button"
                           onClick={() => handleSelectMapStyle(opt.id)}
-                          className={`flex items-center gap-2 rounded-xl px-3 py-2 text-start text-xs font-extrabold transition ${
+                          className={`flex items-center gap-2 rounded-xl px-2.5 py-2 text-start text-xs font-extrabold transition ${
                             active
                               ? 'bg-[#2563eb] text-white shadow-2xs'
                               : 'text-slate-700 hover:bg-slate-100'
@@ -1084,7 +1082,7 @@ export function LocationSection({
                     type="button"
                     onClick={handleToggle3d}
                     className={`flex h-9 min-w-[40px] items-center justify-center px-2.5 text-xs font-black transition ${
-                      is3dPitch && !isPureRasterMode
+                      is3dPitch
                         ? 'bg-[#2563eb] text-white'
                         : 'bg-transparent text-slate-700 hover:bg-slate-100'
                     }`}

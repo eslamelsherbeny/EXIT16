@@ -35,6 +35,7 @@ import {
 } from '@/actions/google-places-actions'
 import {
   apply3DBuildingsToMap,
+  geocodeExactBuildingInGeorgia,
   getReliableGeorgiaMapStyle,
   highlight3DBuildingAtCoordinates,
   mapDetectedAddressToGeorgiaAreaId,
@@ -134,7 +135,8 @@ const MODAL_COPY: Record<
   LocaleCode,
   {
     cityLabel: string
-    pickOnMapPlaceholder: string
+    streetSearchPlaceholder: string
+    openMapBtnTitle: string
     changeLocationBtn: string
     modalTitle: string
     searchPlaceholder: string
@@ -143,7 +145,6 @@ const MODAL_COPY: Record<
     searching: string
     noResults: string
     dragHint: string
-    selectedAddress: string
     locating: string
     autoDetectedBadge: string
     locateMeTitle: string
@@ -153,8 +154,9 @@ const MODAL_COPY: Record<
 > = {
   ar: {
     cityLabel: 'المدينة',
-    pickOnMapPlaceholder: 'اضغط للبحث عن الشارع وتحديد الموقع على الخريطة...',
-    changeLocationBtn: 'تغيير الموقع',
+    streetSearchPlaceholder: 'اكتب اسم الشارع أو ابحث على الخريطة...',
+    openMapBtnTitle: 'تحديد على الخريطة',
+    changeLocationBtn: 'تعديل على الخريطة',
     modalTitle: 'حدد موقع الوحدة بدقة',
     searchPlaceholder: 'ابحث باسم الشارع أو رقم العمارة...',
     confirmBtn: 'تأكيد الموقع',
@@ -162,7 +164,6 @@ const MODAL_COPY: Record<
     searching: 'جاري البحث...',
     noResults: 'لا توجد نتائج مطابقة',
     dragHint: 'قرّب الخريطة واسحب الدبوس على العمارة',
-    selectedAddress: 'العنوان المحدد',
     locating: 'جاري تحديد العنوان...',
     autoDetectedBadge: 'الحي',
     locateMeTitle: 'تحديد موقعي الحالي (GPS)',
@@ -173,8 +174,9 @@ const MODAL_COPY: Record<
   },
   en: {
     cityLabel: 'City',
-    pickOnMapPlaceholder: 'Tap to search street & pin exact location on map...',
-    changeLocationBtn: 'Change location',
+    streetSearchPlaceholder: 'Type street name or pick on map...',
+    openMapBtnTitle: 'Pin on map',
+    changeLocationBtn: 'Adjust on map',
     modalTitle: 'Pin Exact Property Location',
     searchPlaceholder: 'Search street name or building number...',
     confirmBtn: 'Confirm Location',
@@ -182,7 +184,6 @@ const MODAL_COPY: Record<
     searching: 'Searching...',
     noResults: 'No matching addresses found',
     dragHint: 'Zoom in and drag the pin onto the building',
-    selectedAddress: 'Selected Address',
     locating: 'Resolving address...',
     autoDetectedBadge: 'District',
     locateMeTitle: 'Use my current location (GPS)',
@@ -193,8 +194,9 @@ const MODAL_COPY: Record<
   },
   ru: {
     cityLabel: 'Город',
-    pickOnMapPlaceholder: 'Нажмите, чтобы найти улицу и указать точку на карте...',
-    changeLocationBtn: 'Изменить',
+    streetSearchPlaceholder: 'Введите улицу или выберите на карте...',
+    openMapBtnTitle: 'Указать на карте',
+    changeLocationBtn: 'Изменить на карте',
     modalTitle: 'Укажите точное расположение',
     searchPlaceholder: 'Поиск улицы или номера дома...',
     confirmBtn: 'Подтвердить адрес',
@@ -202,7 +204,6 @@ const MODAL_COPY: Record<
     searching: 'Поиск...',
     noResults: 'Ничего не найдено',
     dragHint: 'Приблизьте карту и перетащите маркер на здание',
-    selectedAddress: 'Выбранный адрес',
     locating: 'Определение адреса...',
     autoDetectedBadge: 'Район',
     locateMeTitle: 'Моё текущее местоположение (GPS)',
@@ -213,8 +214,9 @@ const MODAL_COPY: Record<
   },
   ka: {
     cityLabel: 'ქალაქი',
-    pickOnMapPlaceholder: 'დააჭირეთ ქუჩის მოსაძებნად და რუკაზე მოსანიშნად...',
-    changeLocationBtn: 'შეცვლა',
+    streetSearchPlaceholder: 'ჩაწერეთ ქუჩის სახელი ან მონიშნეთ რუკაზე...',
+    openMapBtnTitle: 'რუკაზე მონიშვნა',
+    changeLocationBtn: 'შეცვლა რუკაზე',
     modalTitle: 'მიუთითეთ ზუსტი მდებარეობა',
     searchPlaceholder: 'მოძებნეთ ქუჩა ან შენობის ნომერი...',
     confirmBtn: 'მდებარეობის დადასტურება',
@@ -222,7 +224,6 @@ const MODAL_COPY: Record<
     searching: 'ძებნა...',
     noResults: 'შედეგები ვერ მოიძებნა',
     dragHint: 'მიუახლოვეთ რუკა და დასვით ნიშნული შენობაზე',
-    selectedAddress: 'არჩეული მისამართი',
     locating: 'მისამართის განსაზღვრა...',
     autoDetectedBadge: 'უბანი',
     locateMeTitle: 'ჩემი მიმდინარე მდებარეობა (GPS)',
@@ -262,6 +263,19 @@ export function LocationSection({
   const [selectedCitySlug, setSelectedCitySlug] = useState<string>('')
   const [modalOpen, setModalOpen] = useState(false)
 
+  // بحث الشارع المباشر من بره (Inline Autocomplete)
+  const [inlineSuggestions, setInlineSuggestions] = useState<
+    GoogleAutocompleteSuggestion[]
+  >([])
+  const [inlineDropdownOpen, setInlineDropdownOpen] = useState(false)
+  const [inlineSearching, setInlineSearching] = useState(false)
+  const [houseGeocoding, setHouseGeocoding] = useState(false)
+  const inlineStreetWrapRef = useRef<HTMLDivElement | null>(null)
+  const inlineSearchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const houseGeocodeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const inlineSessionTokenRef = useRef<string>(makeSessionToken())
+
+  // حالات النافذة المنبثقة (Full-Screen Modal)
   const [mapStyleMode, setMapStyleMode] =
     useState<GeorgiaMapThemeMode>('realistic')
   const [styleMenuOpen, setStyleMenuOpen] = useState(false)
@@ -315,6 +329,21 @@ export function LocationSection({
       .catch(() => {})
   }, [])
 
+  // إغلاق قائمة اقتراحات الشارع الخارجية عند الضغط خارجها
+  useEffect(() => {
+    if (!inlineDropdownOpen) return
+    const handleOutside = (e: MouseEvent) => {
+      if (
+        inlineStreetWrapRef.current &&
+        !inlineStreetWrapRef.current.contains(e.target as Node)
+      ) {
+        setInlineDropdownOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleOutside)
+    return () => document.removeEventListener('mousedown', handleOutside)
+  }, [inlineDropdownOpen])
+
   useEffect(() => {
     if (!styleMenuOpen) return
     const handleOutside = (e: MouseEvent) => {
@@ -348,7 +377,26 @@ export function LocationSection({
     [cities, selectedCitySlug]
   )
 
+  const matchAndSelectCity = useCallback(
+    (cityName?: string, displayLabel?: string) => {
+      if (!cities.length) return
+      const cleanCity = normalizeCityName(cityName || displayLabel || '')
+      if (!cleanCity) return
+      const matched = cities.find(
+        (c) =>
+          normalizeCityName(c.nameEn) === cleanCity ||
+          cleanCity.includes(normalizeCityName(c.nameEn)) ||
+          cleanCity.includes(c.slug.toLowerCase())
+      )
+      if (matched) setSelectedCitySlug(matched.slug)
+    },
+    [cities]
+  )
+
+  // تغيير المدينة يمسح الشارع ورقم المبنى ويفتح الخريطة على المدينة الجديدة كلها
   const handleSelectCity = (city: GeorgiaCityItem | null) => {
+    setInlineDropdownOpen(false)
+    setInlineSuggestions([])
     if (!city) {
       setSelectedCitySlug('')
       update('location', '')
@@ -363,11 +411,16 @@ export function LocationSection({
     setSelectedCitySlug(city.slug)
     update('location', city.defaultAreaId)
     update('locationDisplay', city.nameEn)
+    update('exactStreet', '')
+    update('houseNumber', '')
+    update('nearbyPlacesJson', '')
     update('lat', String(city.lat.toFixed(6)))
     update('lng', String(city.lng.toFixed(6)))
   }
 
   const handleClearStreetLocation = () => {
+    setInlineDropdownOpen(false)
+    setInlineSuggestions([])
     update('exactStreet', '')
     update('houseNumber', '')
     update('nearbyPlacesJson', '')
@@ -384,7 +437,100 @@ export function LocationSection({
     }
   }
 
+  // البحث المباشر في خانة الشارع الخارجية
+  const handleInlineStreetChange = (val: string) => {
+    update('exactStreet', val)
+    if (inlineSearchTimerRef.current) clearTimeout(inlineSearchTimerRef.current)
+
+    const trimmed = val.trim()
+    if (trimmed.length < 2) {
+      setInlineSuggestions([])
+      setInlineDropdownOpen(false)
+      return
+    }
+
+    setInlineDropdownOpen(true)
+    setInlineSearching(true)
+
+    inlineSearchTimerRef.current = setTimeout(async () => {
+      const res = await googlePlacesAutocompleteAction({
+        input: trimmed,
+        cityLat: selectedCityObj?.lat ?? (Number(form.lat) || 41.7151),
+        cityLng: selectedCityObj?.lng ?? (Number(form.lng) || 44.8271),
+        locale: activeLocale,
+        sessionToken: inlineSessionTokenRef.current,
+      })
+      setInlineSearching(false)
+      setInlineSuggestions(res.suggestions || [])
+    }, 280)
+  }
+
+  const handleSelectInlineSuggestion = async (
+    item: GoogleAutocompleteSuggestion
+  ) => {
+    setInlineDropdownOpen(false)
+    const res = await googlePlaceDetailsAction({
+      placeId: item.placeId,
+      locale: activeLocale,
+      sessionToken: inlineSessionTokenRef.current,
+    })
+    inlineSessionTokenRef.current = makeSessionToken()
+
+    if (res.location) {
+      const loc = res.location
+      update('lat', String(loc.lat.toFixed(6)))
+      update('lng', String(loc.lng.toFixed(6)))
+      update('exactStreet', loc.street || item.mainText)
+      if (loc.houseNumber) update('houseNumber', loc.houseNumber)
+      if (loc.areaId) update('location', loc.areaId)
+      if (loc.displayLabel) update('locationDisplay', loc.displayLabel)
+      matchAndSelectCity(loc.city, loc.displayLabel)
+
+      // سحب المرافق القريبة بصمت في الخلفية
+      googleFetchNearbyPlacesAction({
+        lat: loc.lat,
+        lng: loc.lng,
+        radiusMeters: 2000,
+      })
+        .then((nearbyRes) => {
+          if (Array.isArray(nearbyRes.places) && nearbyRes.places.length > 0) {
+            update('nearbyPlacesJson', JSON.stringify(nearbyRes.places))
+          }
+        })
+        .catch(() => {})
+    }
+  }
+
+  // تغيير رقم المبنى من بره يحرّك الخريطة والدبوس أوتوماتيك للعمارة الجديدة
+  const handleHouseNumberChange = (val: string) => {
+    update('houseNumber', val)
+    if (houseGeocodeTimerRef.current) clearTimeout(houseGeocodeTimerRef.current)
+
+    const streetClean = (form.exactStreet || '').trim()
+    const houseClean = val.trim()
+    if (streetClean.length < 2) return
+
+    houseGeocodeTimerRef.current = setTimeout(async () => {
+      setHouseGeocoding(true)
+      try {
+        const cityCtx = selectedCityObj?.nameEn || 'Tbilisi'
+        const coords = await geocodeExactBuildingInGeorgia({
+          street: streetClean,
+          houseNumber: houseClean,
+          city: cityCtx,
+        })
+        if (coords && isPointInsideGeorgia(coords.lat, coords.lng)) {
+          update('lat', String(coords.lat.toFixed(6)))
+          update('lng', String(coords.lng.toFixed(6)))
+        }
+      } finally {
+        setHouseGeocoding(false)
+      }
+    }, 550)
+  }
+
   const openLocationModal = useCallback(() => {
+    setInlineDropdownOpen(false)
     sessionTokenRef.current = makeSessionToken()
     const savedLat = Number(form.lat)
     const savedLng = Number(form.lng)
@@ -458,6 +604,7 @@ export function LocationSection({
     }
   }, [])
 
+  // تشغيل خريطة النافذة المنبثقة
   useEffect(() => {
     if (!modalOpen) return
     let mounted = true
@@ -466,7 +613,7 @@ export function LocationSection({
 
     const startLat = draftLocRef.current.lat
     const startLng = draftLocRef.current.lng
-    const startZoom = form.exactStreet ? 18.0 : 14.5
+    const startZoom = form.exactStreet ? 18.0 : 13.5
     const initialMode = mapStyleModeRef.current
 
     loadSellerMapLibre()
@@ -614,18 +761,28 @@ export function LocationSection({
     }
   }
 
-  // خريطة المعاينة الخارجية (حجم مريح + زوم متوازن 16.2 + تحريك بإصبعين فقط لعدم تعطيل سكرول الصفحة)
+  // خريطة المعاينة الخارجية: تظهر بمجرد اختيار مدينة أو شارع، وتتحرك بسلاسة بدون إعادة تحميل
   const confirmedLat = Number(form.lat)
   const confirmedLng = Number(form.lng)
-  const hasConfirmedLocation = Boolean(
-    form.exactStreet && isPointInsideGeorgia(confirmedLat, confirmedLng)
+  const hasValidCoords = isPointInsideGeorgia(confirmedLat, confirmedLng)
+  const hasStreetSelected = Boolean(form.exactStreet?.trim())
+  const showInlineMap = Boolean(
+    hasValidCoords && (hasStreetSelected || selectedCitySlug)
   )
 
+  // تهيئة الخريطة الخارجية مرة واحدة فقط
   useEffect(() => {
-    if (!hasConfirmedLocation) return
+    if (!showInlineMap) return
     let mounted = true
     let miniMap: any = null
     let miniMarker: any = null
+
+    const initLat = isPointInsideGeorgia(Number(form.lat), Number(form.lng))
+      ? Number(form.lat)
+      : 41.7151
+    const initLng = isPointInsideGeorgia(Number(form.lat), Number(form.lng))
+      ? Number(form.lng)
+      : 44.8271
 
     loadSellerMapLibre()
       .then((maplibregl) => {
@@ -634,10 +791,10 @@ export function LocationSection({
         miniMap = new maplibregl.Map({
           container: miniMapContainerRef.current,
           style: getReliableGeorgiaMapStyle('realistic'),
-          center: [confirmedLng, confirmedLat],
-          zoom: 16.2,
-          pitch: 42,
-          bearing: -10,
+          center: [initLng, initLat],
+          zoom: form.exactStreet ? 16.5 : 12.5,
+          pitch: form.exactStreet ? 42 : 0,
+          bearing: form.exactStreet ? -10 : 0,
           cooperativeGestures: true,
           attributionControl: false,
           locale: {
@@ -648,12 +805,14 @@ export function LocationSection({
         })
 
         miniMarker = new maplibregl.Marker({ color: '#ea580c' })
-          .setLngLat([confirmedLng, confirmedLat])
+          .setLngLat([initLng, initLat])
           .addTo(miniMap)
 
         miniMap.on('load', () => {
           apply3DBuildingsToMap(miniMap, activeLocale, 'realistic', true)
-          highlight3DBuildingAtCoordinates(miniMap, confirmedLng, confirmedLat)
+          if (form.exactStreet) {
+            highlight3DBuildingAtCoordinates(miniMap, initLng, initLat)
+          }
         })
 
         miniMapRef.current = miniMap
@@ -668,15 +827,34 @@ export function LocationSection({
       miniMapRef.current = null
       miniMarkerRef.current = null
     }
-  }, [
-    hasConfirmedLocation,
-    confirmedLat,
-    confirmedLng,
-    activeLocale,
-    mapUiT.windowsHelpText,
-    mapUiT.macHelpText,
-    mapUiT.mobileHelpText,
-  ])
+  }, [showInlineMap, activeLocale])
+
+  // تحريك الخريطة الخارجية بسلاسة عند تغيير المدينة أو الشارع أو رقم المبنى
+  useEffect(() => {
+    const map = miniMapRef.current
+    const marker = miniMarkerRef.current
+    if (!map || !marker || !hasValidCoords) return
+
+    marker.setLngLat([confirmedLng, confirmedLat])
+    map.flyTo({
+      center: [confirmedLng, confirmedLat],
+      zoom: hasStreetSelected ? 16.5 : 12.5,
+      pitch: hasStreetSelected ? 42 : 0,
+      bearing: hasStreetSelected ? -10 : 0,
+      duration: 600,
+    })
+    if (hasStreetSelected) {
+      setTimeout(() => {
+        if (miniMapRef.current) {
+          highlight3DBuildingAtCoordinates(
+            miniMapRef.current,
+            confirmedLng,
+            confirmedLat
+          )
+        }
+      }, 650)
+    }
+  }, [confirmedLat, confirmedLng, hasValidCoords, hasStreetSelected])
 
   const handleQueryChange = (val: string) => {
     setQuery(val)
@@ -764,20 +942,7 @@ export function LocationSection({
       if (draftLoc.displayLabel) update('locationDisplay', draftLoc.displayLabel)
       update('nearbyPlacesJson', JSON.stringify(places))
 
-      // مطابقة المدينة تلقائياً حتى مع صيغ مثل T'bilisi
-      if (cities.length) {
-        const cleanCity = normalizeCityName(
-          draftLoc.city || draftLoc.displayLabel || ''
-        )
-        const matchedCity = cities.find(
-          (c) =>
-            normalizeCityName(c.nameEn) === cleanCity ||
-            cleanCity.includes(normalizeCityName(c.nameEn)) ||
-            cleanCity.includes(c.slug.toLowerCase())
-        )
-        if (matchedCity) setSelectedCitySlug(matchedCity.slug)
-      }
-
+      matchAndSelectCity(draftLoc.city, draftLoc.displayLabel)
       setModalOpen(false)
     } finally {
       setIsConfirming(false)
@@ -813,8 +978,11 @@ export function LocationSection({
       </div>
 
       <div className="mt-5 space-y-4">
-        {/* 1. اختيار المدينة */}
-        <div id="field-wrap-location" className="flex flex-col gap-2">
+        {/* 1. اختيار المدينة (z-40 عشان القائمة المنسدلة تظهر فوق كل حاجة بدون أي تداخل مع الخريطة) */}
+        <div
+          id="field-wrap-location"
+          className="relative z-40 flex flex-col gap-2"
+        >
           <div className="flex items-center justify-between gap-2">
             <Label className="text-start text-xs font-extrabold text-[#0a1122]">
               <RequiredLabel>{ui.cityLabel}</RequiredLabel>
@@ -843,63 +1011,98 @@ export function LocationSection({
           )}
         </div>
 
-        {/* 2. الشارع (مع زرار X للمسح) + رقم المبنى */}
-        <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-3">
+        {/* 2. الشارع (حقل كتابة وبحث حي مباشر + زرار X + زرار فتح الخريطة) + رقم المبنى */}
+        <div className="relative z-30 grid grid-cols-1 items-start gap-4 sm:grid-cols-3">
           <div
             id="field-wrap-exactStreet"
-            className="flex flex-col gap-2 sm:col-span-2"
+            ref={inlineStreetWrapRef}
+            className="relative flex flex-col gap-2 sm:col-span-2"
           >
-            <Label className="text-start text-xs font-extrabold text-[#0a1122]">
+            <Label
+              htmlFor="exactStreet"
+              className="text-start text-xs font-extrabold text-[#0a1122]"
+            >
               <RequiredLabel>{locT.streetLabel}</RequiredLabel>
             </Label>
 
             <div className="relative flex items-center">
-              <button
-                type="button"
-                onClick={openLocationModal}
-                className={`flex h-12 w-full items-center justify-between gap-2 rounded-xl border px-3.5 text-start text-xs font-semibold transition sm:text-sm ${
+              <Search className="pointer-events-none absolute top-1/2 start-3.5 size-4 -translate-y-1/2 text-[#2563eb]" />
+              <Input
+                id="exactStreet"
+                name="exactStreet"
+                type="text"
+                dir={dir}
+                autoComplete="off"
+                placeholder={ui.streetSearchPlaceholder}
+                value={form.exactStreet ?? ''}
+                onFocus={() => {
+                  if (inlineSuggestions.length > 0) setInlineDropdownOpen(true)
+                }}
+                onChange={(e) => handleInlineStreetChange(e.target.value)}
+                className={`${subtleInputClass} ps-10 pe-16 ${
                   fieldErrors.exactStreet
                     ? 'border-2 border-red-500 bg-red-50/20'
-                    : 'border-slate-200 bg-white hover:border-[#2563eb]'
+                    : 'border-slate-200 bg-white'
                 }`}
-              >
-                <span className="flex min-w-0 items-center gap-2.5">
-                  <Search className="size-4 shrink-0 text-[#2563eb]" />
-                  <span
-                    className={`truncate ${
-                      form.exactStreet
-                        ? 'text-[#0a1122]'
-                        : 'font-normal text-slate-400'
-                    }`}
-                  >
-                    {form.exactStreet || ui.pickOnMapPlaceholder}
-                  </span>
-                </span>
+              />
 
-                <span className="flex shrink-0 items-center gap-1">
-                  {form.exactStreet && (
-                    <span
-                      role="button"
-                      tabIndex={0}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        handleClearStreetLocation()
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.stopPropagation()
-                          handleClearStreetLocation()
-                        }
-                      }}
-                      className="rounded-full p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
-                    >
-                      <X className="size-4" />
-                    </span>
-                  )}
-                  <MapPin className="size-4 shrink-0 text-[#ea580c]" />
-                </span>
-              </button>
+              <div className="absolute top-1/2 end-2 flex -translate-y-1/2 items-center gap-1">
+                {form.exactStreet && (
+                  <button
+                    type="button"
+                    onClick={handleClearStreetLocation}
+                    className="rounded-full p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                  >
+                    <X className="size-4" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={openLocationModal}
+                  title={ui.openMapBtnTitle}
+                  className="flex size-8 items-center justify-center rounded-lg bg-orange-50 text-[#ea580c] transition hover:bg-orange-100"
+                >
+                  <MapPin className="size-4" />
+                </button>
+              </div>
             </div>
+
+            {/* قائمة اقتراحات الشارع الخارجية (نفس أناقة النافذة) */}
+            {inlineDropdownOpen && (
+              <div className="absolute top-[78px] start-0 z-50 max-h-64 w-full overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xl">
+                {inlineSearching ? (
+                  <div className="flex items-center justify-center gap-2 py-5 text-xs font-semibold text-slate-500">
+                    <Loader2 className="size-4 animate-spin text-[#2563eb]" />
+                    <span>{ui.searching}</span>
+                  </div>
+                ) : inlineSuggestions.length > 0 ? (
+                  inlineSuggestions.map((item) => (
+                    <button
+                      key={item.placeId}
+                      type="button"
+                      onClick={() => handleSelectInlineSuggestion(item)}
+                      className="flex w-full items-start gap-2.5 rounded-xl px-3 py-2.5 text-start transition hover:bg-blue-50/70"
+                    >
+                      <MapPin className="mt-0.5 size-4 shrink-0 text-[#2563eb]" />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-sm font-bold text-[#0a1122]">
+                          {item.mainText}
+                        </div>
+                        {item.secondaryText && (
+                          <div className="truncate text-xs font-medium text-slate-500">
+                            {item.secondaryText}
+                          </div>
+                        )}
+                      </div>
+                    </button>
+                  ))
+                ) : (
+                  <div className="py-5 text-center text-xs font-medium text-slate-400">
+                    {ui.noResults}
+                  </div>
+                )}
+              </div>
+            )}
 
             {fieldErrors.exactStreet && (
               <p className="mt-1 text-start text-xs font-extrabold text-red-600">
@@ -911,9 +1114,12 @@ export function LocationSection({
           <div className="flex flex-col gap-2">
             <Label
               htmlFor="houseNumber"
-              className="text-start text-xs font-extrabold text-[#0a1122]"
+              className="flex items-center justify-between text-start text-xs font-extrabold text-[#0a1122]"
             >
-              {locT.houseNoLabel}
+              <span>{locT.houseNoLabel}</span>
+              {houseGeocoding && (
+                <Loader2 className="size-3 animate-spin text-[#2563eb]" />
+              )}
             </Label>
             <Input
               id="houseNumber"
@@ -922,15 +1128,15 @@ export function LocationSection({
               dir="ltr"
               placeholder={mapUiT.shortHousePlaceholder}
               value={form.houseNumber ?? ''}
-              onChange={(e) => update('houseNumber', e.target.value)}
+              onChange={(e) => handleHouseNumberChange(e.target.value)}
               className={`${subtleInputClass} border-slate-200 bg-white`}
             />
           </div>
         </div>
 
-        {/* خريطة المعاينة الخارجية (بحجم تفاصيل الوحدة + زوم 16.2 + تحريك بإصبعين) */}
-        {hasConfirmedLocation && (
-          <div className="overflow-hidden rounded-2xl border border-emerald-200 bg-emerald-50/35 shadow-2xs">
+        {/* خريطة المعاينة الخارجية (z-10 isolate لمنع أي تداخل مع القوائم المنسدلة فوقها) */}
+        {showInlineMap && (
+          <div className="relative z-10 isolate overflow-hidden rounded-2xl border border-emerald-200 bg-emerald-50/35 shadow-2xs">
             <div
               dir="ltr"
               className="relative h-[280px] w-full overflow-hidden bg-slate-100 sm:h-[340px]"
@@ -941,12 +1147,15 @@ export function LocationSection({
             <div className="flex flex-wrap items-center justify-between gap-3 p-3.5">
               <div className="min-w-0 flex-1 space-y-0.5">
                 <p className="truncate text-xs font-extrabold text-[#0a1122] sm:text-sm">
-                  {form.exactStreet}
-                  {form.houseNumber ? ` ${form.houseNumber}` : ''}
+                  {form.exactStreet
+                    ? `${form.exactStreet}${form.houseNumber ? ` ${form.houseNumber}` : ''}`
+                    : form.locationDisplay || selectedCityObj?.nameEn || 'Georgia'}
                 </p>
-                <p className="truncate text-[11px] font-medium text-slate-500">
-                  {form.locationDisplay || 'Georgia'}
-                </p>
+                {form.exactStreet && (
+                  <p className="truncate text-[11px] font-medium text-slate-500">
+                    {form.locationDisplay || 'Georgia'}
+                  </p>
+                )}
               </div>
 
               <button

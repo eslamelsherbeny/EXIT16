@@ -134,9 +134,7 @@ const MODAL_COPY: Record<
   LocaleCode,
   {
     cityLabel: string
-    streetSearchPlaceholder: string
-    openMapBtnTitle: string
-    pickOnMapInlineBtn: string
+    pickOnMapPlaceholder: string
     changeLocationBtn: string
     modalTitle: string
     searchPlaceholder: string
@@ -155,9 +153,7 @@ const MODAL_COPY: Record<
 > = {
   ar: {
     cityLabel: 'المدينة',
-    streetSearchPlaceholder: 'اكتب اسم الشارع أو الصقه هنا...',
-    openMapBtnTitle: 'تحديد على الخريطة',
-    pickOnMapInlineBtn: 'أو حدد الموقع مباشرة على الخريطة',
+    pickOnMapPlaceholder: 'اضغط للبحث عن الشارع وتحديد الموقع على الخريطة...',
     changeLocationBtn: 'تعديل على الخريطة',
     modalTitle: 'حدد موقع الوحدة بدقة',
     searchPlaceholder: 'ابحث باسم الشارع أو رقم العمارة...',
@@ -178,9 +174,7 @@ const MODAL_COPY: Record<
   },
   en: {
     cityLabel: 'City',
-    streetSearchPlaceholder: 'Type or paste street name...',
-    openMapBtnTitle: 'Pin on map',
-    pickOnMapInlineBtn: 'Or pin location directly on the map',
+    pickOnMapPlaceholder: 'Tap to search street & pin exact location on map...',
     changeLocationBtn: 'Adjust on map',
     modalTitle: 'Pin Exact Property Location',
     searchPlaceholder: 'Search street name or building number...',
@@ -201,9 +195,7 @@ const MODAL_COPY: Record<
   },
   ru: {
     cityLabel: 'Город',
-    streetSearchPlaceholder: 'Введите или вставьте улицу...',
-    openMapBtnTitle: 'Указать на карте',
-    pickOnMapInlineBtn: 'Или укажите точку прямо на карте',
+    pickOnMapPlaceholder: 'Нажмите, чтобы найти улицу и указать точку на карте...',
     changeLocationBtn: 'Изменить на карте',
     modalTitle: 'Укажите точное расположение',
     searchPlaceholder: 'Поиск улицы или номера дома...',
@@ -224,9 +216,7 @@ const MODAL_COPY: Record<
   },
   ka: {
     cityLabel: 'ქალაქი',
-    streetSearchPlaceholder: 'ჩაწერეთ ან ჩასვით ქუჩის სახელი...',
-    openMapBtnTitle: 'რუკაზე მონიშვნა',
-    pickOnMapInlineBtn: 'ან მონიშნეთ მდებარეობა პირდაპირ რუკაზე',
+    pickOnMapPlaceholder: 'დააჭირეთ ქუჩის მოსაძებნად და რუკაზე მოსანიშნად...',
     changeLocationBtn: 'შეცვლა რუკაზე',
     modalTitle: 'მიუთითეთ ზუსტი მდებარეობა',
     searchPlaceholder: 'მოძებნეთ ქუჩა ან შენობის ნომერი...',
@@ -275,18 +265,8 @@ export function LocationSection({
   const [cities, setCities] = useState<GeorgiaCityItem[]>([])
   const [selectedCitySlug, setSelectedCitySlug] = useState<string>('')
   const [modalOpen, setModalOpen] = useState(false)
-
-  // بحث الشارع المباشر من بره
-  const [inlineSuggestions, setInlineSuggestions] = useState<
-    GoogleAutocompleteSuggestion[]
-  >([])
-  const [inlineDropdownOpen, setInlineDropdownOpen] = useState(false)
-  const [inlineSearching, setInlineSearching] = useState(false)
   const [houseGeocoding, setHouseGeocoding] = useState(false)
-  const inlineStreetWrapRef = useRef<HTMLDivElement | null>(null)
-  const inlineSearchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const houseGeocodeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const inlineSessionTokenRef = useRef<string>(makeSessionToken())
 
   // حالات النافذة المنبثقة
   const [mapStyleMode, setMapStyleMode] =
@@ -343,20 +323,6 @@ export function LocationSection({
   }, [])
 
   useEffect(() => {
-    if (!inlineDropdownOpen) return
-    const handleOutside = (e: MouseEvent) => {
-      if (
-        inlineStreetWrapRef.current &&
-        !inlineStreetWrapRef.current.contains(e.target as Node)
-      ) {
-        setInlineDropdownOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handleOutside)
-    return () => document.removeEventListener('mousedown', handleOutside)
-  }, [inlineDropdownOpen])
-
-  useEffect(() => {
     if (!styleMenuOpen) return
     const handleOutside = (e: MouseEvent) => {
       if (
@@ -406,8 +372,6 @@ export function LocationSection({
   )
 
   const handleSelectCity = (city: GeorgiaCityItem | null) => {
-    setInlineDropdownOpen(false)
-    setInlineSuggestions([])
     if (!city) {
       setSelectedCitySlug('')
       update('location', '')
@@ -430,8 +394,6 @@ export function LocationSection({
   }
 
   const handleClearStreetLocation = () => {
-    setInlineDropdownOpen(false)
-    setInlineSuggestions([])
     update('exactStreet', '')
     update('houseNumber', '')
     update('nearbyPlacesJson', '')
@@ -445,69 +407,6 @@ export function LocationSection({
       update('locationDisplay', '')
       update('lat', '')
       update('lng', '')
-    }
-  }
-
-  // البحث المباشر من أول حرف واحد
-  const handleInlineStreetChange = (val: string) => {
-    update('exactStreet', val)
-    if (inlineSearchTimerRef.current) clearTimeout(inlineSearchTimerRef.current)
-
-    const trimmed = val.trim()
-    if (trimmed.length < 1) {
-      setInlineSuggestions([])
-      setInlineDropdownOpen(false)
-      return
-    }
-
-    setInlineDropdownOpen(true)
-    setInlineSearching(true)
-
-    inlineSearchTimerRef.current = setTimeout(async () => {
-      const res = await googlePlacesAutocompleteAction({
-        input: trimmed,
-        cityLat: selectedCityObj?.lat ?? (Number(form.lat) || 41.7151),
-        cityLng: selectedCityObj?.lng ?? (Number(form.lng) || 44.8271),
-        locale: activeLocale,
-        sessionToken: inlineSessionTokenRef.current,
-      })
-      setInlineSearching(false)
-      setInlineSuggestions(res.suggestions || [])
-    }, 260)
-  }
-
-  const handleSelectInlineSuggestion = async (
-    item: GoogleAutocompleteSuggestion
-  ) => {
-    setInlineDropdownOpen(false)
-    const res = await googlePlaceDetailsAction({
-      placeId: item.placeId,
-      locale: activeLocale,
-      sessionToken: inlineSessionTokenRef.current,
-    })
-    inlineSessionTokenRef.current = makeSessionToken()
-
-    if (res.location) {
-      const loc = res.location
-      update('lat', String(loc.lat.toFixed(6)))
-      update('lng', String(loc.lng.toFixed(6)))
-      update('exactStreet', loc.street || item.mainText)
-      if (loc.houseNumber) update('houseNumber', loc.houseNumber)
-      if (loc.areaId) update('location', loc.areaId)
-      if (loc.displayLabel) update('locationDisplay', loc.displayLabel)
-      matchAndSelectCity(loc.city, loc.displayLabel)
-
-      googleFetchNearbyPlacesAction({
-        lat: loc.lat,
-        lng: loc.lng,
-        radiusMeters: 2000,
-      })
-        .then((nearbyRes) => {
-          if (Array.isArray(nearbyRes.places) && nearbyRes.places.length > 0) {
-            update('nearbyPlacesJson', JSON.stringify(nearbyRes.places))
-          }
-        })
-        .catch(() => {})
     }
   }
 
@@ -562,7 +461,6 @@ export function LocationSection({
   }
 
   const openLocationModal = useCallback(() => {
-    setInlineDropdownOpen(false)
     sessionTokenRef.current = makeSessionToken()
     const savedLat = Number(form.lat)
     const savedLng = Number(form.lng)
@@ -884,7 +782,6 @@ export function LocationSection({
     }
   }, [confirmedLat, confirmedLng, hasValidCoords, hasStreetSelected])
 
-  // البحث داخل النافذة المنبثقة من أول حرف واحد
   const handleQueryChange = (val: string) => {
     setQuery(val)
     setGpsError('')
@@ -1007,10 +904,10 @@ export function LocationSection({
       </div>
 
       <div className="mt-5 space-y-4">
-        {/* 1. اختيار المدينة */}
+        {/* 1. اختيار المدينة (z-[15] فوق الخريطة وتحت الهيدر وشريط التبويبات) */}
         <div
           id="field-wrap-location"
-          className="relative z-40 flex flex-col gap-2"
+          className="relative z-[15] flex flex-col gap-2"
         >
           <div className="flex items-center justify-between gap-2">
             <Label className="text-start text-xs font-extrabold text-[#0a1122]">
@@ -1040,107 +937,61 @@ export function LocationSection({
           )}
         </div>
 
-        {/* 2. الشارع (بحث من أول حرف + زرار واضح للتحديد على الخريطة) + رقم المبنى */}
-        <div className="relative z-30 grid grid-cols-1 items-start gap-4 sm:grid-cols-3">
+        {/* 2. الشارع (يفتح نافذة الخريطة والبحث مباشرة + زرار X للمسح) + رقم المبنى */}
+        <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-3">
           <div
             id="field-wrap-exactStreet"
-            ref={inlineStreetWrapRef}
-            className="relative flex flex-col gap-2 sm:col-span-2"
+            className="flex flex-col gap-2 sm:col-span-2"
           >
-            <Label
-              htmlFor="exactStreet"
-              className="text-start text-xs font-extrabold text-[#0a1122]"
-            >
+            <Label className="text-start text-xs font-extrabold text-[#0a1122]">
               <RequiredLabel>{locT.streetLabel}</RequiredLabel>
             </Label>
 
-            <div className="relative flex items-center">
-              <Search className="pointer-events-none absolute top-1/2 start-3.5 size-4 -translate-y-1/2 text-[#2563eb]" />
-              <Input
-                id="exactStreet"
-                name="exactStreet"
-                type="text"
-                dir={dir}
-                autoComplete="off"
-                placeholder={ui.streetSearchPlaceholder}
-                value={form.exactStreet ?? ''}
-                onFocus={() => {
-                  if (inlineSuggestions.length > 0) setInlineDropdownOpen(true)
-                }}
-                onChange={(e) => handleInlineStreetChange(e.target.value)}
-                className={`${subtleInputClass} ps-10 pe-16 ${
-                  fieldErrors.exactStreet
-                    ? 'border-2 border-red-500 bg-red-50/20'
-                    : 'border-slate-200 bg-white'
-                }`}
-              />
-
-              <div className="absolute top-1/2 end-2 flex -translate-y-1/2 items-center gap-1">
-                {form.exactStreet && (
-                  <button
-                    type="button"
-                    onClick={handleClearStreetLocation}
-                    className="rounded-full p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
-                  >
-                    <X className="size-4" />
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={openLocationModal}
-                  title={ui.openMapBtnTitle}
-                  className="flex size-8 items-center justify-center rounded-lg bg-orange-50 text-[#ea580c] transition hover:bg-orange-100"
-                >
-                  <MapPin className="size-4" />
-                </button>
-              </div>
-            </div>
-
-            {/* زرار واضح تحت حقل الشارع مباشرة لفتح الخريطة بدون سكرول */}
             <button
               type="button"
               onClick={openLocationModal}
-              className="inline-flex w-fit items-center gap-1.5 text-xs font-extrabold text-[#2563eb] transition hover:text-blue-700 hover:underline"
+              className={`flex h-12 w-full items-center justify-between gap-2 rounded-xl border px-3.5 text-start text-xs font-semibold transition sm:text-sm ${
+                fieldErrors.exactStreet
+                  ? 'border-2 border-red-500 bg-red-50/20'
+                  : 'border-slate-200 bg-white hover:border-[#2563eb]'
+              }`}
             >
-              <MapPin className="size-3.5 shrink-0 text-[#ea580c]" />
-              <span>{ui.pickOnMapInlineBtn}</span>
-            </button>
+              <span className="flex min-w-0 items-center gap-2.5">
+                <Search className="size-4 shrink-0 text-[#2563eb]" />
+                <span
+                  className={`truncate ${
+                    form.exactStreet
+                      ? 'text-[#0a1122]'
+                      : 'font-normal text-slate-400'
+                  }`}
+                >
+                  {form.exactStreet || ui.pickOnMapPlaceholder}
+                </span>
+              </span>
 
-            {inlineDropdownOpen && (
-              <div className="absolute top-[78px] start-0 z-50 max-h-64 w-full overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xl">
-                {inlineSearching ? (
-                  <div className="flex items-center justify-center gap-2 py-5 text-xs font-semibold text-slate-500">
-                    <Loader2 className="size-4 animate-spin text-[#2563eb]" />
-                    <span>{ui.searching}</span>
-                  </div>
-                ) : inlineSuggestions.length > 0 ? (
-                  inlineSuggestions.map((item) => (
-                    <button
-                      key={item.placeId}
-                      type="button"
-                      onClick={() => handleSelectInlineSuggestion(item)}
-                      className="flex w-full items-start gap-2.5 rounded-xl px-3 py-2.5 text-start transition hover:bg-blue-50/70"
-                    >
-                      <MapPin className="mt-0.5 size-4 shrink-0 text-[#2563eb]" />
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-sm font-bold text-[#0a1122]">
-                          {item.mainText}
-                        </div>
-                        {item.secondaryText && (
-                          <div className="truncate text-xs font-medium text-slate-500">
-                            {item.secondaryText}
-                          </div>
-                        )}
-                      </div>
-                    </button>
-                  ))
-                ) : (
-                  <div className="py-5 text-center text-xs font-medium text-slate-400">
-                    {ui.noResults}
-                  </div>
+              <span className="flex shrink-0 items-center gap-1">
+                {form.exactStreet && (
+                  <span
+                    role="button"
+                    tabIndex={0}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      handleClearStreetLocation()
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.stopPropagation()
+                        handleClearStreetLocation()
+                      }
+                    }}
+                    className="rounded-full p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                  >
+                    <X className="size-4" />
+                  </span>
                 )}
-              </div>
-            )}
+                <MapPin className="size-4 shrink-0 text-[#ea580c]" />
+              </span>
+            </button>
 
             {fieldErrors.exactStreet && (
               <p className="mt-1 text-start text-xs font-extrabold text-red-600">
@@ -1172,9 +1023,9 @@ export function LocationSection({
           </div>
         </div>
 
-        {/* خريطة المعاينة الخارجية */}
+        {/* خريطة المعاينة الخارجية (z-0 isolate لمنع أي تداخل مع القوائم أو الهيدر) */}
         {showInlineMap && (
-          <div className="relative z-10 isolate overflow-hidden rounded-2xl border border-emerald-200 bg-emerald-50/35 shadow-2xs">
+          <div className="relative z-0 isolate overflow-hidden rounded-2xl border border-emerald-200 bg-emerald-50/35 shadow-2xs">
             <div
               dir="ltr"
               className="relative h-[280px] w-full overflow-hidden bg-slate-100 sm:h-[340px]"

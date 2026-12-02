@@ -506,6 +506,11 @@ export default function PropertyDetailsPage() {
           ? Number(meta.lng)
           : null
 
+    const cachedNearbyPlaces =
+      Array.isArray(meta.nearby_places) && meta.nearby_places.length > 0
+        ? meta.nearby_places
+        : null
+
     return {
       id: String(row.id),
       isOwner,
@@ -522,7 +527,7 @@ export default function PropertyDetailsPage() {
       cadastralCode: visibleCadastral,
       savedLat: Number.isFinite(savedLat) ? savedLat : null,
       savedLng: Number.isFinite(savedLng) ? savedLng : null,
-      cachedNearbyPlaces: null,
+      cachedNearbyPlaces,
       videoUrl: row.video_url || meta.video_url || '',
       tour3dUrl: row.tour_3d_url || meta.tour_3d_url || '',
       allowOnlineViewing: Boolean(
@@ -692,7 +697,7 @@ export default function PropertyDetailsPage() {
           houseNumber={computedUnit.houseNumber}
           savedLat={computedUnit.savedLat}
           savedLng={computedUnit.savedLng}
-          cachedPlaces={null}
+          cachedPlaces={computedUnit.cachedNearbyPlaces}
           t={t}
           locale={locale}
         />

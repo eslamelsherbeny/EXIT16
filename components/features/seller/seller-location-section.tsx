@@ -27,6 +27,7 @@ import GeorgiaCityCombobox, {
 } from '@/components/shared/georgia-city-combobox'
 import {
   googleFetchNearbyPlacesAction,
+  googleGeocodeAddressAction,
   googlePlaceDetailsAction,
   googlePlacesAutocompleteAction,
   googleReverseGeocodeAction,
@@ -268,7 +269,6 @@ export function LocationSection({
   const [houseGeocoding, setHouseGeocoding] = useState(false)
   const houseGeocodeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  // حالات النافذة المنبثقة
   const [mapStyleMode, setMapStyleMode] =
     useState<GeorgiaMapThemeMode>('realistic')
   const [styleMenuOpen, setStyleMenuOpen] = useState(false)
@@ -410,6 +410,7 @@ export function LocationSection({
     }
   }
 
+  // تحديد إحداثيات المبنى بدقة عالية عبر Google Geocoding API في طلب واحد مباشر
   const handleHouseNumberChange = (val: string) => {
     update('houseNumber', val)
     if (houseGeocodeTimerRef.current) clearTimeout(houseGeocodeTimerRef.current)
@@ -422,42 +423,26 @@ export function LocationSection({
       setHouseGeocoding(true)
       try {
         const cityCtx = selectedCityObj?.nameEn || 'Tbilisi'
-        const searchStr = houseClean
-          ? `${streetClean} ${houseClean}, ${cityCtx}`
-          : `${streetClean}, ${cityCtx}`
-
-        const token = makeSessionToken()
-        const autoRes = await googlePlacesAutocompleteAction({
-          input: searchStr,
-          cityLat: selectedCityObj?.lat ?? (Number(form.lat) || 41.7151),
-          cityLng: selectedCityObj?.lng ?? (Number(form.lng) || 44.8271),
-          locale: activeLocale,
-          sessionToken: token,
+        const res = await googleGeocodeAddressAction({
+          street: streetClean,
+          houseNumber: houseClean,
+          city: cityCtx,
         })
-
-        const firstMatch = autoRes.suggestions?.[0]
-        if (firstMatch?.placeId) {
-          const detRes = await googlePlaceDetailsAction({
-            placeId: firstMatch.placeId,
-            locale: activeLocale,
-            sessionToken: token,
-          })
-          if (
-            detRes.location &&
-            isPointInsideGeorgia(detRes.location.lat, detRes.location.lng)
-          ) {
-            update('lat', String(detRes.location.lat.toFixed(6)))
-            update('lng', String(detRes.location.lng.toFixed(6)))
-            if (detRes.location.areaId) update('location', detRes.location.areaId)
-            if (detRes.location.displayLabel) {
-              update('locationDisplay', detRes.location.displayLabel)
-            }
+        if (
+          res.location &&
+          isPointInsideGeorgia(res.location.lat, res.location.lng)
+        ) {
+          update('lat', String(res.location.lat.toFixed(6)))
+          update('lng', String(res.location.lng.toFixed(6)))
+          if (res.location.areaId) update('location', res.location.areaId)
+          if (res.location.displayLabel) {
+            update('locationDisplay', res.location.displayLabel)
           }
         }
       } finally {
         setHouseGeocoding(false)
       }
-    }, 550)
+    }, 500)
   }
 
   const openLocationModal = useCallback(() => {
@@ -904,7 +889,7 @@ export function LocationSection({
       </div>
 
       <div className="mt-5 space-y-4">
-        {/* 1. اختيار المدينة (z-[15] فوق الخريطة وتحت الهيدر وشريط التبويبات) */}
+        {/* 1. اختيار المدينة */}
         <div
           id="field-wrap-location"
           className="relative z-[15] flex flex-col gap-2"
@@ -937,7 +922,7 @@ export function LocationSection({
           )}
         </div>
 
-        {/* 2. الشارع (يفتح نافذة الخريطة والبحث مباشرة + زرار X للمسح) + رقم المبنى */}
+        {/* 2. الشارع + رقم المبنى */}
         <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-3">
           <div
             id="field-wrap-exactStreet"
@@ -1023,7 +1008,7 @@ export function LocationSection({
           </div>
         </div>
 
-        {/* خريطة المعاينة الخارجية (z-0 isolate لمنع أي تداخل مع القوائم أو الهيدر) */}
+        {/* خريطة المعاينة الخارجية */}
         {showInlineMap && (
           <div className="relative z-0 isolate overflow-hidden rounded-2xl border border-emerald-200 bg-emerald-50/35 shadow-2xs">
             <div

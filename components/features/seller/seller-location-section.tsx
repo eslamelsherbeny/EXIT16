@@ -5,9 +5,6 @@ import {
   Camera,
   Check,
   CheckCircle2,
-  Circle,
-  Contrast,
-  Globe,
   Layers,
   Loader2,
   Lock,
@@ -16,7 +13,6 @@ import {
   Mountain,
   Navigation,
   Search,
-  Sparkles,
   X,
 } from 'lucide-react'
 import { Input } from '@/components/ui/input'
@@ -52,23 +48,12 @@ const GEORGIA_MAX_BOUNDS: [[number, number], [number, number]] = [
 
 const MAP_STYLE_ITEMS: Array<{
   id: GeorgiaMapThemeMode
-  styleKey:
-    | 'streets'
-    | 'sivrce'
-    | 'realistic'
-    | 'photoreal'
-    | 'hybrid'
-    | 'minimal'
-    | 'contrast'
+  styleKey: 'realistic' | 'photoreal' | 'streets'
   icon: any
 }> = [
-  { id: 'streets', styleKey: 'streets', icon: MapIcon },
-  { id: 'sivrce', styleKey: 'sivrce', icon: Globe },
   { id: 'realistic', styleKey: 'realistic', icon: Mountain },
   { id: 'photoreal', styleKey: 'photoreal', icon: Camera },
-  { id: 'hybrid', styleKey: 'hybrid', icon: Sparkles },
-  { id: 'minimal', styleKey: 'minimal', icon: Circle },
-  { id: 'contrast', styleKey: 'contrast', icon: Contrast },
+  { id: 'streets', styleKey: 'streets', icon: MapIcon },
 ]
 
 function isPointInsideGeorgia(lat: number, lng: number): boolean {
@@ -391,7 +376,6 @@ export function LocationSection({
     }
   }, [modalOpen])
 
-  // تشغيل خريطة MapLibre 3D داخل النافذة بزوم قريب يظهر أرقام المباني بوضوح
   useEffect(() => {
     if (!modalOpen) return
     let mounted = true
@@ -451,7 +435,6 @@ export function LocationSection({
           if (curMode !== 'photoreal' && curMode !== 'satellite') {
             highlight3DBuildingAtCoordinates(map, lng, lat)
           }
-          // تقريب الزوم تلقائياً لو المستخدم بعيد عشان يشوف أرقام العمارات
           if (map.getZoom() < 17.5) {
             map.easeTo({ center: [lng, lat], zoom: 18.0, duration: 400 })
           }
@@ -544,7 +527,6 @@ export function LocationSection({
     }
   }
 
-  // خريطة المعاينة المصغرة الثابتة بره
   const confirmedLat = Number(form.lat)
   const confirmedLng = Number(form.lng)
   const hasConfirmedLocation = Boolean(
@@ -645,7 +627,6 @@ export function LocationSection({
 
       if (markerRef.current && mapRef.current) {
         markerRef.current.setLngLat([res.location.lng, res.location.lat])
-        // زوم 18.2 عشان أرقام المباني والعمارات تظهر بوضوح
         mapRef.current.flyTo({
           center: [res.location.lng, res.location.lat],
           zoom: 18.2,
@@ -724,7 +705,6 @@ export function LocationSection({
       </div>
 
       <div className="mt-5 space-y-4">
-        {/* 1. اختيار المدينة */}
         <div id="field-wrap-location" className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-2">
             <Label className="text-start text-xs font-extrabold text-[#0a1122]">
@@ -754,7 +734,6 @@ export function LocationSection({
           )}
         </div>
 
-        {/* 2. الشارع + رقم المبنى */}
         <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-3">
           <div
             id="field-wrap-exactStreet"
@@ -815,7 +794,6 @@ export function LocationSection({
           </div>
         </div>
 
-        {/* بطاقة معاينة الموقع المؤكد + خريطة مصغرة 3D ثابتة */}
         {hasConfirmedLocation && (
           <div className="overflow-hidden rounded-2xl border border-emerald-200 bg-emerald-50/35 shadow-2xs">
             <div
@@ -851,7 +829,6 @@ export function LocationSection({
           </div>
         )}
 
-        {/* 3. المشروع والمطور */}
         {(isExitDeal || isDirectSale) && (
           <div className="grid grid-cols-1 items-start gap-4 rounded-2xl border border-slate-100 bg-slate-50/50 p-4 sm:grid-cols-2">
             <div id="field-wrap-project" className="flex flex-col gap-2">
@@ -903,7 +880,6 @@ export function LocationSection({
           </div>
         )}
 
-        {/* 4. الكود العقاري (Cadastral Code) */}
         <div className="space-y-2.5">
           <div className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -968,11 +944,9 @@ export function LocationSection({
         </div>
       </div>
 
-      {/* نافذة البحث والخريطة (Full-Screen Uber Style على الموبايل عشان الخريطة تاخد أكبر مساحة) */}
       {modalOpen && (
         <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/55 sm:p-4 sm:backdrop-blur-[2px]">
           <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-white shadow-2xl sm:h-[88vh] sm:max-w-3xl sm:rounded-3xl">
-            {/* هيدر مدمج + شريط البحث */}
             <div className="relative z-20 border-b border-slate-100 bg-white px-3 py-2.5 sm:px-5 sm:py-3">
               <div className="mb-2 flex items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -1055,11 +1029,9 @@ export function LocationSection({
               )}
             </div>
 
-            {/* الخريطة التفاعلية 3D (واخدة أغلب مساحة الشاشة) */}
             <div dir="ltr" className="relative flex-1 bg-slate-100">
               <div ref={mapContainerRef} className="h-full w-full" />
 
-              {/* شريط إرشادي خفيف */}
               <div
                 dir={dir}
                 className="pointer-events-none absolute top-2.5 inset-x-3 flex justify-center"
@@ -1070,7 +1042,6 @@ export function LocationSection({
                 </div>
               </div>
 
-              {/* أدوات 3D وتبديل أشكال الخريطة */}
               <div
                 ref={styleMenuRef}
                 className="absolute bottom-24 right-2.5 z-10 flex items-center"
@@ -1078,7 +1049,7 @@ export function LocationSection({
                 {styleMenuOpen && (
                   <div
                     dir={dir}
-                    className="absolute bottom-12 right-0 z-30 grid w-[240px] grid-cols-2 gap-1.5 rounded-2xl border border-slate-200/90 bg-white/95 p-2 shadow-xl backdrop-blur-md"
+                    className="absolute bottom-12 right-0 z-30 flex w-[170px] flex-col gap-1 rounded-2xl border border-slate-200/90 bg-white/95 p-2 shadow-xl backdrop-blur-md"
                   >
                     {MAP_STYLE_ITEMS.map((opt) => {
                       const active = mapStyleMode === opt.id
@@ -1090,7 +1061,7 @@ export function LocationSection({
                           key={opt.id}
                           type="button"
                           onClick={() => handleSelectMapStyle(opt.id)}
-                          className={`flex items-center gap-2 rounded-xl px-2.5 py-2 text-start text-xs font-extrabold transition ${
+                          className={`flex items-center gap-2 rounded-xl px-3 py-2 text-start text-xs font-extrabold transition ${
                             active
                               ? 'bg-[#2563eb] text-white shadow-2xs'
                               : 'text-slate-700 hover:bg-slate-100'
@@ -1136,7 +1107,6 @@ export function LocationSection({
               </div>
             </div>
 
-            {/* فوتر مدمج ونظيف */}
             <div className="border-t border-slate-100 bg-white px-3.5 py-3 sm:px-5 sm:py-3.5">
               <div className="mb-2.5 flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2">
                 <div className="min-w-0 flex-1">

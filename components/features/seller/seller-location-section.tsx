@@ -2,13 +2,21 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  Camera,
   Check,
   CheckCircle2,
+  Circle,
+  Contrast,
+  Globe,
+  Layers,
   Loader2,
   Lock,
+  Map as MapIcon,
   MapPin,
+  Mountain,
   Navigation,
   Search,
+  Sparkles,
   X,
 } from 'lucide-react'
 import { Input } from '@/components/ui/input'
@@ -24,7 +32,13 @@ import {
   type GoogleAutocompleteSuggestion,
   type GoogleResolvedLocation,
 } from '@/actions/google-places-actions'
-import { mapDetectedAddressToGeorgiaAreaId } from '@/lib/georgia-uber-search'
+import {
+  apply3DBuildingsToMap,
+  getReliableGeorgiaMapStyle,
+  highlight3DBuildingAtCoordinates,
+  mapDetectedAddressToGeorgiaAreaId,
+  type GeorgiaMapThemeMode,
+} from '@/lib/georgia-uber-search'
 import { useTranslation, type LocaleCode } from '@/lib/i18n'
 import { getSellerFormTranslations } from './seller-i18n'
 import { RequiredLabel } from './seller-shared'
@@ -34,6 +48,27 @@ export { mapDetectedAddressToGeorgiaAreaId }
 const GEORGIA_MAX_BOUNDS: [[number, number], [number, number]] = [
   [39.8, 40.9],
   [46.9, 43.7],
+]
+
+const MAP_STYLE_ITEMS: Array<{
+  id: GeorgiaMapThemeMode
+  styleKey:
+    | 'streets'
+    | 'sivrce'
+    | 'realistic'
+    | 'photoreal'
+    | 'hybrid'
+    | 'minimal'
+    | 'contrast'
+  icon: any
+}> = [
+  { id: 'streets', styleKey: 'streets', icon: MapIcon },
+  { id: 'sivrce', styleKey: 'sivrce', icon: Globe },
+  { id: 'realistic', styleKey: 'realistic', icon: Mountain },
+  { id: 'photoreal', styleKey: 'photoreal', icon: Camera },
+  { id: 'hybrid', styleKey: 'hybrid', icon: Sparkles },
+  { id: 'minimal', styleKey: 'minimal', icon: Circle },
+  { id: 'contrast', styleKey: 'contrast', icon: Contrast },
 ]
 
 function isPointInsideGeorgia(lat: number, lng: number): boolean {
@@ -104,73 +139,73 @@ const MODAL_COPY: Record<
     dragHint: string
     selectedAddress: string
     locating: string
-    amenitiesSavedBadge: string
     autoDetectedBadge: string
+    tapMapToEdit: string
   }
 > = {
   ar: {
     cityLabel: 'المدينة',
     pickOnMapPlaceholder: 'اضغط للبحث عن الشارع وتحديد الموقع على الخريطة...',
-    changeLocationBtn: 'تغيير الموقع على الخريطة',
+    changeLocationBtn: 'تغيير الموقع',
     modalTitle: 'حدد موقع الوحدة بدقة',
     searchPlaceholder: 'اكتب اسم الشارع أو رقم العمارة أو الصق عنوان Google Maps...',
     confirmBtn: 'تأكيد الموقع',
-    confirmingBtn: 'جاري حفظ الموقع والمرافق القريبة...',
+    confirmingBtn: 'جاري تأكيد الموقع...',
     searching: 'جاري البحث...',
     noResults: 'لا توجد نتائج مطابقة',
-    dragHint: 'اسحب الدبوس أو اضغط على الخريطة لضبط مكان العمارة بالضبط',
+    dragHint: 'اسحب الدبوس أو اضغط على الخريطة لضبط مكان العمارة',
     selectedAddress: 'العنوان المحدد',
     locating: 'جاري تحديد العنوان...',
-    amenitiesSavedBadge: 'مرفق قريب محفوظ',
     autoDetectedBadge: 'الحي',
+    tapMapToEdit: 'اضغط على الخريطة للتعديل',
   },
   en: {
     cityLabel: 'City',
     pickOnMapPlaceholder: 'Tap to search street & pin exact location on map...',
-    changeLocationBtn: 'Change location on map',
+    changeLocationBtn: 'Change location',
     modalTitle: 'Pin Exact Property Location',
     searchPlaceholder: 'Type street name, building number, or paste Google Maps address...',
     confirmBtn: 'Confirm Location',
-    confirmingBtn: 'Saving location & nearby amenities...',
+    confirmingBtn: 'Confirming location...',
     searching: 'Searching...',
     noResults: 'No matching addresses found',
-    dragHint: 'Drag the pin or tap anywhere on the map to adjust the exact building',
+    dragHint: 'Drag the pin or tap anywhere on the map to adjust the building',
     selectedAddress: 'Selected Address',
     locating: 'Resolving address...',
-    amenitiesSavedBadge: 'nearby places saved',
     autoDetectedBadge: 'District',
+    tapMapToEdit: 'Tap map to edit',
   },
   ru: {
     cityLabel: 'Город',
     pickOnMapPlaceholder: 'Нажмите, чтобы найти улицу и указать точку на карте...',
-    changeLocationBtn: 'Изменить на карте',
+    changeLocationBtn: 'Изменить',
     modalTitle: 'Укажите точное расположение',
     searchPlaceholder: 'Введите улицу, номер дома или вставьте адрес из Google Maps...',
     confirmBtn: 'Подтвердить адрес',
-    confirmingBtn: 'Сохранение адреса и инфраструктуры...',
+    confirmingBtn: 'Подтверждение адреса...',
     searching: 'Поиск...',
     noResults: 'Ничего не найдено',
     dragHint: 'Перетащите маркер или нажмите на карту для точной настройки',
     selectedAddress: 'Выбранный адрес',
     locating: 'Определение адреса...',
-    amenitiesSavedBadge: 'объектов рядом сохранено',
     autoDetectedBadge: 'Район',
+    tapMapToEdit: 'Нажмите на карту для изменения',
   },
   ka: {
     cityLabel: 'ქალაქი',
     pickOnMapPlaceholder: 'დააჭირეთ ქუჩის მოსაძებნად და რუკაზე მოსანიშნად...',
-    changeLocationBtn: 'შეცვლა რუკაზე',
+    changeLocationBtn: 'შეცვლა',
     modalTitle: 'მიუთითეთ ზუსტი მდებარეობა',
     searchPlaceholder: 'ჩაწერეთ ქუჩა, ნომერი ან ჩასვით Google Maps მისამართი...',
     confirmBtn: 'მდებარეობის დადასტურება',
-    confirmingBtn: 'მდებარეობის და ობიექტების შენახვა...',
+    confirmingBtn: 'მდებარეობის დადასტურება...',
     searching: 'ძებნა...',
     noResults: 'შედეგები ვერ მოიძებნა',
     dragHint: 'გადაადგილეთ ნიშნული ან დააჭირეთ რუკაზე ზუსტი ადგილისთვის',
     selectedAddress: 'არჩეული მისამართი',
     locating: 'მისამართის განსაზღვრა...',
-    amenitiesSavedBadge: 'ობიექტი შენახულია',
     autoDetectedBadge: 'უბანი',
+    tapMapToEdit: 'შეეხეთ რუკას შესაცვლელად',
   },
 }
 
@@ -204,6 +239,18 @@ export function LocationSection({
   const [selectedCitySlug, setSelectedCitySlug] = useState<string>('')
   const [modalOpen, setModalOpen] = useState(false)
 
+  const [mapStyleMode, setMapStyleMode] =
+    useState<GeorgiaMapThemeMode>('realistic')
+  const [styleMenuOpen, setStyleMenuOpen] = useState(false)
+  const [is3dPitch, setIs3dPitch] = useState(true)
+  const is3dPitchRef = useRef(true)
+  is3dPitchRef.current = is3dPitch
+  const mapStyleModeRef = useRef<GeorgiaMapThemeMode>('realistic')
+  mapStyleModeRef.current = mapStyleMode
+
+  const isPureRasterMode =
+    mapStyleMode === 'photoreal' || mapStyleMode === 'satellite'
+
   // حالات النافذة المنبثقة (Uber-style)
   const [query, setQuery] = useState('')
   const [suggestions, setSuggestions] = useState<GoogleAutocompleteSuggestion[]>([])
@@ -211,14 +258,6 @@ export function LocationSection({
   const [isSearching, setIsSearching] = useState(false)
   const [isResolvingPin, setIsResolvingPin] = useState(false)
   const [isConfirming, setIsConfirming] = useState(false)
-  const [savedNearbyCount, setSavedNearbyCount] = useState<number>(() => {
-    try {
-      const parsed = JSON.parse(form.nearbyPlacesJson || '[]')
-      return Array.isArray(parsed) ? parsed.length : 0
-    } catch {
-      return 0
-    }
-  })
 
   const [draftLoc, setDraftLoc] = useState<GoogleResolvedLocation>({
     lat: Number(form.lat) || 41.7151,
@@ -231,10 +270,18 @@ export function LocationSection({
     displayLabel: form.locationDisplay || 'Tbilisi',
     formattedAddress: '',
   })
+  const draftLocRef = useRef<GoogleResolvedLocation>(draftLoc)
+  draftLocRef.current = draftLoc
 
   const mapContainerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<any>(null)
   const markerRef = useRef<any>(null)
+  const styleMenuRef = useRef<HTMLDivElement | null>(null)
+
+  const miniMapContainerRef = useRef<HTMLDivElement | null>(null)
+  const miniMapRef = useRef<any>(null)
+  const miniMarkerRef = useRef<any>(null)
+
   const sessionTokenRef = useRef<string>(makeSessionToken())
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -246,6 +293,21 @@ export function LocationSection({
       })
       .catch(() => {})
   }, [])
+
+  // إغلاق قائمة أشكال الخريطة عند الضغط خارجها
+  useEffect(() => {
+    if (!styleMenuOpen) return
+    const handleOutside = (e: MouseEvent) => {
+      if (
+        styleMenuRef.current &&
+        !styleMenuRef.current.contains(e.target as Node)
+      ) {
+        setStyleMenuOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleOutside)
+    return () => document.removeEventListener('mousedown', handleOutside)
+  }, [styleMenuOpen])
 
   // مزامنة المدينة المختارة مع بيانات الفورم
   useEffect(() => {
@@ -305,8 +367,10 @@ export function LocationSection({
         ? form.locationDisplay.split(',')[0].trim()
         : '',
       city: selectedCityObj?.nameEn || 'Tbilisi',
-      areaId: form.location || selectedCityObj?.defaultAreaId || 'Tbilisi - Saburtalo',
-      displayLabel: form.locationDisplay || selectedCityObj?.nameEn || 'Tbilisi',
+      areaId:
+        form.location || selectedCityObj?.defaultAreaId || 'Tbilisi - Saburtalo',
+      displayLabel:
+        form.locationDisplay || selectedCityObj?.nameEn || 'Tbilisi',
       formattedAddress: '',
     })
 
@@ -317,6 +381,7 @@ export function LocationSection({
     )
     setSuggestions([])
     setShowDropdown(false)
+    setStyleMenuOpen(false)
     setModalOpen(true)
   }, [form, selectedCityObj])
 
@@ -330,16 +395,19 @@ export function LocationSection({
     }
   }, [modalOpen])
 
-  // تشغيل خريطة MapLibre داخل النافذة
+  // تشغيل خريطة MapLibre 3D داخل النافذة
   useEffect(() => {
     if (!modalOpen) return
     let mounted = true
     let map: any = null
     let marker: any = null
 
-    const startLat = draftLoc.lat
-    const startLng = draftLoc.lng
-    const startZoom = form.exactStreet ? 16.5 : 13
+    const startLat = draftLocRef.current.lat
+    const startLng = draftLocRef.current.lng
+    const startZoom = form.exactStreet ? 17 : 13.5
+    const initialMode = mapStyleModeRef.current
+    const initialRaster =
+      initialMode === 'photoreal' || initialMode === 'satellite'
 
     loadSellerMapLibre()
       .then((maplibregl) => {
@@ -347,9 +415,11 @@ export function LocationSection({
 
         map = new maplibregl.Map({
           container: mapContainerRef.current,
-          style: 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json',
+          style: getReliableGeorgiaMapStyle(initialMode),
           center: [startLng, startLat],
           zoom: startZoom,
+          pitch: is3dPitchRef.current && !initialRaster ? 50 : 0,
+          bearing: is3dPitchRef.current && !initialRaster ? -12 : 0,
           maxBounds: GEORGIA_MAX_BOUNDS,
           attributionControl: false,
         })
@@ -366,8 +436,25 @@ export function LocationSection({
           .setLngLat([startLng, startLat])
           .addTo(map)
 
+        map.on('load', () => {
+          if (!initialRaster) {
+            apply3DBuildingsToMap(
+              map,
+              activeLocale,
+              initialMode,
+              is3dPitchRef.current
+            )
+            highlight3DBuildingAtCoordinates(map, startLng, startLat)
+          }
+          setTimeout(() => map?.resize(), 120)
+        })
+
         const resolvePin = async (lat: number, lng: number) => {
           if (!isPointInsideGeorgia(lat, lng)) return
+          const curMode = mapStyleModeRef.current
+          if (curMode !== 'photoreal' && curMode !== 'satellite') {
+            highlight3DBuildingAtCoordinates(map, lng, lat)
+          }
           setIsResolvingPin(true)
           const res = await googleReverseGeocodeAction({ lat, lng })
           setIsResolvingPin(false)
@@ -398,7 +485,6 @@ export function LocationSection({
 
         mapRef.current = map
         markerRef.current = marker
-        setTimeout(() => map?.resize(), 150)
       })
       .catch(() => {})
 
@@ -410,6 +496,106 @@ export function LocationSection({
       markerRef.current = null
     }
   }, [modalOpen])
+
+  // تبديل شكل الخريطة (Map Style) بسلاسة داخل النافذة
+  const handleSelectMapStyle = (nextMode: GeorgiaMapThemeMode) => {
+    setMapStyleMode(nextMode)
+    setStyleMenuOpen(false)
+    const map = mapRef.current
+    if (!map) return
+
+    const nextIsRaster = nextMode === 'photoreal' || nextMode === 'satellite'
+    map.setStyle(getReliableGeorgiaMapStyle(nextMode))
+    map.once('style.load', () => {
+      if (!nextIsRaster) {
+        apply3DBuildingsToMap(map, activeLocale, nextMode, is3dPitchRef.current)
+        highlight3DBuildingAtCoordinates(
+          map,
+          draftLocRef.current.lng,
+          draftLocRef.current.lat
+        )
+        map.easeTo({
+          pitch: is3dPitchRef.current ? 50 : 0,
+          bearing: is3dPitchRef.current ? -12 : 0,
+          duration: 300,
+        })
+      } else {
+        map.easeTo({ pitch: 0, bearing: 0, duration: 300 })
+      }
+    })
+  }
+
+  // تبديل وضع 3D / 2D داخل النافذة
+  const handleToggle3d = () => {
+    if (isPureRasterMode) {
+      setIs3dPitch(true)
+      handleSelectMapStyle('realistic')
+      return
+    }
+    const next = !is3dPitch
+    setIs3dPitch(next)
+    const map = mapRef.current
+    if (!map) return
+    map.easeTo({
+      pitch: next ? 50 : 0,
+      bearing: next ? -12 : 0,
+      duration: 380,
+    })
+    if (map.isStyleLoaded?.()) {
+      apply3DBuildingsToMap(map, activeLocale, mapStyleMode, next)
+    }
+  }
+
+  // خريطة المعاينة المصغرة الثابتة بره (interactive: false عشان ما تبوظش سكرول الموبايل)
+  const confirmedLat = Number(form.lat)
+  const confirmedLng = Number(form.lng)
+  const hasConfirmedLocation = Boolean(
+    form.exactStreet && isPointInsideGeorgia(confirmedLat, confirmedLng)
+  )
+
+  useEffect(() => {
+    if (!hasConfirmedLocation) return
+    let mounted = true
+    let miniMap: any = null
+    let miniMarker: any = null
+
+    loadSellerMapLibre()
+      .then((maplibregl) => {
+        if (!mounted || !miniMapContainerRef.current || !maplibregl) return
+
+        miniMap = new maplibregl.Map({
+          container: miniMapContainerRef.current,
+          style: getReliableGeorgiaMapStyle('realistic'),
+          center: [confirmedLng, confirmedLat],
+          zoom: 16.5,
+          pitch: 45,
+          bearing: -10,
+          interactive: false,
+          attributionControl: false,
+        })
+
+        miniMarker = new maplibregl.Marker({ color: '#ea580c' })
+          .setLngLat([confirmedLng, confirmedLat])
+          .addTo(miniMap)
+
+        miniMap.on('load', () => {
+          apply3DBuildingsToMap(miniMap, activeLocale, 'realistic', true)
+          highlight3DBuildingAtCoordinates(miniMap, confirmedLng, confirmedLat)
+        })
+
+        miniMapRef.current = miniMap
+        miniMarkerRef.current = miniMarker
+      })
+      .catch(() => {})
+
+    return () => {
+      mounted = false
+      if (miniMarker) miniMarker.remove()
+      if (miniMap) miniMap.remove()
+      miniMapRef.current = null
+      miniMarkerRef.current = null
+    }
+  }, [hasConfirmedLocation, confirmedLat, confirmedLng, activeLocale])
 
   // البحث الفوري عبر Google Places
   const handleQueryChange = (val: string) => {
@@ -464,9 +650,17 @@ export function LocationSection({
         markerRef.current.setLngLat([res.location.lng, res.location.lat])
         mapRef.current.flyTo({
           center: [res.location.lng, res.location.lat],
-          zoom: 17,
+          zoom: 17.5,
+          pitch: is3dPitchRef.current && !isPureRasterMode ? 50 : 0,
           duration: 650,
         })
+        if (!isPureRasterMode) {
+          highlight3DBuildingAtCoordinates(
+            mapRef.current,
+            res.location.lng,
+            res.location.lat
+          )
+        }
       }
     }
   }
@@ -474,14 +668,14 @@ export function LocationSection({
   const handleConfirmLocation = async () => {
     setIsConfirming(true)
     try {
+      // سحب المرافق القريبة بصمت في الخلفية (نطاق 2 كم) لتخزينها في Supabase
       const nearbyRes = await googleFetchNearbyPlacesAction({
         lat: draftLoc.lat,
         lng: draftLoc.lng,
-        radiusMeters: 1500,
+        radiusMeters: 2000,
       })
 
       const places = nearbyRes.places || []
-      setSavedNearbyCount(places.length)
 
       update('lat', String(draftLoc.lat.toFixed(6)))
       update('lng', String(draftLoc.lng.toFixed(6)))
@@ -491,7 +685,6 @@ export function LocationSection({
       if (draftLoc.displayLabel) update('locationDisplay', draftLoc.displayLabel)
       update('nearbyPlacesJson', JSON.stringify(places))
 
-      // تحديث المدينة المختارة تلقائياً لو جوجل رجّع مدينة مختلفة
       if (draftLoc.city && cities.length) {
         const matchedCity = cities.find(
           (c) => c.nameEn.toLowerCase() === draftLoc.city.toLowerCase()
@@ -625,33 +818,39 @@ export function LocationSection({
           </div>
         </div>
 
-        {/* بطاقة معاينة الموقع المؤكد */}
-        {form.exactStreet && form.lat && form.lng && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/40 p-3.5">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-[#007a5a]">
-                <MapPin className="size-4" />
+        {/* بطاقة معاينة الموقع المؤكد + خريطة مصغرة 3D ثابتة */}
+        {hasConfirmedLocation && (
+          <div className="overflow-hidden rounded-2xl border border-emerald-200 bg-emerald-50/35 shadow-2xs">
+            <div
+              onClick={openLocationModal}
+              className="group relative h-[165px] w-full cursor-pointer overflow-hidden bg-slate-100"
+            >
+              <div ref={miniMapContainerRef} className="h-full w-full" />
+              <div className="absolute inset-0 bg-black/0 transition group-hover:bg-black/10" />
+              <div className="absolute bottom-2.5 end-2.5 rounded-full bg-white/95 px-3 py-1 text-[11px] font-extrabold text-[#0a1122] shadow-md backdrop-blur">
+                {ui.tapMapToEdit}
               </div>
-              <div className="min-w-0">
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 p-3.5">
+              <div className="min-w-0 flex-1 space-y-0.5">
                 <p className="truncate text-xs font-extrabold text-[#0a1122] sm:text-sm">
                   {form.exactStreet}
                   {form.houseNumber ? ` ${form.houseNumber}` : ''}
                 </p>
                 <p className="truncate text-[11px] font-medium text-slate-500">
                   {form.locationDisplay || 'Georgia'}
-                  {savedNearbyCount > 0 &&
-                    ` · ${savedNearbyCount} ${ui.amenitiesSavedBadge}`}
                 </p>
               </div>
-            </div>
 
-            <button
-              type="button"
-              onClick={openLocationModal}
-              className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-[#2563eb] shadow-2xs transition hover:bg-blue-50"
-            >
-              {ui.changeLocationBtn}
-            </button>
+              <button
+                type="button"
+                onClick={openLocationModal}
+                className="shrink-0 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-[#2563eb] shadow-2xs transition hover:bg-blue-50"
+              >
+                {ui.changeLocationBtn}
+              </button>
+            </div>
           </div>
         )}
 
@@ -772,12 +971,12 @@ export function LocationSection({
         </div>
       </div>
 
-      {/* نافذة البحث والخريطة (Uber-style Modal) */}
+      {/* نافذة البحث والخريطة (Uber-style Modal بهوامش مريحة على الموبايل) */}
       {modalOpen && (
-        <div className="fixed inset-0 z-[10000] flex items-end justify-center bg-black/55 backdrop-blur-[2px] sm:items-center sm:p-4">
-          <div className="flex h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:h-[85vh] sm:max-w-3xl sm:rounded-3xl">
+        <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/55 p-3 backdrop-blur-[2px] sm:p-4">
+          <div className="flex h-[88dvh] w-full flex-col overflow-hidden rounded-3xl bg-white shadow-2xl sm:h-[85vh] sm:max-w-3xl">
             {/* الهيدر */}
-            <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3.5 sm:px-5">
+            <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 sm:px-5">
               <div className="flex items-center gap-2">
                 <div className="flex size-8 items-center justify-center rounded-xl bg-blue-50 text-[#2563eb]">
                   <MapPin className="size-4" />
@@ -808,7 +1007,7 @@ export function LocationSection({
                     if (suggestions.length > 0) setShowDropdown(true)
                   }}
                   placeholder={ui.searchPlaceholder}
-                  className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/70 ps-10 pe-10 text-start text-sm font-semibold text-[#0a1122] transition placeholder:font-normal placeholder:text-slate-400 focus:border-[#2563eb] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2563eb]/15"
+                  className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/70 ps-10 pe-10 text-start text-sm font-semibold text-[#0a1122] transition placeholder:font-normal placeholder:text-slate-400 focus:border-[#2563eb] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2563eb]/15 sm:h-12"
                 />
                 {query && (
                   <button
@@ -826,7 +1025,7 @@ export function LocationSection({
               </div>
 
               {showDropdown && (
-                <div className="absolute inset-x-3 top-[66px] z-30 max-h-64 overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl sm:inset-x-5">
+                <div className="absolute inset-x-3 top-[62px] z-30 max-h-60 overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl sm:inset-x-5 sm:top-[66px]">
                   {isSearching ? (
                     <div className="flex items-center justify-center gap-2 py-5 text-xs font-semibold text-slate-500">
                       <Loader2 className="size-4 animate-spin text-[#2563eb]" />
@@ -862,19 +1061,89 @@ export function LocationSection({
               )}
             </div>
 
-            {/* الخريطة التفاعلية */}
-            <div className="relative flex-1 bg-slate-100">
+            {/* الخريطة التفاعلية 3D + تبديل الأشكال */}
+            <div dir="ltr" className="relative flex-1 bg-slate-100">
               <div ref={mapContainerRef} className="h-full w-full" />
-              <div className="pointer-events-none absolute top-3 inset-x-3 flex justify-center">
-                <div className="flex items-center gap-1.5 rounded-full bg-white/95 px-3.5 py-1.5 text-[11px] font-bold text-slate-700 shadow-md backdrop-blur">
-                  <Navigation className="size-3.5 text-[#2563eb]" />
-                  <span>{ui.dragHint}</span>
+
+              {/* شريط إرشادي خفيف */}
+              <div
+                dir={dir}
+                className="pointer-events-none absolute top-3 inset-x-3 flex justify-center"
+              >
+                <div className="flex items-center gap-1.5 rounded-full bg-white/95 px-3 py-1.5 text-[11px] font-bold text-slate-700 shadow-md backdrop-blur">
+                  <Navigation className="size-3.5 shrink-0 text-[#2563eb]" />
+                  <span className="truncate">{ui.dragHint}</span>
+                </div>
+              </div>
+
+              {/* أدوات 3D وتبديل أشكال الخريطة */}
+              <div
+                ref={styleMenuRef}
+                className="absolute bottom-24 right-2.5 z-10 flex items-center"
+              >
+                {styleMenuOpen && (
+                  <div
+                    dir={dir}
+                    className="absolute bottom-12 right-0 z-30 grid w-[250px] grid-cols-2 gap-1.5 rounded-2xl border border-slate-200/90 bg-white/95 p-2.5 shadow-xl backdrop-blur-md"
+                  >
+                    {MAP_STYLE_ITEMS.map((opt) => {
+                      const active = mapStyleMode === opt.id
+                      const IconComp = opt.icon
+                      const labelText =
+                        mapUiT.styles?.[opt.styleKey] || opt.styleKey
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => handleSelectMapStyle(opt.id)}
+                          className={`flex items-center gap-2 rounded-xl px-2.5 py-2 text-start text-xs font-extrabold transition ${
+                            active
+                              ? 'bg-[#2563eb] text-white shadow-2xs'
+                              : 'text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          <IconComp
+                            className={`size-3.5 shrink-0 ${
+                              active ? 'text-white' : 'text-slate-500'
+                            }`}
+                          />
+                          <span className="truncate">{labelText}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+
+                <div className="flex items-center overflow-hidden rounded-xl border border-slate-200/90 bg-white/95 shadow-md backdrop-blur-md">
+                  <button
+                    type="button"
+                    onClick={handleToggle3d}
+                    className={`flex h-9 min-w-[40px] items-center justify-center px-2.5 text-xs font-black transition ${
+                      is3dPitch && !isPureRasterMode
+                        ? 'bg-[#2563eb] text-white'
+                        : 'bg-transparent text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    3D
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStyleMenuOpen((p) => !p)}
+                    title={mapUiT.mapStylesTitle}
+                    className={`flex size-9 items-center justify-center border-l border-slate-200/80 transition ${
+                      styleMenuOpen
+                        ? 'bg-[#2563eb] text-white'
+                        : 'bg-transparent text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Layers className="size-4" />
+                  </button>
                 </div>
               </div>
             </div>
 
             {/* الفوتر: العنوان + زر التأكيد */}
-            <div className="border-t border-slate-100 bg-white p-4 sm:px-5">
+            <div className="border-t border-slate-100 bg-white p-3.5 sm:px-5 sm:py-4">
               <div className="mb-3 flex items-start justify-between gap-3 rounded-xl bg-slate-50 px-3.5 py-2.5">
                 <div className="min-w-0 flex-1">
                   <div className="text-[11px] font-bold text-slate-400">

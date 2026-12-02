@@ -620,23 +620,20 @@ export function getReliableGeorgiaMapStyle(
     return {
       version: 8,
       sources: {
-        'google-satellite-hybrid': {
+        'esri-world-imagery': {
           type: 'raster',
           tiles: [
-            'https://mt0.google.com/vt/lyrs=y&hl=en&x={x}&y={y}&z={z}',
-            'https://mt1.google.com/vt/lyrs=y&hl=en&x={x}&y={y}&z={z}',
-            'https://mt2.google.com/vt/lyrs=y&hl=en&x={x}&y={y}&z={z}',
-            'https://mt3.google.com/vt/lyrs=y&hl=en&x={x}&y={y}&z={z}',
+            'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
           ],
           tileSize: 256,
-          maxzoom: 20,
+          maxzoom: 19,
         },
       },
       layers: [
         {
-          id: 'satellite-hybrid-layer',
+          id: 'esri-satellite-layer',
           type: 'raster',
-          source: 'google-satellite-hybrid',
+          source: 'esri-world-imagery',
           minzoom: 0,
           maxzoom: 22,
         },
@@ -698,15 +695,14 @@ export function apply3DBuildingsToMap(
     if (!style?.layers) return
 
     if (mode === 'hybrid') {
-      if (!map.getSource('google-satellite-underlay')) {
-        map.addSource('google-satellite-underlay', {
+      if (!map.getSource('esri-satellite-underlay')) {
+        map.addSource('esri-satellite-underlay', {
           type: 'raster',
           tiles: [
-            'https://mt0.google.com/vt/lyrs=s&hl=en&x={x}&y={y}&z={z}',
-            'https://mt1.google.com/vt/lyrs=s&hl=en&x={x}&y={y}&z={z}',
+            'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
           ],
           tileSize: 256,
-          maxzoom: 20,
+          maxzoom: 19,
         })
       }
       const firstExtrusionOrSymbol = style.layers.find(
@@ -715,20 +711,20 @@ export function apply3DBuildingsToMap(
           l.type === 'symbol' ||
           String(l.id || '').includes('building')
       )?.id
-      if (!map.getLayer('google-satellite-underlay-layer')) {
+      if (!map.getLayer('esri-satellite-underlay-layer')) {
         map.addLayer(
           {
-            id: 'google-satellite-underlay-layer',
+            id: 'esri-satellite-underlay-layer',
             type: 'raster',
-            source: 'google-satellite-underlay',
+            source: 'esri-satellite-underlay',
             paint: { 'raster-opacity': 0.92 },
           },
           firstExtrusionOrSymbol
         )
       }
-    } else if (map.getLayer('google-satellite-underlay-layer')) {
+    } else if (map.getLayer('esri-satellite-underlay-layer')) {
       try {
-        map.removeLayer('google-satellite-underlay-layer')
+        map.removeLayer('esri-satellite-underlay-layer')
       } catch {}
     }
 

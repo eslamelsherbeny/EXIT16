@@ -16,7 +16,10 @@ import {
   Plus,
   TrainFront,
 } from 'lucide-react'
-import type { RealNearbyPlaceItem } from '@/actions/georgia-geocode-action'
+import type {
+  NearbyPlaceCategory,
+  RealNearbyPlaceItem,
+} from '@/actions/georgia-geocode-action'
 import { getCoordinatesForArea } from '@/lib/georgia-coordinates'
 import { getInstantGeorgiaNearbyPlaces } from '@/lib/georgia-pois-engine'
 import {
@@ -39,6 +42,67 @@ import {
   SunAndDaylightInteractiveCard,
   type NearbyCategoryKey,
 } from './unit-sun-daylight-card'
+
+function mapGoogleCategoryToUi(
+  rawCat: string,
+  placeName: string
+): NearbyPlaceCategory {
+  const c = String(rawCat || '').toLowerCase()
+  const n = String(placeName || '').toLowerCase()
+
+  if (c === 'hospital' || c === 'clinic') return 'clinic'
+  if (c === 'supermarket' || c === 'market') return 'market'
+  if (c === 'restaurant' || c === 'restaurants') return 'restaurants'
+  if (c === 'transit') {
+    if (n.includes('metro') || n.includes('subway') || n.includes('მეტრო')) {
+      return 'metro'
+    }
+    return 'bus'
+  }
+  if (c === 'school') {
+    if (n.includes('university') || n.includes('college') || n.includes('academy')) {
+      return 'university'
+    }
+    if (n.includes('kindergarten') || n.includes('preschool')) {
+      return 'kindergarten'
+    }
+    return 'school'
+  }
+  if (
+    [
+      'metro',
+      'kindergarten',
+      'pharmacy',
+      'park',
+      'university',
+      'bank',
+      'landmark',
+      'gym',
+      'bus',
+    ].includes(c)
+  ) {
+    return c as NearbyPlaceCategory
+  }
+  return 'landmark'
+}
+
+function normalizeCachedGooglePlaces(rawList: any[]): RealNearbyPlaceItem[] {
+  return rawList
+    .filter((p) => p && typeof p === 'object' && p.name)
+    .map((p, idx) => ({
+      id: String(p.id || `gpoi-${idx}`),
+      name: String(p.name),
+      category: mapGoogleCategoryToUi(p.category, p.name),
+      lat: Number(p.lat) || 0,
+      lng: Number(p.lng) || 0,
+      distanceMeters: Math.max(10, Math.round(Number(p.distanceMeters) || 100)),
+      walkMinutes: Math.max(
+        1,
+        Math.round(Number(p.walkMinutes) || Number(p.distanceMeters || 100) / 80)
+      ),
+    }))
+    .sort((a, b) => a.distanceMeters - b.distanceMeters)
+}
 
 export function UnitLocationInsights({
   areaId,
@@ -114,8 +178,8 @@ export function UnitLocationInsights({
     mapStyleMode === 'photoreal' || mapStyleMode === 'satellite'
 
   const places = useMemo(() => {
-    if (Array.isArray(cachedPlaces) && cachedPlaces.length >= 25) {
-      return cachedPlaces
+    if (Array.isArray(cachedPlaces) && cachedPlaces.length >= 5) {
+      return normalizeCachedGooglePlaces(cachedPlaces)
     }
     return getInstantGeorgiaNearbyPlaces(coords.lat, coords.lng, activeLocale)
   }, [cachedPlaces, coords.lat, coords.lng, activeLocale])
@@ -602,7 +666,7 @@ export function UnitLocationInsights({
               className={
                 isFullscreenMap
                   ? 'fixed inset-0 z-[9999] h-[100dvh] w-screen bg-[#edeae4]'
-                  : 'relative mt-4 h-[380px] w-full overflow-hidden rounded-[18px] border border-gray-200 bg-[#edeae4] sm:h-[460px]'
+                  : 'relative mt-4 h-[320px] w-full overflow-hidden rounded-[18px] border border-gray-200 bg-[#edeae4] sm:h-[440px]'
               }
             >
               <div
@@ -611,12 +675,13 @@ export function UnitLocationInsights({
                 className="absolute inset-0"
               />
 
-              <div className="absolute top-4 right-4 z-20 flex flex-col items-end gap-2.5">
-                <div className="flex flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 shadow-md backdrop-blur-md">
+              {/* أدوات التحكم على الخريطة */}
+              <div className="absolute top-3 right-3 z-20 flex flex-col items-end gap-2">
+                <div className="flex flex-col overflow-hidden rounded-xl border border-slate-200/80 bg-white/95 shadow-md backdrop-blur-md">
                   <button
                     type="button"
                     onClick={() => handleZoomAroundUnit(1)}
-                    className="flex size-10 items-center justify-center border-b border-slate-100 text-slate-700 transition hover:bg-slate-100"
+                    className="flex size-9 items-center justify-center border-b border-slate-100 text-slate-700 transition hover:bg-slate-100"
                     title={iT.zoomInTitle}
                   >
                     <Plus className="size-4" />
@@ -624,7 +689,7 @@ export function UnitLocationInsights({
                   <button
                     type="button"
                     onClick={() => handleZoomAroundUnit(-1)}
-                    className="flex size-10 items-center justify-center border-b border-slate-100 text-slate-700 transition hover:bg-slate-100"
+                    className="flex size-9 items-center justify-center border-b border-slate-100 text-slate-700 transition hover:bg-slate-100"
                     title={iT.zoomOutTitle}
                   >
                     <Minus className="size-4" />
@@ -640,7 +705,7 @@ export function UnitLocationInsights({
                         duration: 550,
                       })
                     }
-                    className="flex size-10 items-center justify-center border-b border-slate-100 text-slate-700 transition hover:bg-slate-100"
+                    className="flex size-9 items-center justify-center border-b border-slate-100 text-slate-700 transition hover:bg-slate-100"
                     title={iT.centerBuildingTitle}
                   >
                     <Compass className="size-4" />
@@ -648,7 +713,7 @@ export function UnitLocationInsights({
                   <button
                     type="button"
                     onClick={() => setIsFullscreenMap((p) => !p)}
-                    className="flex size-10 items-center justify-center text-slate-700 transition hover:bg-slate-100"
+                    className="flex size-9 items-center justify-center text-slate-700 transition hover:bg-slate-100"
                     title={iT.fullscreenTitle}
                   >
                     {isFullscreenMap ? (
@@ -661,7 +726,7 @@ export function UnitLocationInsights({
 
                 <div ref={styleMenuRef} className="relative flex items-center">
                   {styleMenuOpen && (
-                    <div className="absolute top-0 right-24 z-30 grid w-[265px] grid-cols-2 gap-1.5 rounded-2xl border border-slate-200/90 bg-white/95 p-2.5 shadow-xl backdrop-blur-md">
+                    <div className="absolute top-0 right-22 z-30 grid w-[240px] grid-cols-2 gap-1.5 rounded-2xl border border-slate-200/90 bg-white/95 p-2 shadow-xl backdrop-blur-md">
                       {MAP_STYLE_OPTIONS.map((opt) => {
                         const active = mapStyleMode === opt.id
                         const IconComp = opt.icon
@@ -676,7 +741,7 @@ export function UnitLocationInsights({
                               setMapStyleMode(opt.id)
                               setStyleMenuOpen(false)
                             }}
-                            className={`flex items-center gap-2 rounded-xl px-3 py-2 text-start text-xs font-extrabold transition ${
+                            className={`flex items-center gap-2 rounded-xl px-2.5 py-2 text-start text-xs font-extrabold transition ${
                               active
                                 ? 'bg-[#2563eb] text-white shadow-2xs'
                                 : 'text-slate-700 hover:bg-slate-100'
@@ -694,11 +759,11 @@ export function UnitLocationInsights({
                     </div>
                   )}
 
-                  <div className="flex items-center overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-md backdrop-blur-md">
+                  <div className="flex items-center overflow-hidden rounded-xl border border-slate-200/90 bg-white/95 shadow-md backdrop-blur-md">
                     <button
                       type="button"
                       onClick={toggle3DPitch}
-                      className={`flex h-10 min-w-[44px] items-center justify-center px-3 text-xs font-black transition ${
+                      className={`flex h-9 min-w-[40px] items-center justify-center px-2.5 text-xs font-black transition ${
                         is3D && !isPureRasterMode
                           ? 'bg-[#2563eb] text-white'
                           : 'bg-transparent text-slate-700 hover:bg-slate-100'
@@ -710,7 +775,7 @@ export function UnitLocationInsights({
                       type="button"
                       onClick={() => setStyleMenuOpen((p) => !p)}
                       title={iT.mapStylesTitle}
-                      className={`flex size-10 items-center justify-center transition ${
+                      className={`flex size-9 items-center justify-center border-l border-slate-200/80 transition ${
                         styleMenuOpen
                           ? 'bg-[#2563eb] text-white'
                           : 'bg-transparent text-slate-700 hover:bg-slate-100'
@@ -722,44 +787,41 @@ export function UnitLocationInsights({
                 </div>
               </div>
 
-              <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex flex-wrap items-center justify-between gap-2">
-                <div className="pointer-events-auto rounded-xl bg-black/70 px-3.5 py-2 text-white backdrop-blur-xs">
-                  <p className="text-xs font-extrabold">{fullAddressLabel}</p>
-                  <p dir="ltr" className="font-mono text-[10px] text-gray-300">
-                    {coords.lat.toFixed(5)}, {coords.lng.toFixed(5)}
-                  </p>
-                </div>
-
-                <div className="pointer-events-auto flex items-center gap-2">
-                  <a
-                    href={`https://www.google.com/maps/search/?api=1&query=${coords.lat},${coords.lng}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white/95 px-3.5 text-xs font-extrabold text-[#0a1122] shadow-md transition hover:bg-white"
-                  >
-                    <Navigation className="size-3.5 text-[#2563eb]" />
-                    <span>{iT.directionsBtn}</span>
-                  </a>
-
+              {/* زرار إغلاق ملء الشاشة عند التكبير */}
+              {isFullscreenMap && (
+                <div className="absolute bottom-5 inset-x-4 z-20 flex justify-center">
                   <button
                     type="button"
-                    onClick={() => setIsFullscreenMap((p) => !p)}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#ea580c] px-4 text-xs font-extrabold text-white shadow-md transition hover:bg-[#c2410c]"
+                    onClick={() => setIsFullscreenMap(false)}
+                    className="inline-flex h-11 items-center gap-2 rounded-full bg-[#0a1122] px-6 text-xs font-extrabold text-white shadow-xl"
                   >
-                    {isFullscreenMap ? (
-                      <>
-                        <Minimize2 className="size-3.5" />
-                        <span>{iT.closeFullscreenBtn}</span>
-                      </>
-                    ) : (
-                      <>
-                        <Maximize2 className="size-3.5" />
-                        <span>{iT.open3dMapBtn}</span>
-                      </>
-                    )}
+                    <Minimize2 className="size-4" />
+                    <span>{iT.closeFullscreenBtn}</span>
                   </button>
                 </div>
-              </div>
+              )}
+            </div>
+
+            {/* شريط الأزرار تحت الخريطة (نظيف ومريح على الموبايل بدون تداخل مع الخريطة أو زر الواتساب) */}
+            <div className="mt-3 grid grid-cols-2 gap-2.5">
+              <a
+                href={`https://www.google.com/maps/search/?api=1&query=${coords.lat},${coords.lng}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-extrabold whitespace-nowrap text-[#0a1122] transition hover:bg-slate-100"
+              >
+                <Navigation className="size-3.5 shrink-0 text-[#2563eb]" />
+                <span className="truncate">{iT.directionsBtn}</span>
+              </a>
+
+              <button
+                type="button"
+                onClick={() => setIsFullscreenMap(true)}
+                className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-[#ea580c] px-3 text-xs font-extrabold whitespace-nowrap text-white shadow-xs transition hover:bg-[#c2410c]"
+              >
+                <Maximize2 className="size-3.5 shrink-0" />
+                <span className="truncate">{iT.open3dMapBtn}</span>
+              </button>
             </div>
 
             <div className="mt-6">
@@ -774,11 +836,12 @@ export function UnitLocationInsights({
                 </div>
               </div>
 
-              <div className="mt-3.5 flex flex-wrap gap-1.5">
+              {/* شريط فئات أفقي ناعم على الموبايل */}
+              <div className="mt-3.5 flex flex-nowrap gap-1.5 overflow-x-auto pb-1 no-scrollbar sm:flex-wrap sm:overflow-visible sm:pb-0">
                 <button
                   type="button"
                   onClick={() => setActiveCategory('all')}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-extrabold transition ${
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-extrabold transition ${
                     activeCategory === 'all'
                       ? 'border-[#0a1122] bg-[#0a1122] text-white'
                       : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
@@ -802,7 +865,7 @@ export function UnitLocationInsights({
                       key={cat.key}
                       type="button"
                       onClick={() => setActiveCategory(cat.key)}
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-extrabold transition ${
+                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-extrabold transition ${
                         active
                           ? 'border-[#0a1122] bg-[#0a1122] text-white'
                           : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'

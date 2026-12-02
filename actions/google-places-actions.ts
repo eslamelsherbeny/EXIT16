@@ -118,7 +118,6 @@ export async function googlePlacesAutocompleteAction(params: {
     body.sessionToken = params.sessionToken
   }
 
-  // توجيه البحث ناحية المدينة اللي البائع اختارها عشان نتايجها تطلع فوق
   if (Number.isFinite(params.cityLat) && Number.isFinite(params.cityLng)) {
     body.locationBias = {
       circle: {
@@ -295,6 +294,80 @@ export async function googleReverseGeocodeAction(params: {
         lng: params.lng,
         street: parts.street,
         houseNumber: parts.houseNumber,
+        district: finalDistrict,
+        city: finalCity,
+        areaId,
+        displayLabel,
+        formattedAddress: first.formatted_address || '',
+      },
+    }
+  } catch {
+    return { location: null, error: 'NETWORK_ERROR' }
+  }
+}
+
+/**
+ * 3.5. تحويل العنوان (الشارع + رقم المبنى + المدينة) لإحداثيات المبنى الدقيقة (Geocoding API)
+ */
+export async function googleGeocodeAddressAction(params: {
+  street: string
+  houseNumber?: string
+  city?: string
+}): Promise<{ location: GoogleResolvedLocation | null; error?: string }> {
+  const apiKey = getGoogleApiKey()
+  const street = (params.street || '').trim()
+  const houseNumber = (params.houseNumber || '').trim()
+  const city = (params.city || 'Tbilisi').trim()
+
+  if (!apiKey || !street) {
+    return { location: null, error: 'MISSING_PARAMS' }
+  }
+
+  const addressQuery = houseNumber
+    ? `${street} ${houseNumber}, ${city}, Georgia`
+    : `${street}, ${city}, Georgia`
+
+  try {
+    const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(
+      addressQuery
+    )}&components=country:GE&language=en&key=${encodeURIComponent(apiKey)}`
+
+    const res = await fetch(url, { cache: 'no-store' })
+    if (!res.ok) return { location: null, error: `HTTP_${res.status}` }
+
+    const data = await res.json()
+    const first = Array.isArray(data?.results) ? data.results[0] : null
+    if (!first?.geometry?.location) {
+      return { location: null, error: 'NO_RESULT' }
+    }
+
+    const lat = Number(first.geometry.location.lat)
+    const lng = Number(first.geometry.location.lng)
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      return { location: null, error: 'NO_COORDS' }
+    }
+
+    const parts = extractAddressParts(first.address_components || [])
+    const finalCity = parts.city || city
+    const finalDistrict = parts.district || ''
+    const finalStreet = parts.street || street
+
+    const areaId = mapDetectedAddressToGeorgiaAreaId({
+      city: finalCity,
+      suburb: finalDistrict,
+      street: finalStreet,
+    })
+
+    const displayLabel = finalDistrict
+      ? `${finalDistrict}, ${finalCity}`
+      : finalCity
+
+    return {
+      location: {
+        lat,
+        lng,
+        street: finalStreet,
+        houseNumber: parts.houseNumber || houseNumber,
         district: finalDistrict,
         city: finalCity,
         areaId,

@@ -89,7 +89,7 @@ function extractAddressParts(components: Array<any> = []) {
 }
 
 /**
- * 1. البحث الفوري زي أوبر (Places API New - Autocomplete)
+ * 1. البحث الفوري زي أوبر (Places API New - Autocomplete) من أول حرف
  */
 export async function googlePlacesAutocompleteAction(params: {
   input: string
@@ -104,7 +104,7 @@ export async function googlePlacesAutocompleteAction(params: {
   if (!apiKey) {
     return { suggestions: [], error: 'MISSING_API_KEY' }
   }
-  if (query.length < 2) {
+  if (query.length < 1) {
     return { suggestions: [] }
   }
 

@@ -9,11 +9,8 @@ import {
   Camera,
   ChevronDown,
   ChevronUp,
-  Circle,
   Compass,
-  Contrast,
   Dumbbell,
-  Globe,
   GraduationCap,
   HeartPulse,
   Landmark,
@@ -21,7 +18,6 @@ import {
   Mountain,
   Pill,
   ShoppingCart,
-  Sparkles,
   Sun,
   TrainFront,
   Trees,
@@ -41,13 +37,9 @@ export const MAP_STYLE_OPTIONS: Array<{
   id: GeorgiaMapThemeMode
   icon: any
 }> = [
-  { id: 'streets', icon: MapIcon },
-  { id: 'sivrce', icon: Globe },
   { id: 'realistic', icon: Mountain },
   { id: 'photoreal', icon: Camera },
-  { id: 'hybrid', icon: Sparkles },
-  { id: 'minimal', icon: Circle },
-  { id: 'contrast', icon: Contrast },
+  { id: 'streets', icon: MapIcon },
 ]
 
 export const GEORGIA_RAIL_STATIONS = [

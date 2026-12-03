@@ -67,36 +67,37 @@ export const OFFICIAL_METRO_POIS: MasterPoiRecord[] = [
   { id: 'metro_akhmeteli', category: 'metro', lat: 41.7931, lng: 44.8156, names: { ar: 'مسرح أخسيتيلي', en: 'Akhmeteli Theatre', ru: 'Театр Ахметели', ka: 'ახმეტელის თეატრი' } },
 ]
 
+// توسيع النطاق لـ 3 كم حول المبنى لجميع الفئات
 const CATEGORY_RADIUS_LIMITS: Record<NearbyPlaceCategory, number> = {
   metro: 3000,
-  university: 1800,
-  school: 1100,
-  kindergarten: 1100,
-  clinic: 900,
-  park: 1200,
-  landmark: 1000,
-  gym: 1200,
-  bank: 900,
-  pharmacy: 850,
-  market: 800,
-  restaurants: 750,
-  bus: 750,
+  university: 3000,
+  school: 3000,
+  kindergarten: 3000,
+  clinic: 3000,
+  park: 3000,
+  landmark: 3000,
+  gym: 3000,
+  bank: 3000,
+  pharmacy: 3000,
+  market: 3000,
+  restaurants: 3000,
+  bus: 3000,
 }
 
 const CATEGORY_MAX_ITEMS_CAP: Record<NearbyPlaceCategory, number> = {
-  metro: 3,
-  school: 12,
-  kindergarten: 12,
-  pharmacy: 15,
+  metro: 6,
+  school: 10,
+  kindergarten: 10,
+  pharmacy: 10,
   park: 8,
-  market: 25,
-  restaurants: 25,
-  clinic: 15,
+  market: 12,
+  restaurants: 12,
+  clinic: 10,
   university: 10,
-  bank: 15,
-  landmark: 12,
-  gym: 12,
-  bus: 35,
+  bank: 10,
+  landmark: 10,
+  gym: 10,
+  bus: 12,
 }
 
 const GENERIC_UNNAMED_SKIP = new Set([
@@ -142,8 +143,8 @@ export function getInstantGeorgiaNearbyPlaces(
     dist: haversineMetersClient(safeLat, safeLng, m.lat, m.lng),
   })).sort((a, b) => a.dist - b.dist)
 
-  for (const m of metrosSorted.slice(0, 3)) {
-    if (m.dist <= 4500) {
+  for (const m of metrosSorted.slice(0, 6)) {
+    if (m.dist <= 3000) {
       seenIds.add(m.id)
       candidates.push({
         id: m.id,
@@ -168,9 +169,10 @@ export function getInstantGeorgiaNearbyPlaces(
       continue
     }
 
+    // تغطية مربع ~3.5 كم حول المبنى قبل حساب المسافة الدقيقة
     if (
-      Math.abs(item.lat - safeLat) > 0.022 ||
-      Math.abs(item.lng - safeLng) > 0.028
+      Math.abs(item.lat - safeLat) > 0.032 ||
+      Math.abs(item.lng - safeLng) > 0.042
     ) {
       continue
     }
@@ -183,7 +185,7 @@ export function getInstantGeorgiaNearbyPlaces(
       continue
     }
 
-    const maxRadius = CATEGORY_RADIUS_LIMITS[item.category] || 1000
+    const maxRadius = CATEGORY_RADIUS_LIMITS[item.category] || 3000
     const dist = haversineMetersClient(safeLat, safeLng, item.lat, item.lng)
 
     if (dist <= maxRadius && !seenIds.has(item.id)) {
@@ -207,7 +209,7 @@ export function getInstantGeorgiaNearbyPlaces(
 
   for (const place of candidates) {
     const currentCount = countByCat[place.category] || 0
-    const cap = CATEGORY_MAX_ITEMS_CAP[place.category] || 15
+    const cap = CATEGORY_MAX_ITEMS_CAP[place.category] || 12
     if (currentCount < cap) {
       countByCat[place.category] = currentCount + 1
       finalResults.push(place)

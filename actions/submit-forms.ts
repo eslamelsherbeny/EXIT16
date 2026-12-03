@@ -23,6 +23,7 @@ import {
   type DocOwnershipContext,
 } from '@/lib/sell-payload-builder'
 import { geocodeGeorgiaBuildingAction } from './georgia-geocode-action'
+import { googleFetchNearbyPlacesAction } from './google-places-actions'
 import {
   getCurrentSellerProfileAction as _getCurrentSellerProfileAction,
   getUsersVerificationMapAction as _getUsersVerificationMapAction,
@@ -134,7 +135,7 @@ function parseNearbyPlacesFromForm(formData: FormData): any[] | null {
   try {
     const parsed = JSON.parse(raw)
     if (Array.isArray(parsed) && parsed.length > 0) {
-      return parsed.slice(0, 80)
+      return parsed.slice(0, 150)
     }
   } catch {}
   return null
@@ -210,16 +211,46 @@ async function enrichUnitPayloadWithLocationAndNearbyCache(
           ? false
           : Boolean(currentMeta.hide_cadastral ?? existingMeta.hide_cadastral)
 
+    const prevLat = Number(existingMeta.lat)
+    const prevLng = Number(existingMeta.lng)
+    const coordsChangedSignificantly =
+      Number.isFinite(prevLat) &&
+      Number.isFinite(prevLng) &&
+      (Math.abs(prevLat - finalLat) > 0.0005 ||
+        Math.abs(prevLng - finalLng) > 0.0005)
+
     const parsedNearby = parseNearbyPlacesFromForm(formData)
-    const resolvedNearby =
+    let resolvedNearby: any[] | null =
       parsedNearby ||
-      (Array.isArray(currentMeta.nearby_places) &&
+      (!coordsChangedSignificantly &&
+      Array.isArray(currentMeta.nearby_places) &&
       currentMeta.nearby_places.length > 0
         ? currentMeta.nearby_places
-        : Array.isArray(existingMeta.nearby_places) &&
+        : !coordsChangedSignificantly &&
+            Array.isArray(existingMeta.nearby_places) &&
             existingMeta.nearby_places.length > 0
           ? existingMeta.nearby_places
           : null)
+
+    // سحب تلقائي احتياطي من جوجل (نطاق 3 كم) لو المرافق فاضية أو الإحداثيات اتغيرت
+    if (
+      (!resolvedNearby || resolvedNearby.length < 5) &&
+      isValidGeorgiaCoord(finalLat, finalLng)
+    ) {
+      const fetched = await Promise.race([
+        googleFetchNearbyPlacesAction({
+          lat: finalLat,
+          lng: finalLng,
+          radiusMeters: 3000,
+        }),
+        new Promise<{ places: any[] }>((r) =>
+          setTimeout(() => r({ places: [] }), 4500)
+        ),
+      ])
+      if (Array.isArray(fetched?.places) && fetched.places.length > 0) {
+        resolvedNearby = fetched.places.slice(0, 150)
+      }
+    }
 
     payload.documents = {
       ...(payload.documents || {}),

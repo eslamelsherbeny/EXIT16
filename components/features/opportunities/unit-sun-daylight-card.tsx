@@ -30,7 +30,10 @@ import type {
   NearbyPlaceCategory,
   RealNearbyPlaceItem,
 } from '@/actions/georgia-geocode-action'
-import { haversineMetersClient } from '@/lib/georgia-pois-engine'
+import {
+  haversineMetersClient,
+  OFFICIAL_METRO_POIS,
+} from '@/lib/georgia-pois-engine'
 import type { GeorgiaMapThemeMode } from '@/lib/georgia-uber-search'
 import type { LocaleCode } from '@/lib/i18n'
 
@@ -53,6 +56,8 @@ export const GEORGIA_RAIL_STATIONS = [
   { name: 'Navtlughi', lat: 41.6882, lng: 44.8418 },
   { name: 'Didube', lat: 41.7501, lng: 44.7795 },
   { name: 'Batumi Central', lat: 41.6588, lng: 41.6769 },
+  { name: 'Kobuleti', lat: 41.8211, lng: 41.7805 },
+  { name: 'Kutaisi', lat: 42.2662, lng: 42.6852 },
 ]
 
 export const GEORGIA_AIRPORTS = [
@@ -66,18 +71,18 @@ export const CATEGORY_ICONS: Array<{
   icon: any
 }> = [
   { key: 'metro', icon: TrainFront },
+  { key: 'university', icon: Landmark },
   { key: 'school', icon: GraduationCap },
   { key: 'kindergarten', icon: Baby },
-  { key: 'pharmacy', icon: Pill },
-  { key: 'park', icon: Trees },
   { key: 'market', icon: ShoppingCart },
-  { key: 'restaurants', icon: Utensils },
+  { key: 'pharmacy', icon: Pill },
   { key: 'clinic', icon: HeartPulse },
-  { key: 'university', icon: Landmark },
+  { key: 'park', icon: Trees },
+  { key: 'restaurants', icon: Utensils },
   { key: 'bank', icon: Building2 },
-  { key: 'landmark', icon: Compass },
   { key: 'gym', icon: Dumbbell },
   { key: 'bus', icon: Bus },
+  { key: 'landmark', icon: Compass },
 ]
 
 export function computeSivrceTravelTimes(meters: number) {
@@ -150,13 +155,20 @@ export function calculateSivrceMobilityBreakdown(
   ).length
 
   const nearestMarket =
-    places.find((p) => p.category === 'market')?.distanceMeters ?? 400
+    places
+      .filter((p) => p.category === 'market')
+      .sort((a, b) => a.distanceMeters - b.distanceMeters)[0]?.distanceMeters ??
+    600
   const nearestPharmacy =
-    places.find((p) => p.category === 'pharmacy')?.distanceMeters ?? 400
+    places
+      .filter((p) => p.category === 'pharmacy')
+      .sort((a, b) => a.distanceMeters - b.distanceMeters)[0]?.distanceMeters ??
+    600
   const nearestSchool =
-    places.find(
-      (p) => p.category === 'school' || p.category === 'kindergarten'
-    )?.distanceMeters ?? 500
+    places
+      .filter((p) => p.category === 'school' || p.category === 'kindergarten')
+      .sort((a, b) => a.distanceMeters - b.distanceMeters)[0]?.distanceMeters ??
+    800
 
   let computedWalk =
     54 +
@@ -166,26 +178,78 @@ export function calculateSivrceMobilityBreakdown(
     (nearestPharmacy <= 300 ? 4 : nearestPharmacy <= 600 ? 2 : 0) +
     (nearestSchool <= 500 ? 4 : nearestSchool <= 900 ? 2 : 0)
 
-  computedWalk = Math.round(Math.max(72, Math.min(98, computedWalk)))
+  computedWalk = Math.round(Math.max(55, Math.min(98, computedWalk)))
 
-  const nearestMetroObj = places.find((p) => p.category === 'metro')
-  const metroDist = nearestMetroObj?.distanceMeters ?? 1800
-  const metroName = nearestMetroObj
-    ? getLocalizedPlaceName(nearestMetroObj, locale).replace(/ Metro$/i, '')
-    : 'Technical University'
+  // حساب أقرب محطة مترو حقيقية (مقارنة نتايج جوجل بمحطات مترو تبليسي الرسمية الـ 21)
+  const metrosFromPlaces = places
+    .filter((p) => p.category === 'metro')
+    .sort((a, b) => a.distanceMeters - b.distanceMeters)
+  const nearestPlaceMetro = metrosFromPlaces[0] || null
+
+  const officialMetrosSorted = OFFICIAL_METRO_POIS.map((m) => ({
+    ...m,
+    dist: haversineMetersClient(lat, lng, m.lat, m.lng),
+  })).sort((a, b) => a.dist - b.dist)
+  const nearestOfficialMetro = officialMetrosSorted[0]
+
+  const activeLang: 'ar' | 'en' | 'ru' | 'ka' = [
+    'ar',
+    'en',
+    'ru',
+    'ka',
+  ].includes(locale)
+    ? (locale as 'ar' | 'en' | 'ru' | 'ka')
+    : 'en'
+
+  let hasMetro = false
+  let metroDist = 0
+  let metroName = ''
+
+  if (
+    nearestOfficialMetro &&
+    nearestOfficialMetro.dist <= 15000 &&
+    (!nearestPlaceMetro ||
+      nearestOfficialMetro.dist <= nearestPlaceMetro.distanceMeters + 150)
+  ) {
+    hasMetro = true
+    metroDist = nearestOfficialMetro.dist
+    metroName =
+      nearestOfficialMetro.names[activeLang] || nearestOfficialMetro.names.en
+  } else if (nearestPlaceMetro && nearestPlaceMetro.distanceMeters <= 15000) {
+    hasMetro = true
+    metroDist = nearestPlaceMetro.distanceMeters
+    metroName = getLocalizedPlaceName(nearestPlaceMetro, locale).replace(
+      /\s*Metro$/i,
+      ''
+    )
+  }
 
   let metroPoints = 0
-  if (metroDist <= 500) {
-    metroPoints = 30
-  } else if (metroDist < 1500) {
-    metroPoints = Math.round(30 * (1 - (metroDist - 500) / 1000))
+  if (hasMetro) {
+    if (metroDist <= 500) {
+      metroPoints = 30
+    } else if (metroDist < 2500) {
+      metroPoints = Math.max(
+        3,
+        Math.round(30 * (1 - (metroDist - 500) / 2000))
+      )
+    } else if (metroDist <= 3000) {
+      metroPoints = 2
+    }
   }
-  const metroTimes = computeSivrceTravelTimes(metroDist)
+  const metroTimes = computeSivrceTravelTimes(metroDist || 1000)
 
-  const busStops = places.filter((p) => p.category === 'bus')
+  const busStops = places
+    .filter((p) => p.category === 'bus')
+    .sort((a, b) => a.distanceMeters - b.distanceMeters)
   const busWithin500 = busStops.filter((b) => b.distanceMeters <= 550)
-  const nearestBusDist = busStops[0]?.distanceMeters ?? 120
-  const busLinesCount = Math.min(10, Math.max(4, busWithin500.length))
+  const nearestBusDist = busStops[0]?.distanceMeters ?? 250
+  const busLinesCount =
+    busWithin500.length > 0
+      ? Math.min(10, Math.max(2, busWithin500.length))
+      : busStops.length > 0
+        ? Math.min(4, busStops.length)
+        : 2
   const busPoints = Math.min(40, busLinesCount * 4)
   const busTimes = computeSivrceTravelTimes(nearestBusDist)
 
@@ -219,15 +283,18 @@ export function calculateSivrceMobilityBreakdown(
   }
   const airportTimes = computeSivrceTravelTimes(nearestAirport.dist)
 
-  const totalMobility = Math.min(
-    100,
-    metroPoints + busPoints + railPoints + airportPoints
-  )
+  const totalMobility = hasMetro
+    ? Math.min(100, metroPoints + busPoints + railPoints + airportPoints)
+    : Math.min(
+        100,
+        Math.round(((busPoints + railPoints + airportPoints) / 70) * 100)
+      )
 
   return {
     walkScore: computedWalk,
     mobilityScore: totalMobility,
     metro: {
+      hasMetro,
       name: metroName,
       distStr:
         metroDist < 1000
@@ -240,13 +307,19 @@ export function calculateSivrceMobilityBreakdown(
     },
     bus: {
       linesCount: busLinesCount,
-      distStr: `${nearestBusDist} m`,
+      distStr:
+        nearestBusDist < 1000
+          ? `${nearestBusDist} m`
+          : `${(nearestBusDist / 1000).toFixed(1)} km`,
       points: busPoints,
       walkMin: busTimes.walkMin,
     },
     rail: {
       name: nearestRail.name,
-      distStr: `${(nearestRail.dist / 1000).toFixed(1)} km`,
+      distStr:
+        nearestRail.dist < 1000
+          ? `${nearestRail.dist} m`
+          : `${(nearestRail.dist / 1000).toFixed(1)} km`,
       points: railPoints,
       driveMin: railTimes.driveMin,
       transitMin: railTimes.transitMin,

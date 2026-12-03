@@ -225,11 +225,10 @@ export async function googlePlaceDetailsAction(params: {
     const finalCity = parts.city || 'Tbilisi'
     const finalDistrict = parts.district || ''
 
-    const areaId = mapDetectedAddressToGeorgiaAreaId({
-      city: finalCity,
-      suburb: finalDistrict,
-      street: finalStreet,
-    })
+    const areaId = mapDetectedAddressToGeorgiaAreaId(
+      finalCity,
+      finalDistrict || finalStreet
+    )
 
     const displayLabel = finalDistrict
       ? `${finalDistrict}, ${finalCity}`
@@ -278,11 +277,10 @@ export async function googleReverseGeocodeAction(params: {
     const parts = extractAddressParts(first.address_components || [])
     const finalCity = parts.city || 'Tbilisi'
     const finalDistrict = parts.district || ''
-    const areaId = mapDetectedAddressToGeorgiaAreaId({
-      city: finalCity,
-      suburb: finalDistrict,
-      street: parts.street,
-    })
+    const areaId = mapDetectedAddressToGeorgiaAreaId(
+      finalCity,
+      finalDistrict || parts.street
+    )
 
     const displayLabel = finalDistrict
       ? `${finalDistrict}, ${finalCity}`
@@ -352,11 +350,10 @@ export async function googleGeocodeAddressAction(params: {
     const finalDistrict = parts.district || ''
     const finalStreet = parts.street || street
 
-    const areaId = mapDetectedAddressToGeorgiaAreaId({
-      city: finalCity,
-      suburb: finalDistrict,
-      street: finalStreet,
-    })
+    const areaId = mapDetectedAddressToGeorgiaAreaId(
+      finalCity,
+      finalDistrict || finalStreet
+    )
 
     const displayLabel = finalDistrict
       ? `${finalDistrict}, ${finalCity}`
@@ -381,18 +378,60 @@ export async function googleGeocodeAddressAction(params: {
 }
 
 /**
- * 4. سحب المرافق القريبة الحقيقية مرة واحدة وقت حفظ/تأكيد الوحدة وتخزينها في Supabase
+ * محطات مترو تبليسي الرسمية الـ 21 لضمان عدم سقوط أي محطة مترو داخل نطاق 3 كم
+ */
+const TBILISI_OFFICIAL_METROS = [
+  { id: 'metro_rustaveli', name: 'Rustaveli Metro', lat: 41.7041, lng: 44.7896 },
+  { id: 'metro_liberty', name: 'Liberty Square Metro', lat: 41.6934, lng: 44.8015 },
+  { id: 'metro_marjanishvili', name: 'Marjanishvili Metro', lat: 41.7091, lng: 44.7971 },
+  { id: 'metro_station_sq', name: 'Station Square Metro', lat: 41.7201, lng: 44.7988 },
+  { id: 'metro_tech_uni', name: 'Technical University Metro', lat: 41.7186, lng: 44.7779 },
+  { id: 'metro_med_uni', name: 'Medical University Metro', lat: 41.7259, lng: 44.7634 },
+  { id: 'metro_delisi', name: 'Delisi Metro', lat: 41.7253, lng: 44.7469 },
+  { id: 'metro_vazha', name: 'Vazha-Pshavela Metro', lat: 41.7244, lng: 44.7311 },
+  { id: 'metro_state_uni', name: 'State University Metro', lat: 41.7226, lng: 44.7176 },
+  { id: 'metro_avlabari', name: 'Avlabari Metro', lat: 41.6924, lng: 44.8156 },
+  { id: 'metro_300_aragveli', name: '300 Aragveli Metro', lat: 41.6878, lng: 44.8286 },
+  { id: 'metro_isani', name: 'Isani Metro', lat: 41.6869, lng: 44.8414 },
+  { id: 'metro_samgori', name: 'Samgori Metro', lat: 41.6838, lng: 44.8569 },
+  { id: 'metro_varketili', name: 'Varketili Metro', lat: 41.6988, lng: 44.8762 },
+  { id: 'metro_tsereteli', name: 'Tsereteli Metro', lat: 41.7282, lng: 44.7885 },
+  { id: 'metro_gotsiridze', name: 'Gotsiridze Metro', lat: 41.7376, lng: 44.7842 },
+  { id: 'metro_didube', name: 'Didube Metro', lat: 41.7498, lng: 44.7796 },
+  { id: 'metro_ghrmaghele', name: 'Ghrmaghele Metro', lat: 41.7654, lng: 44.7891 },
+  { id: 'metro_guramishvili', name: 'Guramishvili Metro', lat: 41.7751, lng: 44.7952 },
+  { id: 'metro_sarajishvili', name: 'Sarajishvili Metro', lat: 41.7875, lng: 44.8012 },
+  { id: 'metro_akhmeteli', name: 'Akhmeteli Theatre Metro', lat: 41.7931, lng: 44.8156 },
+]
+
+/**
+ * 4. سحب المرافق القريبة الحقيقية (نطاق 3 كم افتراضياً) مع فصل كل فئة لتجنب اختفاء المترو والجامعات
  */
 const NEARBY_GROUPS: Array<{ category: string; types: string[]; max: number }> = [
-  { category: 'hospital', types: ['hospital', 'doctor', 'dental_clinic'], max: 6 },
-  { category: 'pharmacy', types: ['pharmacy'], max: 6 },
-  { category: 'supermarket', types: ['supermarket', 'grocery_store'], max: 6 },
-  { category: 'school', types: ['school', 'preschool', 'university'], max: 6 },
-  { category: 'transit', types: ['subway_station', 'bus_station', 'transit_station'], max: 6 },
-  { category: 'park', types: ['park'], max: 4 },
-  { category: 'bank', types: ['bank', 'atm'], max: 4 },
-  { category: 'restaurant', types: ['restaurant', 'cafe'], max: 6 },
-  { category: 'gym', types: ['gym', 'fitness_center'], max: 4 },
+  { category: 'metro', types: ['subway_station'], max: 6 },
+  { category: 'university', types: ['university'], max: 8 },
+  {
+    category: 'school',
+    types: ['school', 'primary_school', 'secondary_school'],
+    max: 8,
+  },
+  { category: 'kindergarten', types: ['preschool'], max: 8 },
+  {
+    category: 'market',
+    types: ['supermarket', 'grocery_store', 'convenience_store'],
+    max: 12,
+  },
+  { category: 'pharmacy', types: ['pharmacy', 'drugstore'], max: 10 },
+  {
+    category: 'clinic',
+    types: ['hospital', 'doctor', 'dental_clinic'],
+    max: 10,
+  },
+  { category: 'bus', types: ['bus_station', 'bus_stop'], max: 10 },
+  { category: 'park', types: ['park'], max: 8 },
+  { category: 'bank', types: ['bank', 'atm'], max: 8 },
+  { category: 'restaurants', types: ['restaurant', 'cafe'], max: 10 },
+  { category: 'gym', types: ['gym', 'fitness_center'], max: 8 },
 ]
 
 export async function googleFetchNearbyPlacesAction(params: {
@@ -403,7 +442,7 @@ export async function googleFetchNearbyPlacesAction(params: {
   const apiKey = getGoogleApiKey()
   if (!apiKey) return { places: [], error: 'MISSING_API_KEY' }
 
-  const radius = params.radiusMeters || 1500
+  const radius = Math.max(500, Math.min(5000, params.radiusMeters || 3000))
 
   try {
     const results = await Promise.all(
@@ -434,7 +473,16 @@ export async function googleFetchNearbyPlacesAction(params: {
           }
         )
 
-        if (!res.ok) return []
+        if (!res.ok) {
+          const errBody = await res.text().catch(() => '')
+          console.error(
+            `Google Nearby [${group.category}] error:`,
+            res.status,
+            errBody
+          )
+          return []
+        }
+
         const data = await res.json()
         const places = Array.isArray(data?.places) ? data.places : []
 
@@ -447,6 +495,7 @@ export async function googleFetchNearbyPlacesAction(params: {
               return null
             }
             const dist = haversineMeters(params.lat, params.lng, pLat, pLng)
+            if (dist > radius + 150) return null
             return {
               id: p.id || `${group.category}-${pLat}-${pLng}`,
               name,
@@ -454,7 +503,7 @@ export async function googleFetchNearbyPlacesAction(params: {
               lat: Number(pLat.toFixed(6)),
               lng: Number(pLng.toFixed(6)),
               distanceMeters: dist,
-              walkMinutes: Math.max(1, Math.round(dist / 78)),
+              walkMinutes: Math.max(1, Math.round(dist / 80)),
               address: p.shortFormattedAddress || '',
             } as GoogleNearbyPoi
           })
@@ -462,11 +511,40 @@ export async function googleFetchNearbyPlacesAction(params: {
       })
     )
 
-    const merged = results
-      .flat()
-      .sort((a, b) => a.distanceMeters - b.distanceMeters)
+    const seenIds = new Set<string>()
+    const deduped: GoogleNearbyPoi[] = []
 
-    return { places: merged }
+    for (const groupItems of results) {
+      for (const item of groupItems) {
+        if (seenIds.has(item.id)) continue
+        seenIds.add(item.id)
+        deduped.push(item)
+      }
+    }
+
+    const existingMetros = deduped.filter((p) => p.category === 'metro')
+    for (const m of TBILISI_OFFICIAL_METROS) {
+      const dist = haversineMeters(params.lat, params.lng, m.lat, m.lng)
+      if (dist > radius) continue
+      const alreadyCovered = existingMetros.some(
+        (em) => haversineMeters(em.lat, em.lng, m.lat, m.lng) <= 220
+      )
+      if (!alreadyCovered) {
+        deduped.push({
+          id: m.id,
+          name: m.name,
+          category: 'metro',
+          lat: m.lat,
+          lng: m.lng,
+          distanceMeters: dist,
+          walkMinutes: Math.max(1, Math.round(dist / 80)),
+        })
+      }
+    }
+
+    deduped.sort((a, b) => a.distanceMeters - b.distanceMeters)
+
+    return { places: deduped }
   } catch (err) {
     console.error('Google Nearby Places exception:', err)
     return { places: [], error: 'NETWORK_ERROR' }

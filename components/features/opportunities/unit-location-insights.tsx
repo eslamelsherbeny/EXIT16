@@ -21,7 +21,11 @@ import type {
   RealNearbyPlaceItem,
 } from '@/actions/georgia-geocode-action'
 import { getCoordinatesForArea } from '@/lib/georgia-coordinates'
-import { getInstantGeorgiaNearbyPlaces } from '@/lib/georgia-pois-engine'
+import {
+  getInstantGeorgiaNearbyPlaces,
+  haversineMetersClient,
+  OFFICIAL_METRO_POIS,
+} from '@/lib/georgia-pois-engine'
 import {
   apply3DBuildingsToMap,
   geocodeExactBuildingInGeorgia,
@@ -47,14 +51,46 @@ function mapGoogleCategoryToUi(
   rawCat: string,
   placeName: string
 ): NearbyPlaceCategory {
-  const c = String(rawCat || '').toLowerCase()
+  const c = String(rawCat || '').trim().toLowerCase()
   const n = String(placeName || '').toLowerCase()
 
-  if (c === 'hospital' || c === 'clinic') return 'clinic'
-  if (c === 'supermarket' || c === 'market') return 'market'
-  if (c === 'restaurant' || c === 'restaurants') return 'restaurants'
+  if (c === 'metro' || c === 'subway_station') return 'metro'
+  if (c === 'university') return 'university'
+  if (c === 'kindergarten' || c === 'preschool') return 'kindergarten'
+  if (c === 'bus' || c === 'bus_station' || c === 'bus_stop') return 'bus'
+  if (
+    c === 'clinic' ||
+    c === 'hospital' ||
+    c === 'doctor' ||
+    c === 'dental_clinic'
+  ) {
+    return 'clinic'
+  }
+  if (
+    c === 'market' ||
+    c === 'supermarket' ||
+    c === 'grocery_store' ||
+    c === 'convenience_store'
+  ) {
+    return 'market'
+  }
+  if (c === 'restaurants' || c === 'restaurant' || c === 'cafe') {
+    return 'restaurants'
+  }
+  if (c === 'pharmacy' || c === 'drugstore') return 'pharmacy'
+  if (c === 'gym' || c === 'fitness_center') return 'gym'
+  if (c === 'bank' || c === 'atm') return 'bank'
+  if (c === 'park') return 'park'
+  if (c === 'landmark') return 'landmark'
+
+  // دعم التنسيقات القديمة المحفوظة مسبقاً قبل فصل الفئات
   if (c === 'transit') {
-    if (n.includes('metro') || n.includes('subway') || n.includes('მეტრო')) {
+    if (
+      n.includes('metro') ||
+      n.includes('subway') ||
+      n.includes('მეტრო') ||
+      n.includes('m/s')
+    ) {
       return 'metro'
     }
     return 'bus'
@@ -63,49 +99,123 @@ function mapGoogleCategoryToUi(
     if (
       n.includes('university') ||
       n.includes('college') ||
-      n.includes('academy')
+      n.includes('academy') ||
+      n.includes('უნივერსიტეტი')
     ) {
       return 'university'
     }
-    if (n.includes('kindergarten') || n.includes('preschool')) {
+    if (
+      n.includes('kindergarten') ||
+      n.includes('preschool') ||
+      n.includes('ბაღი')
+    ) {
       return 'kindergarten'
     }
     return 'school'
   }
-  if (
-    [
-      'metro',
-      'kindergarten',
-      'pharmacy',
-      'park',
-      'university',
-      'bank',
-      'landmark',
-      'gym',
-      'bus',
-    ].includes(c)
-  ) {
-    return c as NearbyPlaceCategory
-  }
+
   return 'landmark'
 }
 
-function normalizeCachedGooglePlaces(rawList: any[]): RealNearbyPlaceItem[] {
-  return rawList
-    .filter((p) => p && typeof p === 'object' && p.name)
-    .map((p, idx) => ({
+function normalizeAndEnrichCachedPlaces(
+  rawList: any[],
+  unitLat: number,
+  unitLng: number,
+  locale: LocaleCode
+): RealNearbyPlaceItem[] {
+  const activeLang: 'ar' | 'en' | 'ru' | 'ka' = [
+    'ar',
+    'en',
+    'ru',
+    'ka',
+  ].includes(locale)
+    ? (locale as 'ar' | 'en' | 'ru' | 'ka')
+    : 'en'
+
+  const normalized: RealNearbyPlaceItem[] = []
+  const seenKeys = new Set<string>()
+
+  for (let idx = 0; idx < rawList.length; idx++) {
+    const p = rawList[idx]
+    if (!p || typeof p !== 'object' || !p.name) continue
+
+    const pLat = Number(p.lat)
+    const pLng = Number(p.lng)
+    const hasCoords =
+      Number.isFinite(pLat) &&
+      Number.isFinite(pLng) &&
+      pLat >= 40.9 &&
+      pLat <= 43.7 &&
+      pLng >= 39.8 &&
+      pLng <= 46.9
+
+    const computedDist = hasCoords
+      ? haversineMetersClient(unitLat, unitLng, pLat, pLng)
+      : Math.max(10, Math.round(Number(p.distanceMeters) || 100))
+
+    if (computedDist > 3150) continue
+
+    const category = mapGoogleCategoryToUi(p.category, p.name)
+    const dedupKey = `${category}:${String(p.name).trim().toLowerCase()}`
+    if (seenKeys.has(dedupKey)) continue
+    seenKeys.add(dedupKey)
+
+    normalized.push({
       id: String(p.id || `gpoi-${idx}`),
       name: String(p.name),
-      category: mapGoogleCategoryToUi(p.category, p.name),
-      lat: Number(p.lat) || 0,
-      lng: Number(p.lng) || 0,
-      distanceMeters: Math.max(10, Math.round(Number(p.distanceMeters) || 100)),
-      walkMinutes: Math.max(
-        1,
-        Math.round(Number(p.walkMinutes) || Number(p.distanceMeters || 100) / 80)
-      ),
-    }))
-    .sort((a, b) => a.distanceMeters - b.distanceMeters)
+      ...(p.names && typeof p.names === 'object' ? { names: p.names } : {}),
+      category,
+      lat: hasCoords ? pLat : 0,
+      lng: hasCoords ? pLng : 0,
+      distanceMeters: Math.max(10, computedDist),
+    })
+  }
+
+  // ضمان ظهور محطات مترو تبليسي الرسمية ضمن نطاق 3 كم (حتى للوحدات القديمة)
+  const existingMetros = normalized.filter((p) => p.category === 'metro')
+  for (const m of OFFICIAL_METRO_POIS) {
+    const dist = haversineMetersClient(unitLat, unitLng, m.lat, m.lng)
+    if (dist > 3000) continue
+    const alreadyPresent = existingMetros.some(
+      (em) =>
+        em.lat > 0 &&
+        em.lng > 0 &&
+        haversineMetersClient(em.lat, em.lng, m.lat, m.lng) <= 220
+    )
+    if (!alreadyPresent) {
+      normalized.push({
+        id: m.id,
+        name: m.names[activeLang] || m.names.en,
+        names: m.names,
+        category: 'metro',
+        lat: m.lat,
+        lng: m.lng,
+        distanceMeters: dist,
+      })
+    }
+  }
+
+  // دعم الجامعات ضمن 3 كم للوحدات المحفوظة قبل فصل فئة الجامعات
+  const hasUniversities = normalized.some((p) => p.category === 'university')
+  if (!hasUniversities) {
+    const instantFallback = getInstantGeorgiaNearbyPlaces(
+      unitLat,
+      unitLng,
+      locale
+    )
+    const fallbackUnis = instantFallback.filter(
+      (p) => p.category === 'university' && p.distanceMeters <= 3000
+    )
+    for (const u of fallbackUnis) {
+      const k = `university:${u.name.trim().toLowerCase()}`
+      if (!seenKeys.has(k)) {
+        seenKeys.add(k)
+        normalized.push(u)
+      }
+    }
+  }
+
+  return normalized.sort((a, b) => a.distanceMeters - b.distanceMeters)
 }
 
 export function UnitLocationInsights({
@@ -181,8 +291,13 @@ export function UnitLocationInsights({
   }>({ temp: 18, aqi: 22 })
 
   const places = useMemo(() => {
-    if (Array.isArray(cachedPlaces) && cachedPlaces.length >= 5) {
-      return normalizeCachedGooglePlaces(cachedPlaces)
+    if (Array.isArray(cachedPlaces) && cachedPlaces.length >= 3) {
+      return normalizeAndEnrichCachedPlaces(
+        cachedPlaces,
+        coords.lat,
+        coords.lng,
+        activeLocale
+      )
     }
     return getInstantGeorgiaNearbyPlaces(coords.lat, coords.lng, activeLocale)
   }, [cachedPlaces, coords.lat, coords.lng, activeLocale])
@@ -211,7 +326,6 @@ export function UnitLocationInsights({
     return () => document.removeEventListener('mousedown', handleOutsideClick)
   }, [])
 
-  // منع سكرول الصفحة الخلفية عند تكبير الخريطة لملء الشاشة
   useEffect(() => {
     if (!isFullscreenMap) return
     const prev = document.body.style.overflow
@@ -386,7 +500,6 @@ export function UnitLocationInsights({
     iT.mobileHelpText,
   ])
 
-  // تعطيل قيد الإصبعين في وضع ملء الشاشة للتحريك الحر بإصبع واحد، وإعادة تفعيله عند التصغير
   useEffect(() => {
     const map = mapInstanceRef.current
     if (!map) return
@@ -518,37 +631,45 @@ export function UnitLocationInsights({
           </div>
 
           <div className="mt-4 space-y-3 border-t border-gray-100 pt-3.5 text-[11.5px]">
-            <div className="flex flex-col gap-1">
-              <div className="flex items-center justify-between">
-                <span className="font-extrabold text-[#0a1122]">
-                  {iT.metroRowLabel}{' '}
-                  <span className="font-medium text-gray-500">
-                    — {mobilityBreakdown.metro.name} ·{' '}
-                    <span dir="ltr">{mobilityBreakdown.metro.distStr}</span>
+            {mobilityBreakdown.metro.hasMetro && (
+              <div className="flex flex-col gap-1">
+                <div className="flex items-center justify-between">
+                  <span className="font-extrabold text-[#0a1122]">
+                    {iT.metroRowLabel}{' '}
+                    <span className="font-medium text-gray-500">
+                      — {mobilityBreakdown.metro.name} ·{' '}
+                      <span dir="ltr">{mobilityBreakdown.metro.distStr}</span>
+                    </span>
                   </span>
-                </span>
-                <span
-                  dir="ltr"
-                  className="font-mono text-[11px] font-bold text-gray-500"
-                >
-                  {mobilityBreakdown.metro.points}/30
-                </span>
+                  <span
+                    dir="ltr"
+                    className="font-mono text-[11px] font-bold text-gray-500"
+                  >
+                    {mobilityBreakdown.metro.points}/30
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-[11px] text-gray-500">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-0.5 font-bold text-[#2563eb]">
+                    🚗 ~{mobilityBreakdown.metro.driveMin} {iT.minWord} ·{' '}
+                    {iT.bestBadge}
+                  </span>
+                  <span>
+                    🚌 ~{mobilityBreakdown.metro.transitMin} {iT.minWord}
+                  </span>
+                  <span>
+                    🚶 ~{mobilityBreakdown.metro.walkMin} {iT.minWord}
+                  </span>
+                </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2 text-[11px] text-gray-500">
-                <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-0.5 font-bold text-[#2563eb]">
-                  🚗 ~{mobilityBreakdown.metro.driveMin} {iT.minWord} ·{' '}
-                  {iT.bestBadge}
-                </span>
-                <span>
-                  🚌 ~{mobilityBreakdown.metro.transitMin} {iT.minWord}
-                </span>
-                <span>
-                  🚶 ~{mobilityBreakdown.metro.walkMin} {iT.minWord}
-                </span>
-              </div>
-            </div>
+            )}
 
-            <div className="flex flex-col gap-1 border-t border-gray-50 pt-2.5">
+            <div
+              className={`flex flex-col gap-1 ${
+                mobilityBreakdown.metro.hasMetro
+                  ? 'border-t border-gray-50 pt-2.5'
+                  : ''
+              }`}
+            >
               <div className="flex items-center justify-between">
                 <span className="font-extrabold text-[#0a1122]">
                   {iT.busRowLabel}{' '}
@@ -933,11 +1054,13 @@ export function UnitLocationInsights({
                             <div
                               key={pl.id}
                               onClick={() => {
-                                mapInstanceRef.current?.flyTo({
-                                  center: [pl.lng, pl.lat],
-                                  zoom: 17.5,
-                                  duration: 600,
-                                })
+                                if (pl.lat && pl.lng) {
+                                  mapInstanceRef.current?.flyTo({
+                                    center: [pl.lng, pl.lat],
+                                    zoom: 17.5,
+                                    duration: 600,
+                                  })
+                                }
                               }}
                               className="cursor-pointer rounded-lg p-1 text-xs transition hover:bg-slate-50"
                             >

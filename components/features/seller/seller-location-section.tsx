@@ -410,7 +410,7 @@ export function LocationSection({
     }
   }
 
-  // تحديد إحداثيات المبنى بدقة عالية عبر Google Geocoding API في طلب واحد مباشر
+  // تحديد إحداثيات المبنى بدقة عالية عبر Google Geocoding API وتحديث المرافق القريبة (نطاق 3 كم)
   const handleHouseNumberChange = (val: string) => {
     update('houseNumber', val)
     if (houseGeocodeTimerRef.current) clearTimeout(houseGeocodeTimerRef.current)
@@ -438,6 +438,21 @@ export function LocationSection({
           if (res.location.displayLabel) {
             update('locationDisplay', res.location.displayLabel)
           }
+          // تحديث المرافق القريبة بصمت على الإحداثيات الجديدة بنطاق 3 كم
+          googleFetchNearbyPlacesAction({
+            lat: res.location.lat,
+            lng: res.location.lng,
+            radiusMeters: 3000,
+          })
+            .then((nearbyRes) => {
+              if (
+                Array.isArray(nearbyRes.places) &&
+                nearbyRes.places.length > 0
+              ) {
+                update('nearbyPlacesJson', JSON.stringify(nearbyRes.places))
+              }
+            })
+            .catch(() => {})
         }
       } finally {
         setHouseGeocoding(false)
@@ -840,7 +855,7 @@ export function LocationSection({
       const nearbyRes = await googleFetchNearbyPlacesAction({
         lat: draftLoc.lat,
         lng: draftLoc.lng,
-        radiusMeters: 2000,
+        radiusMeters: 3000,
       })
 
       const places = nearbyRes.places || []

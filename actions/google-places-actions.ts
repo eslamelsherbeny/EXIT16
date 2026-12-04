@@ -27,6 +27,7 @@ export type GoogleResolvedLocation = {
   areaId: string
   displayLabel: string
   formattedAddress: string
+  locationType?: string
 }
 
 export type GoogleNearbyPoi = {
@@ -245,6 +246,7 @@ export async function googlePlaceDetailsAction(params: {
         areaId,
         displayLabel,
         formattedAddress: place.formattedAddress || '',
+        locationType: 'ROOFTOP',
       },
     }
   } catch (err) {
@@ -297,6 +299,7 @@ export async function googleReverseGeocodeAction(params: {
         areaId,
         displayLabel,
         formattedAddress: first.formatted_address || '',
+        locationType: String(first.geometry?.location_type || ''),
       },
     }
   } catch {
@@ -370,6 +373,7 @@ export async function googleGeocodeAddressAction(params: {
         areaId,
         displayLabel,
         formattedAddress: first.formatted_address || '',
+        locationType: String(first.geometry?.location_type || ''),
       },
     }
   } catch {
@@ -527,7 +531,7 @@ export async function googleFetchNearbyPlacesAction(params: {
       const dist = haversineMeters(params.lat, params.lng, m.lat, m.lng)
       if (dist > radius) continue
       const alreadyCovered = existingMetros.some(
-        (em) => haversineMeters(em.lat, em.lng, m.lat, m.lng) <= 220
+        (em) => haversineMeters(em.lat, em.lng, m.lat, m.lng) <= 350
       )
       if (!alreadyCovered) {
         deduped.push({

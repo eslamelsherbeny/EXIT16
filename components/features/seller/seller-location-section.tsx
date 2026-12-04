@@ -89,6 +89,100 @@ function normalizeCityName(name: string): string {
     .toLowerCase()
 }
 
+/**
+ * قراءة رقم المبنى المرسوم فعلياً على خريطة OpenStreetMap تحت الدبوس مباشرة
+ * لمنع التعارض مع تخمينات Google Reverse Geocoding في الشوارع الفرعية
+ */
+function extractOsmHouseNumberAtPoint(
+  map: any,
+  lng: number,
+  lat: number
+): string {
+  try {
+    if (!map || !map.isStyleLoaded?.() || !map.project || !map.queryRenderedFeatures) {
+      return ''
+    }
+
+    const pt = map.project([lng, lat])
+    if (!pt || !Number.isFinite(pt.x) || !Number.isFinite(pt.y)) return ''
+
+    const readNumFromFeature = (f: any): string => {
+      const props = f?.properties || {}
+      const layerId = String(f?.layer?.id || '').toLowerCase()
+      const sourceLayer = String(f?.sourceLayer || '').toLowerCase()
+
+      const direct =
+        props.housenumber ??
+        props['addr:housenumber'] ??
+        props.house_number ??
+        props.housenum
+
+      if (direct !== undefined && direct !== null && String(direct).trim()) {
+        const clean = String(direct).trim()
+        if (clean.length <= 14 && /\d/.test(clean)) return clean
+      }
+
+      if (
+        layerId.includes('house') ||
+        sourceLayer.includes('house')
+      ) {
+        const fallback = props.name ?? props.ref ?? props.text
+        if (fallback !== undefined && fallback !== null) {
+          const clean = String(fallback).trim()
+          if (clean.length <= 14 && /\d/.test(clean)) return clean
+        }
+      }
+
+      return ''
+    }
+
+    // 1. فحص النقطة المباشرة تحت الدبوس أولاً
+    const exactFeatures = map.queryRenderedFeatures([
+      [pt.x - 6, pt.y - 6],
+      [pt.x + 6, pt.y + 6],
+    ])
+    for (const f of exactFeatures || []) {
+      const num = readNumFromFeature(f)
+      if (num) return num
+    }
+
+    // 2. فحص نطاق المبنى القريب (لأن رقم العمارة في OSM غالباً نقطة label في منتصف المبنى)
+    const nearbyFeatures = map.queryRenderedFeatures([
+      [pt.x - 36, pt.y - 36],
+      [pt.x + 36, pt.y + 36],
+    ])
+
+    let bestNum = ''
+    let bestPixelDist = Infinity
+
+    for (const f of nearbyFeatures || []) {
+      const num = readNumFromFeature(f)
+      if (!num) continue
+
+      let pxDist = 30
+      if (
+        f?.geometry?.type === 'Point' &&
+        Array.isArray(f.geometry.coordinates) &&
+        f.geometry.coordinates.length >= 2
+      ) {
+        const fPt = map.project(f.geometry.coordinates)
+        if (fPt && Number.isFinite(fPt.x) && Number.isFinite(fPt.y)) {
+          pxDist = Math.hypot(fPt.x - pt.x, fPt.y - pt.y)
+        }
+      }
+
+      if (pxDist < bestPixelDist) {
+        bestPixelDist = pxDist
+        bestNum = num
+      }
+    }
+
+    return bestPixelDist <= 42 ? bestNum : ''
+  } catch {
+    return ''
+  }
+}
+
 function loadSellerMapLibre(): Promise<any> {
   return new Promise((resolve, reject) => {
     if (typeof window === 'undefined') return reject('SSR')
@@ -410,14 +504,14 @@ export function LocationSection({
     }
   }
 
-  // تحديد إحداثيات المبنى بدقة عالية عبر Google Geocoding API وتحديث المرافق القريبة (نطاق 3 كم)
+  // تحريك الدبوس عند تعديل رقم المبنى فقط إذا أكد جوجل الإحداثيات بدقة ROOFTOP
   const handleHouseNumberChange = (val: string) => {
     update('houseNumber', val)
     if (houseGeocodeTimerRef.current) clearTimeout(houseGeocodeTimerRef.current)
 
     const streetClean = (form.exactStreet || '').trim()
     const houseClean = val.trim()
-    if (streetClean.length < 2) return
+    if (streetClean.length < 2 || !houseClean) return
 
     houseGeocodeTimerRef.current = setTimeout(async () => {
       setHouseGeocoding(true)
@@ -430,6 +524,7 @@ export function LocationSection({
         })
         if (
           res.location &&
+          res.location.locationType === 'ROOFTOP' &&
           isPointInsideGeorgia(res.location.lat, res.location.lng)
         ) {
           update('lat', String(res.location.lat.toFixed(6)))
@@ -514,23 +609,45 @@ export function LocationSection({
     if (!isPointInsideGeorgia(lat, lng)) return
     setGpsError('')
     const map = mapRef.current
+    const osmHouseBefore = extractOsmHouseNumberAtPoint(map, lng, lat)
+
     if (map) {
       highlight3DBuildingAtCoordinates(map, lng, lat)
       if (map.getZoom() < 17.5) {
         map.easeTo({ center: [lng, lat], zoom: 18.0, duration: 400 })
       }
     }
+
     setIsResolvingPin(true)
     const res = await googleReverseGeocodeAction({ lat, lng })
     setIsResolvingPin(false)
+
+    // الأولوية لرقم المبنى المرسوم على خريطة OSM، وإلا رقم جوجل فقط لو بدقة ROOFTOP
+    const osmHouseAfter = extractOsmHouseNumberAtPoint(mapRef.current, lng, lat)
+    const osmHouse = osmHouseAfter || osmHouseBefore
+
     if (res.location) {
-      setDraftLoc(res.location)
-      const label = res.location.street
-        ? `${res.location.street}${res.location.houseNumber ? ` ${res.location.houseNumber}` : ''}`
-        : res.location.formattedAddress
+      const trustedGoogleHouse =
+        res.location.locationType === 'ROOFTOP' ? res.location.houseNumber : ''
+      const finalHouseNumber = osmHouse || trustedGoogleHouse || ''
+
+      const resolvedLoc: GoogleResolvedLocation = {
+        ...res.location,
+        houseNumber: finalHouseNumber,
+      }
+
+      setDraftLoc(resolvedLoc)
+      const label = resolvedLoc.street
+        ? `${resolvedLoc.street}${finalHouseNumber ? ` ${finalHouseNumber}` : ''}`
+        : resolvedLoc.formattedAddress
       if (label) setQuery(label)
     } else {
-      setDraftLoc((prev) => ({ ...prev, lat, lng }))
+      setDraftLoc((prev) => ({
+        ...prev,
+        lat,
+        lng,
+        ...(osmHouse ? { houseNumber: osmHouse } : {}),
+      }))
     }
   }, [])
 
@@ -1175,10 +1292,10 @@ export function LocationSection({
         </div>
       </div>
 
-      {/* نافذة البحث والخريطة (Full-Screen Uber Style) */}
+      {/* نافذة البحث والخريطة (Full-Screen Uber Style — واسعة ومريحة على الكمبيوتر) */}
       {modalOpen && (
         <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/55 sm:p-4 sm:backdrop-blur-[2px]">
-          <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-white shadow-2xl sm:h-[88vh] sm:max-w-3xl sm:rounded-3xl">
+          <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-white shadow-2xl sm:h-[90vh] sm:max-w-5xl sm:rounded-3xl">
             <div className="relative z-20 border-b border-slate-100 bg-white px-3 py-2.5 sm:px-5 sm:py-3">
               <div className="mb-2 flex items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -1367,8 +1484,8 @@ export function LocationSection({
               </div>
             </div>
 
-            <div className="border-t border-slate-100 bg-white px-3.5 py-3 sm:px-5 sm:py-3.5">
-              <div className="mb-2.5 flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2">
+            <div className="flex flex-col gap-2.5 border-t border-slate-100 bg-white px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5 sm:py-3.5">
+              <div className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2">
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-xs font-extrabold text-[#0a1122] sm:text-sm">
                     {isResolvingPin
@@ -1390,7 +1507,7 @@ export function LocationSection({
                 type="button"
                 disabled={isConfirming || isResolvingPin}
                 onClick={handleConfirmLocation}
-                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#2563eb] px-5 text-sm font-extrabold text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-65 sm:h-12"
+                className="flex h-11 w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-[#2563eb] px-6 text-sm font-extrabold text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-65 sm:h-12 sm:w-auto sm:min-w-[180px]"
               >
                 {isConfirming ? (
                   <>

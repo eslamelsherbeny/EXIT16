@@ -52,8 +52,14 @@ export type AdminNotificationItem = {
 
 const ADMIN_SEEN_COOKIE = "admin_tab_seen"
 
-// التابات التي يتصفر عدّادها بمجرد فتحها (يمكن إضافة أي تاب آخر هنا لاحقاً)
-const CLEAR_ON_VIEW_TABS = new Set<string>(["/admin/leads"])
+// التابات التي يتصفر عدّادها بمجرد فتحها
+const CLEAR_ON_VIEW_TABS = new Set<string>([
+  "/admin/leads",
+  "/admin/properties",
+  "/admin/deals",
+  "/admin/promotions",
+  "/admin/offers",
+])
 
 function readSeenTabsCookie(): Record<string, number> {
   if (typeof document === "undefined") return {}

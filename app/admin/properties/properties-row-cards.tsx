@@ -120,6 +120,7 @@ export type StatusOptionItem = {
 export type SharedPropertyCardProps = {
   property: SellRequest
   index?: number
+  serialNumber?: number
   rawStatus: string
   currentSt: string
   isAutoLockedStage: boolean
@@ -161,7 +162,6 @@ export type SharedPropertyCardProps = {
   docsCount: number
 }
 
-// قائمة مراحل موحدة بفتح ذكي (تقلب للأعلى تلقائياً في الوحدات السفلية) ومسميات متطابقة 100%
 function UnitStatusControl(props: SharedPropertyCardProps) {
   const {
     property,
@@ -1044,6 +1044,7 @@ function PublishToggleButton({
 export function PropertyMobileCard(props: SharedPropertyCardProps) {
   const {
     property,
+    serialNumber,
     currentSt,
     isAutoLockedStage,
     isLoading,
@@ -1118,6 +1119,14 @@ export function PropertyMobileCard(props: SharedPropertyCardProps) {
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
+              {serialNumber != null && (
+                <span
+                  dir="ltr"
+                  className="flex h-5.5 min-w-5.5 shrink-0 items-center justify-center rounded-full bg-slate-100 px-1.5 text-[10.5px] font-black text-slate-600 tabular-nums"
+                >
+                  {serialNumber}
+                </span>
+              )}
               <span
                 dir="ltr"
                 className="inline-block rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-black text-[#0f1d40]"
@@ -1211,7 +1220,7 @@ export function PropertyMobileCard(props: SharedPropertyCardProps) {
                 {property.email}
               </span>
               {emailOk && (
-                <CheckCircle2 className="size-3 shrink-0 text-[#007a5a]" />
+                <CheckCircle2 className="size-3.5 shrink-0 text-[#007a5a]" />
               )}
             </div>
           )}
@@ -1266,6 +1275,7 @@ export function PropertyDesktopRow(props: SharedPropertyCardProps) {
   const {
     property,
     index = 0,
+    serialNumber,
     currentSt,
     isAutoLockedStage,
     isPromotionsPage,
@@ -1341,8 +1351,11 @@ export function PropertyDesktopRow(props: SharedPropertyCardProps) {
       <div className="grid grid-cols-[minmax(0,3.5fr)_minmax(0,2.5fr)_minmax(0,3fr)_225px] items-center gap-4 px-5 py-4 text-start">
         <div className="min-w-0 pe-2">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[11px] font-black text-slate-600">
-              {index + 1}
+            <span
+              dir="ltr"
+              className="flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-slate-100 px-1.5 text-[11px] font-black text-slate-600 tabular-nums"
+            >
+              {serialNumber ?? index + 1}
             </span>
             <span
               dir="ltr"

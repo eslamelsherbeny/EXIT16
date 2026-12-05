@@ -282,9 +282,10 @@ export default function PropertiesTable({
 
   const unitCur = "$"
 
+  // يفتح افتراضياً على تاب "بانتظار المراجعة"
   const [search, setSearch] = useState("")
   const [areaFilter, setAreaFilter] = useState("ALL")
-  const [statusFilter, setStatusFilter] = useState("all")
+  const [statusFilter, setStatusFilter] = useState("pending")
   const [promoTab, setPromoTab] = useState<
     "all_promo" | "pending_payment" | "active_featured" | "all_units"
   >("all_promo")
@@ -317,6 +318,23 @@ export default function PropertiesTable({
     isError?: boolean
   } | null>(null)
   const [pending, startTransition] = useTransition()
+
+  // ترقيم تسلسلي ثابت حسب تاريخ الإنشاء (أقدم وحدة = 1، وأحدث وحدة فوق = آخر رقم موجود)
+  const unitSerialMap = useMemo(() => {
+    const nonDeleted = properties
+      .filter((p) => normalizeRowStatus(p.status) !== "deleted_by_seller")
+      .sort((a, b) => {
+        const timeDiff =
+          new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+        if (timeDiff !== 0) return timeDiff
+        return String(a.id).localeCompare(String(b.id))
+      })
+    const map = new Map<string, number>()
+    nonDeleted.forEach((p, idx) => {
+      map.set(p.id, idx + 1)
+    })
+    return map
+  }, [properties])
 
   useEffect(() => {
     const closeAllMenus = () => {
@@ -351,10 +369,18 @@ export default function PropertiesTable({
       if (targetProp) {
         if (!qParam) setSearch("")
         setAreaFilter("ALL")
-        if (!isPromotionsPage) {
-          if (normalizeRowStatus(targetProp.status) === "deleted_by_seller") {
+        if (!isPromotionsPage && !tabParam) {
+          const targetStage = getEffectiveUnitStage(targetProp)
+          if (targetStage === "deleted_by_seller") {
             setStatusFilter("deleted")
-          } else if (!tabParam) {
+          } else if (targetStage === "sold" || targetStage === "rejected") {
+            setStatusFilter(targetStage)
+          } else if (
+            targetStage === "pending" ||
+            targetStage === "under_review"
+          ) {
+            setStatusFilter("pending")
+          } else {
             setStatusFilter("all")
           }
         }
@@ -525,7 +551,7 @@ export default function PropertiesTable({
     )
   })
 
-  const tabCounts = useMemo(() => {
+  const { tabCounts, activeAllCount } = useMemo(() => {
     const counts = {
       incomplete: 0,
       pending: 0,
@@ -536,6 +562,7 @@ export default function PropertiesTable({
       paused_by_admin: 0,
       rejected: 0,
     }
+    let activeTotal = 0
     for (const p of properties) {
       const st = getEffectiveUnitStage(p)
       if (st === "deleted_by_seller") continue
@@ -548,10 +575,15 @@ export default function PropertiesTable({
       else if (st === "sold") counts.sold++
       else if (st === "paused_by_admin") counts.paused_by_admin++
       else if (st === "rejected") counts.rejected++
+
+      if (st !== "sold" && st !== "rejected") {
+        activeTotal += 1
+      }
     }
-    return counts
+    return { tabCounts: counts, activeAllCount: activeTotal }
   }, [properties, offers])
 
+  // الترتيب حسب التاريخ فقط (الأحدث في الأعلى دائماً) + استبعاد المباعة والمرفوضة من تاب "الكل"
   const filtered = properties
     .filter((p) => {
       if (!matchesAdminAreaSelection([p.area], areaFilter)) return false
@@ -590,6 +622,10 @@ export default function PropertiesTable({
         return currentStatus === "deleted_by_seller"
       if (currentStatus === "deleted_by_seller") return false
 
+      if (statusFilter === "all") {
+        return currentStatus !== "sold" && currentStatus !== "rejected"
+      }
+
       if (statusFilter === "incomplete") return currentStatus === "incomplete"
       if (statusFilter === "paused_by_admin")
         return currentStatus === "paused_by_admin"
@@ -609,29 +645,14 @@ export default function PropertiesTable({
           currentStatus === "has_offers" || currentStatus === "negotiating"
         )
       }
-      if (statusFilter !== "all" && currentStatus !== statusFilter) return false
+      if (currentStatus !== statusFilter) return false
       return true
     })
     .sort((a, b) => {
-      const stA = getEffectiveUnitStage(a)
-      const stB = getEffectiveUnitStage(b)
-      // الترتيب حسب أولوية التدخل والشغل: المراجعة أولاً ← الصفقات ← العروض ← المعروض ← غير مكتملة ← المتوقفة ← المباعة ← المرفوضة
-      const rank = (s: string) => {
-        if (s === "pending" || s === "under_review") return 1
-        if (s === "in_deal") return 2
-        if (s === "negotiating" || s === "has_offers") return 3
-        if (s === "active") return 4
-        if (s === "incomplete") return 5
-        if (s === "paused_by_admin" || s === "paused_by_seller") return 6
-        if (s === "sold") return 7
-        if (s === "rejected") return 8
-        return 9
-      }
-      const diff = rank(stA) - rank(stB)
-      if (diff !== 0) return diff
-      return (
+      const timeDiff =
         new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-      )
+      if (timeDiff !== 0) return timeDiff
+      return String(b.id).localeCompare(String(a.id))
     })
 
   const totalFilteredViews = filtered.reduce(
@@ -655,7 +676,11 @@ export default function PropertiesTable({
           : expL.propertiesReportTitle)
 
     const columns = [
-      { header: c.index, accessor: (_: SellRequest, idx: number) => idx + 1 },
+      {
+        header: c.index,
+        accessor: (p: SellRequest, idx: number) =>
+          unitSerialMap.get(p.id) ?? rowsToExport.length - idx,
+      },
       {
         header: c.unitCode,
         accessor: (p: SellRequest) => deriveShortUnitCode(p.id, p.code),
@@ -783,10 +808,14 @@ export default function PropertiesTable({
     ).length
     const matchedBuyersCount = getMatchedBuyersForUnit(property).length
     const validOffers = getValidOffersForUnit(property)
+    const serialNumber =
+      unitSerialMap.get(property.id) ??
+      Math.max(1, filtered.length - (index ?? 0))
 
     return {
       property,
       index,
+      serialNumber,
       rawStatus,
       currentSt,
       isAutoLockedStage,
@@ -829,7 +858,7 @@ export default function PropertiesTable({
     }
   }
 
-  const activeCount = properties.length - deletedBySellerList.length
+  const nonDeletedCount = properties.length - deletedBySellerList.length
   const georgiaLabel = t.countries?.GE || ""
   const modalDocsList = docsProperty
     ? getUploadedDocsList(
@@ -954,7 +983,7 @@ export default function PropertiesTable({
                 },
                 {
                   id: "all_units" as const,
-                  label: `${t.filters.manualPromoteTab} (${activeCount})`,
+                  label: `${t.filters.manualPromoteTab} (${nonDeletedCount})`,
                 },
               ].map((tab) => (
                 <button
@@ -974,7 +1003,6 @@ export default function PropertiesTable({
           ) : (
             <>
               {[
-                { id: "all", label: `${t.filters.allTab} (${activeCount})` },
                 {
                   id: "pending",
                   label: `${t.filters.pendingReviewTab} (${tabCounts.pending})`,
@@ -1014,6 +1042,10 @@ export default function PropertiesTable({
                 {
                   id: "deleted",
                   label: `${t.filters.deletedTab} (${deletedBySellerList.length})`,
+                },
+                {
+                  id: "all",
+                  label: `${t.filters.allTab} (${activeAllCount})`,
                 },
               ].map((tab) => (
                 <button
@@ -1070,10 +1102,10 @@ export default function PropertiesTable({
             {t.table.emptyText}
           </div>
         ) : (
-          filtered.map((property) => (
+          filtered.map((property, index) => (
             <PropertyMobileCard
               key={property.id}
-              {...buildCardProps(property)}
+              {...buildCardProps(property, index)}
             />
           ))
         )}

@@ -315,6 +315,22 @@ function OffersRoomInner({
     })
   }, [offers, unitsMap])
 
+  // ترقيم تسلسلي ثابت حسب تاريخ الإنشاء (أقدم عرض = 1، وأحدث عرض فوق = آخر رقم موجود)
+  const offerSerialMap = useMemo(() => {
+    const chronological = [...pipelineOffers].sort((a, b) => {
+      const timeDiff =
+        new Date(a.created_at || 0).getTime() -
+        new Date(b.created_at || 0).getTime()
+      if (timeDiff !== 0) return timeDiff
+      return String(a.id).localeCompare(String(b.id))
+    })
+    const map = new Map<string, number>()
+    chronological.forEach((o, idx) => {
+      map.set(o.id, idx + 1)
+    })
+    return map
+  }, [pipelineOffers])
+
   const counts = useMemo(() => {
     const pendingAdmin = pipelineOffers.filter(
       (o) => o.status === "pending_admin"
@@ -338,6 +354,7 @@ function OffersRoomInner({
     }
   }, [pipelineOffers])
 
+  // الترتيب حسب التاريخ فقط (الأحدث في الأعلى دائماً)
   const filteredOffers = useMemo(() => {
     return pipelineOffers
       .filter((o) => {
@@ -366,25 +383,11 @@ function OffersRoomInner({
         return true
       })
       .sort((a, b) => {
-        const rank = (o: any) => {
-          const diffs = Array.isArray(o.diff_reasons) ? o.diff_reasons : []
-          if (
-            o.status === "pending_admin" &&
-            diffs.includes(PRIORITY_RETURNED_TAG)
-          ) {
-            return 1
-          }
-          if (o.status === "counter_offered") return 2
-          if (o.status === "pending_admin") return 3
-          if (o.status === "pending_seller") return 4
-          return 5
-        }
-        const diff = rank(a) - rank(b)
-        if (diff !== 0) return diff
-        return (
+        const timeDiff =
           new Date(b.updated_at || b.created_at || 0).getTime() -
           new Date(a.updated_at || a.created_at || 0).getTime()
-        )
+        if (timeDiff !== 0) return timeDiff
+        return String(b.id).localeCompare(String(a.id))
       })
   }, [pipelineOffers, unitsMap, activeTab, search])
 
@@ -409,7 +412,11 @@ function OffersRoomInner({
         : d.offersPageTitle || expL.dealsReportTitle)
 
     const columns = [
-      { header: c.index, accessor: (_: any, idx: number) => idx + 1 },
+      {
+        header: c.index,
+        accessor: (o: any, idx: number) =>
+          offerSerialMap.get(o.id) ?? rowsToExport.length - idx,
+      },
       { header: c.offerRef, accessor: (o: any) => generateOfferRefCode(o.id) },
       {
         header: c.unitCode,
@@ -674,10 +681,12 @@ function OffersRoomInner({
         </div>
       ) : (
         <div className="space-y-4">
-          {filteredOffers.map((offer) => {
+          {filteredOffers.map((offer, index) => {
             const unit = unitsMap[String(offer.property_id)]
             if (!unit) return null
 
+            const serialNumber =
+              offerSerialMap.get(offer.id) ?? filteredOffers.length - index
             const offerRef = generateOfferRefCode(offer.id)
             const uCode = deriveUnitCode(unit.id, unit.code)
             const areaName = cleanAreaDisplay(unit.area, locale)
@@ -735,6 +744,12 @@ function OffersRoomInner({
 
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
                   <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      dir="ltr"
+                      className="flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-slate-100 px-1.5 text-[11px] font-black text-slate-600 tabular-nums"
+                    >
+                      {serialNumber}
+                    </span>
                     <span className="rounded-lg bg-[#eaf8f2] px-2.5 py-1 font-mono text-xs font-black text-[#007a5a]">
                       #{offerRef}
                     </span>

@@ -1258,7 +1258,7 @@ export function Footer({ dictionary: _unused }: { dictionary?: Dictionary }) {
     label: string
     href: string
     visible: boolean
-    hoverCls: string
+    brandCls: string
   }> = [
     {
       key: 'facebook',
@@ -1267,7 +1267,7 @@ export function Footer({ dictionary: _unused }: { dictionary?: Dictionary }) {
       visible:
         Boolean(siteSettings?.showFacebook) &&
         Boolean(String(siteSettings?.facebookUrl || '').trim()),
-      hoverCls: 'hover:border-[#1877F2] hover:bg-[#1877F2] hover:text-white',
+      brandCls: 'border-[#1877F2] bg-[#1877F2] text-white',
     },
     {
       key: 'instagram',
@@ -1276,7 +1276,8 @@ export function Footer({ dictionary: _unused }: { dictionary?: Dictionary }) {
       visible:
         Boolean(siteSettings?.showInstagram) &&
         Boolean(String(siteSettings?.instagramUrl || '').trim()),
-      hoverCls: 'hover:border-[#E4405F] hover:bg-[#E4405F] hover:text-white',
+      brandCls:
+        'border-transparent bg-gradient-to-tr from-[#f09433] via-[#dc2743] to-[#bc1888] text-white',
     },
     {
       key: 'whatsapp',
@@ -1284,7 +1285,7 @@ export function Footer({ dictionary: _unused }: { dictionary?: Dictionary }) {
       href: `https://wa.me/${cleanWaDigits}`,
       visible:
         siteSettings?.showWhatsapp !== false && cleanWaDigits.length >= 6,
-      hoverCls: 'hover:border-[#25D366] hover:bg-[#25D366] hover:text-white',
+      brandCls: 'border-[#25D366] bg-[#25D366] text-white',
     },
     {
       key: 'telegram',
@@ -1293,7 +1294,7 @@ export function Footer({ dictionary: _unused }: { dictionary?: Dictionary }) {
       visible:
         Boolean(siteSettings?.showTelegram) &&
         Boolean(String(siteSettings?.telegramUrl || '').trim()),
-      hoverCls: 'hover:border-[#26A5E4] hover:bg-[#26A5E4] hover:text-white',
+      brandCls: 'border-[#26A5E4] bg-[#26A5E4] text-white',
     },
     {
       key: 'tiktok',
@@ -1302,7 +1303,7 @@ export function Footer({ dictionary: _unused }: { dictionary?: Dictionary }) {
       visible:
         Boolean(siteSettings?.showTiktok) &&
         Boolean(String(siteSettings?.tiktokUrl || '').trim()),
-      hoverCls: 'hover:border-white hover:bg-black hover:text-white',
+      brandCls: 'border-white/25 bg-black text-white',
     },
     {
       key: 'youtube',
@@ -1311,7 +1312,7 @@ export function Footer({ dictionary: _unused }: { dictionary?: Dictionary }) {
       visible:
         Boolean(siteSettings?.showYoutube) &&
         Boolean(String(siteSettings?.youtubeUrl || '').trim()),
-      hoverCls: 'hover:border-[#FF0000] hover:bg-[#FF0000] hover:text-white',
+      brandCls: 'border-[#FF0000] bg-[#FF0000] text-white',
     },
   ]
 
@@ -1400,7 +1401,7 @@ export function Footer({ dictionary: _unused }: { dictionary?: Dictionary }) {
               </a>
             </div>
 
-            {visibleSocialLinks.length > 0 && (
+         {visibleSocialLinks.length > 0 && (
               <div className="mt-5 flex flex-wrap items-center gap-2">
                 {visibleSocialLinks.map((social) => (
                   <a
@@ -1410,7 +1411,7 @@ export function Footer({ dictionary: _unused }: { dictionary?: Dictionary }) {
                     rel="noreferrer"
                     aria-label={social.label}
                     title={social.label}
-                    className={`flex size-9 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-blue-100 transition-all duration-200 hover:-translate-y-0.5 ${social.hoverCls}`}
+                    className={`flex size-9 items-center justify-center rounded-xl border shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:brightness-110 ${social.brandCls}`}
                   >
                     <FooterSocialIcon name={social.key} className="size-4" />
                   </a>

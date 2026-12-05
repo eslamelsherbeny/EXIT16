@@ -4125,7 +4125,7 @@
       "allowBuysDesc": "Разрешить покупателям регистрировать бюджет и заявки на подбор.",
       "emailNotifsTitle": "Автоматические Email-уведомления",
       "emailNotifsDesc": "Отправлять автоматические письма клиентам при одобрении объекта или смене статуса.",
-      "saveBtn": "Сохранить настройки и тарифы",
+      "saveBtn": "Сохранить настройки",
       "envCardTitle": "Статус технических интеграций (Environment)",
       "envCardDesc": "Автоматическая проверка переменных окружения на сервере.",
       "supabaseTitle": "База данных Supabase",
@@ -4184,7 +4184,12 @@
       "flittDesc": "Приём оплаты картами за пакеты +VIP и SUPER VIP",
       "flittLiveBadge": "Активен (Production)",
       "flittTestBadge": "Тестовый режим (Sandbox 1549901)",
-      "flittMissingBadge": "Не настроен (FLITT_MERCHANT_ID)"
+      "flittMissingBadge": "Не настроен (FLITT_MERCHANT_ID)",
+      "socialCardTitle": "Ссылки на соцсети (Показать / Скрыть)",
+      "socialCardDesc": "Сохраняйте ссылки и временно скрывайте или показывайте любую иконку в футере в любой момент",
+      "socialWhatsappHint": "Автоматически использует основной номер WhatsApp, указанный выше",
+      "socialVisible": "Видна",
+      "socialHidden": "Скрыта"
     },
     "profile": {
       "eyebrow": "Личный профиль",

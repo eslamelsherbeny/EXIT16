@@ -4125,7 +4125,7 @@
       "allowBuysDesc": "Allow buyers to register their budgets and purchase requests.",
       "emailNotifsTitle": "Automatic Email Notifications",
       "emailNotifsDesc": "Send automatic emails to clients when their unit is approved or its status is updated.",
-      "saveBtn": "Save Site Settings & Package Prices",
+      "saveBtn": "Save Settings",
       "envCardTitle": "Technical Integration Status (Environment)",
       "envCardDesc": "Automatic check of server environment variables.",
       "supabaseTitle": "Supabase Database",
@@ -4184,7 +4184,12 @@
       "flittDesc": "Processes card payments for +VIP & SUPER VIP boosts",
       "flittLiveBadge": "Live (Production)",
       "flittTestBadge": "Test Mode (Sandbox 1549901)",
-      "flittMissingBadge": "Not Configured (FLITT_MERCHANT_ID)"
+      "flittMissingBadge": "Not Configured (FLITT_MERCHANT_ID)",
+      "socialCardTitle": "Social Media Links (Show / Hide)",
+      "socialCardDesc": "Save links and toggle visibility for each icon in the footer anytime",
+      "socialWhatsappHint": "Uses the main WhatsApp number above automatically",
+      "socialVisible": "Visible",
+      "socialHidden": "Hidden"
     },
     "profile": {
       "eyebrow": "Profile",

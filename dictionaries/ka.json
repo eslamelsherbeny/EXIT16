@@ -4322,7 +4322,12 @@
       "flittDesc": "+VIP და SUPER VIP ბარათით გადახდების დამუშავება",
       "flittLiveBadge": "აქტიური (Live)",
       "flittTestBadge": "სატესტო რეჟიმი (Sandbox 1549901)",
-      "flittMissingBadge": "არ არის გამართული (FLITT_MERCHANT_ID)"
+      "flittMissingBadge": "არ არის გამართული (FLITT_MERCHANT_ID)",
+      "socialCardTitle": "სოციალური ქსელების ბმულები (ჩვენება / დამალვა)",
+      "socialCardDesc": "შეგიძლიათ შეინახოთ ბმული და დროებით დამალოთ ან გამოაჩინოთ ხატულა ფუტერში ნებისმიერ დროს",
+      "socialWhatsappHint": "ავტომატურად იყენებს ზემოთ მითითებულ WhatsApp ნომერს",
+      "socialVisible": "ხილული",
+      "socialHidden": "დამალული"
     },
     "profile": {
       "eyebrow": "პირადი პროფილი",

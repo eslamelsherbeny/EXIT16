@@ -164,7 +164,6 @@ export default function SettingsClient({
     String(initialSettings.superVipDailyGel || "10")
   )
 
-  // إظهار / إخفاء أيقونات السوشيال ميديا في الفوتر
   const [showFacebook, setShowFacebook] = useState(
     Boolean(initialSettings.showFacebook)
   )
@@ -204,7 +203,6 @@ export default function SettingsClient({
   } | null>(null)
   const [pending, startTransition] = useTransition()
 
-  // حالة تحديث خريطة ومرافق جورجيا
   const [syncingMap, setSyncingMap] = useState(false)
   const [syncPercent, setSyncPercent] = useState(0)
   const [syncProgressText, setSyncProgressText] = useState("")
@@ -722,206 +720,321 @@ export default function SettingsClient({
       )}
 
       {activeTab === "general" && (
-        <form onSubmit={handleSettingsSubmit} className="space-y-4">
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <Card className="rounded-2xl border-slate-200/90 bg-white shadow-2xs">
-              <CardHeader className="border-b border-slate-100 px-5 py-4">
-                <CardTitle className="flex items-center gap-2 text-sm font-extrabold">
-                  <Smartphone className="size-4 text-[#007a5a]" />
-                  <span>{t.contactCardTitle}</span>
-                </CardTitle>
-                <CardDescription className="text-[11px]">
-                  {t.contactCardDesc}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3.5 p-5 text-xs">
-                <div>
-                  <label className="mb-1 block font-bold text-[#0f1d40]">
-                    {t.siteNameLabel}
-                  </label>
-                  <input
-                    name="siteName"
-                    defaultValue={initialSettings.siteName}
-                    className="h-9 w-full rounded-lg border border-slate-200 px-3 text-xs font-bold focus:border-[#007a5a] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block font-bold text-[#0f1d40]">
-                    {t.whatsappLabel}
-                  </label>
-                  <input
-                    name="whatsappNumber"
-                    dir="ltr"
-                    defaultValue={initialSettings.whatsappNumber}
-                    className="h-9 w-full rounded-lg border border-slate-200 px-3 text-left text-xs font-bold focus:border-[#007a5a] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block font-bold text-[#0f1d40]">
-                    {t.supportEmailLabel}
-                  </label>
-                  <input
-                    name="supportEmail"
-                    type="email"
-                    dir="ltr"
-                    defaultValue={initialSettings.supportEmail}
-                    className="h-9 w-full rounded-lg border border-slate-200 px-3 text-left text-xs font-bold focus:border-[#007a5a] focus:outline-none"
-                  />
-                </div>
-
-                <div className="rounded-xl border border-emerald-200/80 bg-[#eaf8f2]/50 p-3.5">
-                  <div className="mb-2.5 flex items-center gap-1.5 text-xs font-extrabold text-[#0f1d40]">
-                    <Percent className="size-3.5 text-[#007a5a]" />
-                    <span>{t.financialRatesTitle}</span>
-                  </div>
-
+        <form onSubmit={handleSettingsSubmit} className="space-y-4 pb-16">
+          <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
+            {/* العمود الأول: بيانات التواصل والأسعار + حالة تشغيل الموقع */}
+            <div className="space-y-4">
+              <Card className="rounded-2xl border-slate-200/90 bg-white shadow-2xs">
+                <CardHeader className="border-b border-slate-100 px-5 py-4">
+                  <CardTitle className="flex items-center gap-2 text-sm font-extrabold">
+                    <Smartphone className="size-4 text-[#007a5a]" />
+                    <span>{t.contactCardTitle}</span>
+                  </CardTitle>
+                  <CardDescription className="text-[11px]">
+                    {t.contactCardDesc}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3.5 p-5 text-xs">
                   <div>
-                    <label className="mb-1 block text-[11px] font-bold text-[#0f1d40]">
-                      {t.commissionLabel}
+                    <label className="mb-1 block font-bold text-[#0f1d40]">
+                      {t.siteNameLabel}
                     </label>
                     <input
-                      name="buyerCommission"
-                      type="number"
-                      step="0.05"
-                      min="0"
-                      max="25"
-                      dir="ltr"
-                      defaultValue={initialSettings.buyerCommission || "1.25"}
-                      className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-left text-xs font-bold focus:border-[#007a5a] focus:outline-none"
+                      name="siteName"
+                      defaultValue={initialSettings.siteName}
+                      className="h-9 w-full rounded-lg border border-slate-200 px-3 text-xs font-bold focus:border-[#007a5a] focus:outline-none"
                     />
                   </div>
 
-                  <div className="mt-3 grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="mb-1 block font-bold text-[#0f1d40]">
+                      {t.whatsappLabel}
+                    </label>
+                    <input
+                      name="whatsappNumber"
+                      dir="ltr"
+                      defaultValue={initialSettings.whatsappNumber}
+                      className="h-9 w-full rounded-lg border border-slate-200 px-3 text-left text-xs font-bold focus:border-[#007a5a] focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block font-bold text-[#0f1d40]">
+                      {t.supportEmailLabel}
+                    </label>
+                    <input
+                      name="supportEmail"
+                      type="email"
+                      dir="ltr"
+                      defaultValue={initialSettings.supportEmail}
+                      className="h-9 w-full rounded-lg border border-slate-200 px-3 text-left text-xs font-bold focus:border-[#007a5a] focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="rounded-xl border border-emerald-200/80 bg-[#eaf8f2]/50 p-3.5">
+                    <div className="mb-2.5 flex items-center gap-1.5 text-xs font-extrabold text-[#0f1d40]">
+                      <Percent className="size-3.5 text-[#007a5a]" />
+                      <span>{t.financialRatesTitle}</span>
+                    </div>
+
                     <div>
-                      <label className="mb-1 block text-[10.5px] font-bold text-slate-700">
-                        {t.devPenaltyMinLabel}
+                      <label className="mb-1 block text-[11px] font-bold text-[#0f1d40]">
+                        {t.commissionLabel}
                       </label>
                       <input
-                        name="developerPenaltyMin"
+                        name="buyerCommission"
                         type="number"
-                        step="0.5"
+                        step="0.05"
                         min="0"
-                        max="50"
+                        max="25"
                         dir="ltr"
-                        defaultValue={
-                          initialSettings.developerPenaltyMin || "10"
-                        }
-                        className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-left text-xs font-bold focus:border-[#007a5a] focus:outline-none"
+                        defaultValue={initialSettings.buyerCommission || "1.25"}
+                        className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-left text-xs font-bold focus:border-[#007a5a] focus:outline-none"
                       />
                     </div>
-                    <div>
-                      <label className="mb-1 block text-[10.5px] font-bold text-slate-700">
-                        {t.devPenaltyMaxLabel}
-                      </label>
-                      <input
-                        name="developerPenaltyMax"
-                        type="number"
-                        step="0.5"
-                        min="0"
-                        max="50"
-                        dir="ltr"
-                        defaultValue={
-                          initialSettings.developerPenaltyMax || "15"
-                        }
-                        className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-left text-xs font-bold focus:border-[#007a5a] focus:outline-none"
-                      />
-                    </div>
-                  </div>
-                </div>
 
-                {/* مصدر السعر الموحد لباقات الإعلان في الموقع بالكامل */}
-                <div className="rounded-xl border border-amber-200/90 bg-amber-50/45 p-3.5">
-                  <div className="mb-2.5 flex items-center justify-between gap-1.5 text-xs font-extrabold text-[#0f1d40]">
-                    <span className="flex items-center gap-1.5">
-                      <Star className="size-3.5 fill-amber-400 text-amber-500" />
-                      <span>{t.promoPricesTitle}</span>
-                    </span>
-                    <span className="rounded-md bg-[#007a5a] px-2 py-0.5 text-[10px] font-bold text-white">
-                      🇬🇪 {t.countries.GE} (₾ GEL)
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div>
-                      <label className="mb-1 block text-[10.5px] font-bold text-slate-700">
-                        {t.vipPlusDailyLabel}
-                      </label>
-                      <input
-                        name="vipPlusDailyGel"
-                        type="number"
-                        min="1"
-                        max="500"
-                        dir="ltr"
-                        value={vipPlusDaily}
-                        onChange={(e) => setVipPlusDaily(e.target.value)}
-                        className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-left text-xs font-black text-[#0f1d40]"
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-[10.5px] font-bold text-slate-700">
-                        {t.superVipDailyLabel}
-                      </label>
-                      <input
-                        name="superVipDailyGel"
-                        type="number"
-                        min="2"
-                        max="1000"
-                        dir="ltr"
-                        value={superVipDaily}
-                        onChange={(e) => setSuperVipDaily(e.target.value)}
-                        className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-left text-xs font-black text-[#0f1d40]"
-                      />
+                    <div className="mt-3 grid grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="mb-1 block text-[10.5px] font-bold text-slate-700">
+                          {t.devPenaltyMinLabel}
+                        </label>
+                        <input
+                          name="developerPenaltyMin"
+                          type="number"
+                          step="0.5"
+                          min="0"
+                          max="50"
+                          dir="ltr"
+                          defaultValue={
+                            initialSettings.developerPenaltyMin || "10"
+                          }
+                          className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-left text-xs font-bold focus:border-[#007a5a] focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[10.5px] font-bold text-slate-700">
+                          {t.devPenaltyMaxLabel}
+                        </label>
+                        <input
+                          name="developerPenaltyMax"
+                          type="number"
+                          step="0.5"
+                          min="0"
+                          max="50"
+                          dir="ltr"
+                          defaultValue={
+                            initialSettings.developerPenaltyMax || "15"
+                          }
+                          className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-left text-xs font-bold focus:border-[#007a5a] focus:outline-none"
+                        />
+                      </div>
                     </div>
                   </div>
 
-                  <div className="mt-3 grid grid-cols-5 gap-1.5 text-center text-[10px]">
-                    <div className="rounded-lg border border-amber-200/80 bg-white px-1 py-1.5">
-                      <strong dir="ltr" className="block font-black text-[#0f1d40]">
-                        {parsedVipPlus} ₾
-                      </strong>
-                      <span className="text-[9px] text-slate-500">+VIP · 1d</span>
-                    </div>
-                    <div className="rounded-lg border border-amber-300 bg-white px-1 py-1.5">
-                      <strong dir="ltr" className="block font-black text-[#007a5a]">
-                        {parsedSuperVip} ₾
-                      </strong>
-                      <span className="text-[9px] text-slate-500">VIP · 1d</span>
-                    </div>
-                    <div className="rounded-lg border border-amber-200/80 bg-white px-1 py-1.5">
-                      <strong dir="ltr" className="block font-black text-[#0f1d40]">
-                        {previewTier20} ₾
-                      </strong>
-                      <span className="text-[9px] text-slate-500">VIP · 2d</span>
-                    </div>
-                    <div className="rounded-lg border border-amber-200/80 bg-white px-1 py-1.5">
-                      <strong dir="ltr" className="block font-black text-[#0f1d40]">
-                        {previewTier50} ₾
-                      </strong>
-                      <span className="text-[9px] font-bold text-[#007a5a]">
-                        {previewDays50}d (-25%)
+                  {/* مصدر السعر الموحد لباقات الإعلان في الموقع بالكامل */}
+                  <div className="rounded-xl border border-amber-200/90 bg-amber-50/45 p-3.5">
+                    <div className="mb-2.5 flex items-center justify-between gap-1.5 text-xs font-extrabold text-[#0f1d40]">
+                      <span className="flex items-center gap-1.5">
+                        <Star className="size-3.5 fill-amber-400 text-amber-500" />
+                        <span>{t.promoPricesTitle}</span>
+                      </span>
+                      <span className="rounded-md bg-[#007a5a] px-2 py-0.5 text-[10px] font-bold text-white">
+                        🇬🇪 {t.countries.GE} (₾ GEL)
                       </span>
                     </div>
-                    <div className="rounded-lg border border-amber-200/80 bg-white px-1 py-1.5">
-                      <strong dir="ltr" className="block font-black text-[#0f1d40]">
-                        {previewTier100} ₾
-                      </strong>
-                      <span className="text-[9px] font-bold text-[#2563eb]">
-                        {previewDays100}d (-30%)
-                      </span>
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="mb-1 block text-[10.5px] font-bold text-slate-700">
+                          {t.vipPlusDailyLabel}
+                        </label>
+                        <input
+                          name="vipPlusDailyGel"
+                          type="number"
+                          min="1"
+                          max="500"
+                          dir="ltr"
+                          value={vipPlusDaily}
+                          onChange={(e) => setVipPlusDaily(e.target.value)}
+                          className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-left text-xs font-black text-[#0f1d40]"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[10.5px] font-bold text-slate-700">
+                          {t.superVipDailyLabel}
+                        </label>
+                        <input
+                          name="superVipDailyGel"
+                          type="number"
+                          min="2"
+                          max="1000"
+                          dir="ltr"
+                          value={superVipDaily}
+                          onChange={(e) => setSuperVipDaily(e.target.value)}
+                          className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-left text-xs font-black text-[#0f1d40]"
+                        />
+                      </div>
                     </div>
+
+                    <div className="mt-3 grid grid-cols-5 gap-1.5 text-center text-[10px]">
+                      <div className="rounded-lg border border-amber-200/80 bg-white px-1 py-1.5">
+                        <strong
+                          dir="ltr"
+                          className="block font-black text-[#0f1d40]"
+                        >
+                          {parsedVipPlus} ₾
+                        </strong>
+                        <span className="text-[9px] text-slate-500">
+                          +VIP · 1d
+                        </span>
+                      </div>
+                      <div className="rounded-lg border border-amber-300 bg-white px-1 py-1.5">
+                        <strong
+                          dir="ltr"
+                          className="block font-black text-[#007a5a]"
+                        >
+                          {parsedSuperVip} ₾
+                        </strong>
+                        <span className="text-[9px] text-slate-500">
+                          VIP · 1d
+                        </span>
+                      </div>
+                      <div className="rounded-lg border border-amber-200/80 bg-white px-1 py-1.5">
+                        <strong
+                          dir="ltr"
+                          className="block font-black text-[#0f1d40]"
+                        >
+                          {previewTier20} ₾
+                        </strong>
+                        <span className="text-[9px] text-slate-500">
+                          VIP · 2d
+                        </span>
+                      </div>
+                      <div className="rounded-lg border border-amber-200/80 bg-white px-1 py-1.5">
+                        <strong
+                          dir="ltr"
+                          className="block font-black text-[#0f1d40]"
+                        >
+                          {previewTier50} ₾
+                        </strong>
+                        <span className="text-[9px] font-bold text-[#007a5a]">
+                          {previewDays50}d (-25%)
+                        </span>
+                      </div>
+                      <div className="rounded-lg border border-amber-200/80 bg-white px-1 py-1.5">
+                        <strong
+                          dir="ltr"
+                          className="block font-black text-[#0f1d40]"
+                        >
+                          {previewTier100} ₾
+                        </strong>
+                        <span className="text-[9px] font-bold text-[#2563eb]">
+                          {previewDays100}d (-30%)
+                        </span>
+                      </div>
+                    </div>
+
+                    <p className="mt-2 text-[10.5px] leading-relaxed font-medium text-amber-950/80">
+                      {t.boostAutoCalcHint}
+                    </p>
                   </div>
+                </CardContent>
+              </Card>
 
-                  <p className="mt-2 text-[10.5px] leading-relaxed font-medium text-amber-950/80">
-                    {t.boostAutoCalcHint}
-                  </p>
-                </div>
-              </CardContent>
-            </Card>
+              <Card className="rounded-2xl border-slate-200/90 bg-white shadow-2xs">
+                <CardHeader className="border-b border-slate-100 px-5 py-4">
+                  <CardTitle className="flex items-center gap-2 text-sm font-extrabold">
+                    <Power className="size-4 text-[#007a5a]" />
+                    <span>{t.statusCardTitle}</span>
+                  </CardTitle>
+                  <CardDescription className="text-[11px]">
+                    {t.statusCardDesc}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3 p-5 text-xs">
+                  <label
+                    className={`flex cursor-pointer items-start justify-between gap-3 rounded-xl border p-3 transition ${
+                      maintenanceMode
+                        ? "border-red-300 bg-red-50/70"
+                        : "border-slate-200 bg-slate-50/60"
+                    }`}
+                  >
+                    <div>
+                      <div className="font-extrabold text-[#0f1d40]">
+                        {t.maintenanceTitle}
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-slate-500">
+                        {t.maintenanceDesc}
+                      </p>
+                    </div>
+                    <input
+                      type="checkbox"
+                      name="maintenanceMode"
+                      checked={maintenanceMode}
+                      onChange={(e) => setMaintenanceMode(e.target.checked)}
+                      className="mt-1 size-4 accent-red-600"
+                    />
+                  </label>
 
+                  <label className="flex cursor-pointer items-start justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+                    <div>
+                      <div className="font-extrabold text-[#0f1d40]">
+                        {t.allowSellsTitle}
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-slate-500">
+                        {t.allowSellsDesc}
+                      </p>
+                    </div>
+                    <input
+                      type="checkbox"
+                      name="allowNewSells"
+                      checked={allowNewSells}
+                      onChange={(e) => setAllowNewSells(e.target.checked)}
+                      className="mt-1 size-4 accent-[#007a5a]"
+                    />
+                  </label>
+
+                  <label className="flex cursor-pointer items-start justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+                    <div>
+                      <div className="font-extrabold text-[#0f1d40]">
+                        {t.allowBuysTitle}
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-slate-500">
+                        {t.allowBuysDesc}
+                      </p>
+                    </div>
+                    <input
+                      type="checkbox"
+                      name="allowNewBuys"
+                      checked={allowNewBuys}
+                      onChange={(e) => setAllowNewBuys(e.target.checked)}
+                      className="mt-1 size-4 accent-[#007a5a]"
+                    />
+                  </label>
+
+                  <label className="flex cursor-pointer items-start justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+                    <div>
+                      <div className="font-extrabold text-[#0f1d40]">
+                        {t.emailNotifsTitle}
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-slate-500">
+                        {t.emailNotifsDesc}
+                      </p>
+                    </div>
+                    <input
+                      type="checkbox"
+                      name="emailNotifications"
+                      checked={emailNotifications}
+                      onChange={(e) => setEmailNotifications(e.target.checked)}
+                      className="mt-1 size-4 accent-[#007a5a]"
+                    />
+                  </label>
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* العمود الثاني: روابط السوشيال ميديا + أدوات التتبع و SEO */}
             <div className="space-y-4">
-              {/* روابط السوشيال ميديا مع التحكم في إظهار وإخفاء كل أيقونة */}
               <Card className="rounded-2xl border-emerald-200/80 bg-white shadow-2xs">
                 <CardHeader className="border-b border-slate-100 px-5 py-4">
                   <CardTitle className="flex items-center gap-2 text-sm font-extrabold text-[#0f1d40]">
@@ -933,7 +1046,6 @@ export default function SettingsClient({
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-2.5 p-5 text-xs">
-                  {/* أيقونة واتساب مرتبطة برقم الواتساب الأساسي */}
                   <div
                     className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 transition ${
                       showWhatsapp
@@ -1091,105 +1203,15 @@ export default function SettingsClient({
                   </div>
                 </CardContent>
               </Card>
-
-              <Card className="rounded-2xl border-slate-200/90 bg-white shadow-2xs">
-                <CardHeader className="border-b border-slate-100 px-5 py-4">
-                  <CardTitle className="flex items-center gap-2 text-sm font-extrabold">
-                    <Power className="size-4 text-[#007a5a]" />
-                    <span>{t.statusCardTitle}</span>
-                  </CardTitle>
-                  <CardDescription className="text-[11px]">
-                    {t.statusCardDesc}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-3 p-5 text-xs">
-                  <label
-                    className={`flex cursor-pointer items-start justify-between gap-3 rounded-xl border p-3 transition ${
-                      maintenanceMode
-                        ? "border-red-300 bg-red-50/70"
-                        : "border-slate-200 bg-slate-50/60"
-                    }`}
-                  >
-                    <div>
-                      <div className="font-extrabold text-[#0f1d40]">
-                        {t.maintenanceTitle}
-                      </div>
-                      <p className="mt-0.5 text-[11px] text-slate-500">
-                        {t.maintenanceDesc}
-                      </p>
-                    </div>
-                    <input
-                      type="checkbox"
-                      name="maintenanceMode"
-                      checked={maintenanceMode}
-                      onChange={(e) => setMaintenanceMode(e.target.checked)}
-                      className="mt-1 size-4 accent-red-600"
-                    />
-                  </label>
-
-                  <label className="flex cursor-pointer items-start justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
-                    <div>
-                      <div className="font-extrabold text-[#0f1d40]">
-                        {t.allowSellsTitle}
-                      </div>
-                      <p className="mt-0.5 text-[11px] text-slate-500">
-                        {t.allowSellsDesc}
-                      </p>
-                    </div>
-                    <input
-                      type="checkbox"
-                      name="allowNewSells"
-                      checked={allowNewSells}
-                      onChange={(e) => setAllowNewSells(e.target.checked)}
-                      className="mt-1 size-4 accent-[#007a5a]"
-                    />
-                  </label>
-
-                  <label className="flex cursor-pointer items-start justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
-                    <div>
-                      <div className="font-extrabold text-[#0f1d40]">
-                        {t.allowBuysTitle}
-                      </div>
-                      <p className="mt-0.5 text-[11px] text-slate-500">
-                        {t.allowBuysDesc}
-                      </p>
-                    </div>
-                    <input
-                      type="checkbox"
-                      name="allowNewBuys"
-                      checked={allowNewBuys}
-                      onChange={(e) => setAllowNewBuys(e.target.checked)}
-                      className="mt-1 size-4 accent-[#007a5a]"
-                    />
-                  </label>
-
-                  <label className="flex cursor-pointer items-start justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
-                    <div>
-                      <div className="font-extrabold text-[#0f1d40]">
-                        {t.emailNotifsTitle}
-                      </div>
-                      <p className="mt-0.5 text-[11px] text-slate-500">
-                        {t.emailNotifsDesc}
-                      </p>
-                    </div>
-                    <input
-                      type="checkbox"
-                      name="emailNotifications"
-                      checked={emailNotifications}
-                      onChange={(e) => setEmailNotifications(e.target.checked)}
-                      className="mt-1 size-4 accent-[#007a5a]"
-                    />
-                  </label>
-                </CardContent>
-              </Card>
             </div>
           </div>
 
-          <div className="flex justify-end">
+          {/* شريط حفظ مثبّت أسفل الصفحة */}
+          <div className="sticky bottom-3 z-30 flex items-center justify-end rounded-2xl border border-slate-200/90 bg-white/95 p-3 shadow-lg backdrop-blur-md">
             <Button
               type="submit"
               disabled={pending}
-              className="h-10 w-full rounded-xl bg-[#007a5a] px-6 text-xs font-extrabold text-white shadow-2xs hover:bg-[#006248] sm:w-auto"
+              className="h-10 w-full rounded-xl bg-[#007a5a] px-7 text-xs font-extrabold text-white shadow-2xs hover:bg-[#006248] sm:w-auto"
             >
               <Save className="me-1.5 size-4" />
               {t.saveBtn}

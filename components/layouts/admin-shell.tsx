@@ -50,6 +50,35 @@ export type AdminNotificationItem = {
   createdAt: string
 }
 
+const ADMIN_SEEN_COOKIE = "admin_tab_seen"
+
+// التابات التي يتصفر عدّادها بمجرد فتحها (يمكن إضافة أي تاب آخر هنا لاحقاً)
+const CLEAR_ON_VIEW_TABS = new Set<string>(["/admin/leads"])
+
+function readSeenTabsCookie(): Record<string, number> {
+  if (typeof document === "undefined") return {}
+  try {
+    const match = document.cookie
+      .split("; ")
+      .find((row) => row.startsWith(`${ADMIN_SEEN_COOKIE}=`))
+    if (!match) return {}
+    const raw = decodeURIComponent(match.split("=").slice(1).join("="))
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === "object" ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
+function markAdminTabSeen(href: string) {
+  if (typeof document === "undefined") return
+  const current = readSeenTabsCookie()
+  current[href] = Date.now()
+  document.cookie = `${ADMIN_SEEN_COOKIE}=${encodeURIComponent(
+    JSON.stringify(current)
+  )}; path=/; max-age=31536000; SameSite=Lax`
+}
+
 function DualDealzSvgLogo({
   className = "h-[34px] w-auto",
 }: {
@@ -158,6 +187,8 @@ export default function AdminShell({
   const [localNotifs, setLocalNotifs] =
     useState<AdminNotificationItem[]>(notifications)
   const [unreadCount, setUnreadCount] = useState<number>(initialUnreadCount)
+  const [localBadges, setLocalBadges] =
+    useState<Record<string, number>>(navBadges)
   const [isSwitchingLang, startLangTransition] = useTransition()
   const [, startTransition] = useTransition()
 
@@ -251,6 +282,37 @@ export default function AdminShell({
   )
 
   const mobileBottomLinks = visibleNavLinks.slice(0, 5)
+
+  useEffect(() => {
+    setLocalBadges(() => {
+      const next = { ...navBadges }
+      for (const tabHref of CLEAR_ON_VIEW_TABS) {
+        if (pathname === tabHref || pathname?.startsWith(`${tabHref}/`)) {
+          next[tabHref] = 0
+        }
+      }
+      return next
+    })
+  }, [navBadges, pathname])
+
+  useEffect(() => {
+    if (!pathname) return
+    for (const tabHref of CLEAR_ON_VIEW_TABS) {
+      if (pathname === tabHref || pathname.startsWith(`${tabHref}/`)) {
+        markAdminTabSeen(tabHref)
+        setLocalBadges((prev) =>
+          prev[tabHref] ? { ...prev, [tabHref]: 0 } : prev
+        )
+      }
+    }
+  }, [pathname])
+
+  const handleNavClick = (href: string) => {
+    if (CLEAR_ON_VIEW_TABS.has(href)) {
+      markAdminTabSeen(href)
+      setLocalBadges((prev) => (prev[href] ? { ...prev, [href]: 0 } : prev))
+    }
+  }
 
   useEffect(() => {
     setLocalNotifs(notifications)
@@ -498,11 +560,12 @@ export default function AdminShell({
             <nav className="flex flex-col gap-1">
               {visibleNavLinks.map(({ href, label, icon: Icon }) => {
                 const active = isActive(href)
-                const badgeCount = Number(navBadges[href] || 0)
+                const badgeCount = Number(localBadges[href] || 0)
                 return (
                   <Link
                     key={href}
                     href={href}
+                    onClick={() => handleNavClick(href)}
                     className={`group flex items-center justify-between rounded-xl px-3.5 py-2.5 text-xs font-extrabold transition-all ${
                       active
                         ? "bg-[#007a5a] text-white shadow-xs"
@@ -621,12 +684,15 @@ export default function AdminShell({
               <nav className="mt-3 flex flex-col gap-1 px-3">
                 {visibleNavLinks.map(({ href, label, icon: Icon }) => {
                   const active = isActive(href)
-                  const badgeCount = Number(navBadges[href] || 0)
+                  const badgeCount = Number(localBadges[href] || 0)
                   return (
                     <Link
                       key={href}
                       href={href}
-                      onClick={() => setDrawerOpen(false)}
+                      onClick={() => {
+                        handleNavClick(href)
+                        setDrawerOpen(false)
+                      }}
                       className={`flex items-center justify-between rounded-xl px-3.5 py-2.5 text-xs font-extrabold transition-all ${
                         active
                           ? "bg-[#007a5a] text-white shadow-xs"
@@ -661,7 +727,6 @@ export default function AdminShell({
                 })}
               </nav>
 
-              {/* زر اللغة المدمج داخل القائمة الجانبية (يفتح عند الضغط فقط) */}
               <div className="mt-3 border-t border-slate-100 px-3 pt-3">
                 <button
                   type="button"
@@ -787,7 +852,6 @@ export default function AdminShell({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            {/* زر اللغة المضغوط في الهيدر على الكمبيوتر */}
             <div className="relative hidden lg:block" ref={langMenuRef}>
               <button
                 type="button"
@@ -858,7 +922,6 @@ export default function AdminShell({
               )}
             </div>
 
-            {/* جرس الإشعارات (قائمة مدمجة غير مكررة) */}
             <div className="relative" ref={notifRef}>
               <button
                 type="button"
@@ -980,11 +1043,12 @@ export default function AdminShell({
       <nav className="fixed inset-x-0 bottom-0 z-30 flex h-15 items-center justify-around border-t border-slate-200 bg-white/95 px-1 shadow-[0_-4px_16px_rgba(0,0,0,0.04)] backdrop-blur-md lg:hidden">
         {mobileBottomLinks.map(({ href, shortLabel, icon: Icon }) => {
           const active = isActive(href)
-          const badgeCount = Number(navBadges[href] || 0)
+          const badgeCount = Number(localBadges[href] || 0)
           return (
             <Link
               key={href}
               href={href}
+              onClick={() => handleNavClick(href)}
               className={`flex flex-1 flex-col items-center justify-center gap-0.5 py-1 text-[10px] font-bold transition ${
                 active ? "text-[#007a5a]" : "text-slate-400 hover:text-[#0f1d40]"
               }`}

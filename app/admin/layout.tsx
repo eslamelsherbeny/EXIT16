@@ -48,6 +48,43 @@ function normalizeOfferStatus(raw: any): string {
   return String(raw?.status || "pending_admin")
 }
 
+function isLegacyPureUnitInquiry(lead: any): boolean {
+  const areasList = Array.isArray(lead?.preferred_areas)
+    ? lead.preferred_areas.filter(Boolean)
+    : lead?.preferred_areas
+      ? [String(lead.preferred_areas)]
+      : []
+  const areasRaw = areasList.join(", ")
+  const planRaw = String(lead?.payment_plan || "")
+  return (
+    areasRaw.includes("🎯") ||
+    areasRaw.includes("U-") ||
+    planRaw.includes("مهتم بوحدة")
+  )
+}
+
+function isOfferLinkedToLead(offer: any, lead: any): boolean {
+  if (!offer || !lead) return false
+  if (String(offer.lead_id || "") === String(lead.id)) return true
+  if (
+    lead.user_id &&
+    offer.buyer_user_id &&
+    String(offer.buyer_user_id) === String(lead.user_id)
+  ) {
+    return true
+  }
+  const leadPhoneDigits = String(lead.phone || "").replace(/\D/g, "")
+  const offerPhoneDigits = String(offer.buyer_phone || "").replace(/\D/g, "")
+  if (
+    leadPhoneDigits.length >= 8 &&
+    offerPhoneDigits.length >= 8 &&
+    leadPhoneDigits.slice(-8) === offerPhoneDigits.slice(-8)
+  ) {
+    return true
+  }
+  return false
+}
+
 function AdminAuthRequiredScreen({
   dir,
   title,
@@ -270,16 +307,16 @@ export default async function AdminLayout({
         .eq("is_read", false),
       supabase
         .from("sell_requests")
-        .select(
-          "id, user_id, phone, status, project_name, area, exact_street, unit_type, size, rooms, contract_price, paid_amount, images, documents, is_featured, featured_status"
-        )
+        .select("*")
         .not("status", "in", '("deleted_by_seller","draft_unverified")'),
       supabase
         .from("property_offers")
         .select(
           "id, property_id, lead_id, buyer_user_id, buyer_phone, status, initiated_by, diff_reasons"
         ),
-      supabase.from("buy_requests").select("id, user_id, status"),
+      supabase
+        .from("buy_requests")
+        .select("id, user_id, phone, preferred_areas, payment_plan, status"),
       supabase
         .from("boost_requests")
         .select("id, unit_id, status")
@@ -321,10 +358,26 @@ export default async function AdminLayout({
         : notifications.filter((n) => !n.isRead).length
 
     // حساب عدادات القائمة الجانبية بدقة لتطابق صفحات الأدمن 100%
-    const props = (propsRes.data || []).filter(
-      (p: any) =>
-        p.status !== "deleted_by_seller" && p.status !== "draft_unverified"
-    )
+    const props = (propsRes.data || [])
+      .filter(
+        (p: any) =>
+          p.status !== "deleted_by_seller" && p.status !== "draft_unverified"
+      )
+      .map((p: any) => {
+        const meta =
+          p.documents && typeof p.documents === "object"
+            ? p.documents.__unit_meta || {}
+            : {}
+        return {
+          ...p,
+          id: String(p.id),
+          area: p.area || meta.area || null,
+          exact_street: p.exact_street || meta.exact_street || null,
+          unit_type: p.unit_type || meta.unit_type || null,
+          size: p.size ?? meta.size ?? null,
+          rooms: p.rooms ?? meta.rooms ?? null,
+        }
+      })
     const propsMap = new Map<string, any>(
       props.map((p: any) => [String(p.id), p])
     )
@@ -377,16 +430,23 @@ export default async function AdminLayout({
       return Boolean(unit) && normalizeStatus(unit.status) !== "sold"
     }).length
 
-    // 3. طلبات الشراء الجديدة (لم يتم التواصل ولم تقدم عرضاً بعد)
+    // 3. طلبات الشراء الجديدة (مطابقة 100% لتاب "جديد" في صفحة طلبات الشراء)
+    const statusOverridingOffers = validOffers.filter(
+      (o: any) =>
+        o.status === "pending_admin" ||
+        o.status === "pending_seller" ||
+        o.status === "counter_offered" ||
+        o.status === "accepted"
+    )
+
     navBadges["/admin/leads"] = (leadsRes.data || []).filter((l: any) => {
+      if (isLegacyPureUnitInquiry(l)) return false
       const st = String(l.status || "new").trim().toLowerCase()
-      if (st !== "new" && st !== "") return false
-      const hasAnyOffer = validOffers.some(
-        (o: any) =>
-          String(o.lead_id || "") === String(l.id) ||
-          (l.user_id && String(o.buyer_user_id || "") === String(l.user_id))
+      if (st !== "new" && st !== "" && st !== "pending") return false
+      const hasOverridingOffer = statusOverridingOffers.some((o: any) =>
+        isOfferLinkedToLead(o, l)
       )
-      return !hasAnyOffer
+      return !hasOverridingOffer
     }).length
 
     // 4. طلبات الإعلان بانتظار التفعيل

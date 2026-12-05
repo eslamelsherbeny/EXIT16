@@ -51,6 +51,43 @@ function stripLeadingNumber(text?: string | null): string {
     .trim()
 }
 
+function isLegacyPureUnitInquiry(lead: any): boolean {
+  const areasList = Array.isArray(lead?.preferred_areas)
+    ? lead.preferred_areas.filter(Boolean)
+    : lead?.preferred_areas
+      ? [String(lead.preferred_areas)]
+      : []
+  const areasRaw = areasList.join(", ")
+  const planRaw = String(lead?.payment_plan || "")
+  return (
+    areasRaw.includes("🎯") ||
+    areasRaw.includes("U-") ||
+    planRaw.includes("مهتم بوحدة")
+  )
+}
+
+function isOfferLinkedToLead(offer: any, lead: any): boolean {
+  if (!offer || !lead) return false
+  if (String(offer.lead_id || "") === String(lead.id)) return true
+  if (
+    lead.user_id &&
+    offer.buyer_user_id &&
+    String(offer.buyer_user_id) === String(lead.user_id)
+  ) {
+    return true
+  }
+  const leadPhoneDigits = String(lead.phone || "").replace(/\D/g, "")
+  const offerPhoneDigits = String(offer.buyer_phone || "").replace(/\D/g, "")
+  if (
+    leadPhoneDigits.length >= 8 &&
+    offerPhoneDigits.length >= 8 &&
+    leadPhoneDigits.slice(-8) === offerPhoneDigits.slice(-8)
+  ) {
+    return true
+  }
+  return false
+}
+
 function WhatsAppOfficialIcon({ className = "size-4" }: { className?: string }) {
   return (
     <svg
@@ -206,8 +243,7 @@ export default async function AdminPage() {
       supabase
         .from("property_offers")
         .select("*")
-        .order("updated_at", { ascending: false })
-        .limit(80),
+        .order("updated_at", { ascending: false }),
       supabase
         .from("boost_requests")
         .select("*")
@@ -302,15 +338,26 @@ export default async function AdminPage() {
     return false
   })
 
-  const newUncontactedLeads = leadsData.filter((l: any) => {
+  // مطابقة 100% مع تاب "جديد" في صفحة طلبات الشراء وعدّاد القائمة الجانبية
+  const statusOverridingOffers = allOffers.filter(
+    (o: any) =>
+      o.status === "pending_admin" ||
+      o.status === "pending_seller" ||
+      o.status === "counter_offered" ||
+      o.status === "accepted"
+  )
+
+  const generalLeadsList = leadsData.filter(
+    (l: any) => !isLegacyPureUnitInquiry(l)
+  )
+
+  const newUncontactedLeads = generalLeadsList.filter((l: any) => {
     const st = String(l.status || "new").trim().toLowerCase()
-    if (st !== "new" && st !== "") return false
-    const hasAnyOffer = allOffers.some(
-      (o: any) =>
-        String(o.lead_id || "") === String(l.id) ||
-        (l.user_id && String(o.buyer_user_id || "") === String(l.user_id))
+    if (st !== "new" && st !== "" && st !== "pending") return false
+    const hasOverridingOffer = statusOverridingOffers.some((o: any) =>
+      isOfferLinkedToLead(o, l)
     )
-    return !hasAnyOffer
+    return !hasOverridingOffer
   })
 
   const seenBoostUnitIds = new Set<string>()
@@ -393,7 +440,7 @@ export default async function AdminPage() {
     },
     {
       label: t.totalBuyerLeads || nav.leads || "",
-      value: leadsData.length.toLocaleString("en-US"),
+      value: generalLeadsList.length.toLocaleString("en-US"),
       note: `${newUncontactedLeads.length} ${L.newLeadsTitle || t.buyRequestsWord || ""}`,
       icon: FileText,
       href: "/admin/leads",

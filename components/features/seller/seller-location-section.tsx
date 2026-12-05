@@ -27,7 +27,6 @@ import GeorgiaCityCombobox, {
 } from '@/components/shared/georgia-city-combobox'
 import {
   googleFetchNearbyPlacesAction,
-  googleGeocodeAddressAction,
   googlePlaceDetailsAction,
   googlePlacesAutocompleteAction,
   googleReverseGeocodeAction,
@@ -90,97 +89,38 @@ function normalizeCityName(name: string): string {
 }
 
 /**
- * قراءة رقم المبنى المرسوم فعلياً على خريطة OpenStreetMap تحت الدبوس مباشرة
- * لمنع التعارض مع تخمينات Google Reverse Geocoding في الشوارع الفرعية
+ * إخفاء طبقات أرقام المباني من الخريطة بالكامل
  */
-function extractOsmHouseNumberAtPoint(
-  map: any,
-  lng: number,
-  lat: number
-): string {
+function hideMapHouseNumberLayers(map: any) {
   try {
-    if (!map || !map.isStyleLoaded?.() || !map.project || !map.queryRenderedFeatures) {
-      return ''
-    }
-
-    const pt = map.project([lng, lat])
-    if (!pt || !Number.isFinite(pt.x) || !Number.isFinite(pt.y)) return ''
-
-    const readNumFromFeature = (f: any): string => {
-      const props = f?.properties || {}
-      const layerId = String(f?.layer?.id || '').toLowerCase()
-      const sourceLayer = String(f?.sourceLayer || '').toLowerCase()
-
-      const direct =
-        props.housenumber ??
-        props['addr:housenumber'] ??
-        props.house_number ??
-        props.housenum
-
-      if (direct !== undefined && direct !== null && String(direct).trim()) {
-        const clean = String(direct).trim()
-        if (clean.length <= 14 && /\d/.test(clean)) return clean
-      }
+    const layers = map?.getStyle?.()?.layers || []
+    for (const layer of layers) {
+      const id = String(layer.id || '').toLowerCase()
+      const sourceLayer = String(
+        (layer as any)['source-layer'] || ''
+      ).toLowerCase()
+      const textField = JSON.stringify(
+        layer.layout?.['text-field'] || ''
+      ).toLowerCase()
 
       if (
-        layerId.includes('house') ||
-        sourceLayer.includes('house')
+        id.includes('housenumber') ||
+        id.includes('house_number') ||
+        id.includes('house-number') ||
+        id.includes('housenum') ||
+        (id.includes('building') && id.includes('num')) ||
+        sourceLayer.includes('housenumber') ||
+        sourceLayer.includes('house_number') ||
+        textField.includes('housenumber')
       ) {
-        const fallback = props.name ?? props.ref ?? props.text
-        if (fallback !== undefined && fallback !== null) {
-          const clean = String(fallback).trim()
-          if (clean.length <= 14 && /\d/.test(clean)) return clean
-        }
-      }
-
-      return ''
-    }
-
-    // 1. فحص النقطة المباشرة تحت الدبوس أولاً
-    const exactFeatures = map.queryRenderedFeatures([
-      [pt.x - 6, pt.y - 6],
-      [pt.x + 6, pt.y + 6],
-    ])
-    for (const f of exactFeatures || []) {
-      const num = readNumFromFeature(f)
-      if (num) return num
-    }
-
-    // 2. فحص نطاق المبنى القريب (لأن رقم العمارة في OSM غالباً نقطة label في منتصف المبنى)
-    const nearbyFeatures = map.queryRenderedFeatures([
-      [pt.x - 36, pt.y - 36],
-      [pt.x + 36, pt.y + 36],
-    ])
-
-    let bestNum = ''
-    let bestPixelDist = Infinity
-
-    for (const f of nearbyFeatures || []) {
-      const num = readNumFromFeature(f)
-      if (!num) continue
-
-      let pxDist = 30
-      if (
-        f?.geometry?.type === 'Point' &&
-        Array.isArray(f.geometry.coordinates) &&
-        f.geometry.coordinates.length >= 2
-      ) {
-        const fPt = map.project(f.geometry.coordinates)
-        if (fPt && Number.isFinite(fPt.x) && Number.isFinite(fPt.y)) {
-          pxDist = Math.hypot(fPt.x - pt.x, fPt.y - pt.y)
-        }
-      }
-
-      if (pxDist < bestPixelDist) {
-        bestPixelDist = pxDist
-        bestNum = num
+        try {
+          if (map.getLayoutProperty(layer.id, 'visibility') !== 'none') {
+            map.setLayoutProperty(layer.id, 'visibility', 'none')
+          }
+        } catch {}
       }
     }
-
-    return bestPixelDist <= 42 ? bestNum : ''
-  } catch {
-    return ''
-  }
+  } catch {}
 }
 
 function loadSellerMapLibre(): Promise<any> {
@@ -251,7 +191,7 @@ const MODAL_COPY: Record<
     pickOnMapPlaceholder: 'اضغط للبحث عن الشارع وتحديد الموقع على الخريطة...',
     changeLocationBtn: 'تعديل على الخريطة',
     modalTitle: 'حدد موقع الوحدة بدقة',
-    searchPlaceholder: 'ابحث باسم الشارع أو رقم العمارة...',
+    searchPlaceholder: 'ابحث باسم الشارع أو المنطقة...',
     confirmBtn: 'تأكيد الموقع',
     confirmingBtn: 'جاري تأكيد الموقع...',
     searching: 'جاري البحث...',
@@ -272,7 +212,7 @@ const MODAL_COPY: Record<
     pickOnMapPlaceholder: 'Tap to search street & pin exact location on map...',
     changeLocationBtn: 'Adjust on map',
     modalTitle: 'Pin Exact Property Location',
-    searchPlaceholder: 'Search street name or building number...',
+    searchPlaceholder: 'Search street name or area...',
     confirmBtn: 'Confirm Location',
     confirmingBtn: 'Confirming location...',
     searching: 'Searching...',
@@ -293,7 +233,7 @@ const MODAL_COPY: Record<
     pickOnMapPlaceholder: 'Нажмите, чтобы найти улицу и указать точку на карте...',
     changeLocationBtn: 'Изменить на карте',
     modalTitle: 'Укажите точное расположение',
-    searchPlaceholder: 'Поиск улицы или номера дома...',
+    searchPlaceholder: 'Поиск улицы или района...',
     confirmBtn: 'Подтвердить адрес',
     confirmingBtn: 'Подтверждение адреса...',
     searching: 'Поиск...',
@@ -314,7 +254,7 @@ const MODAL_COPY: Record<
     pickOnMapPlaceholder: 'დააჭირეთ ქუჩის მოსაძებნად და რუკაზე მოსანიშნად...',
     changeLocationBtn: 'შეცვლა რუკაზე',
     modalTitle: 'მიუთითეთ ზუსტი მდებარეობა',
-    searchPlaceholder: 'მოძებნეთ ქუჩა ან შენობის ნომერი...',
+    searchPlaceholder: 'მოძებნეთ ქუჩა ან უბანი...',
     confirmBtn: 'მდებარეობის დადასტურება',
     confirmingBtn: 'მდებარეობის დადასტურება...',
     searching: 'ძებნა...',
@@ -360,8 +300,6 @@ export function LocationSection({
   const [cities, setCities] = useState<GeorgiaCityItem[]>([])
   const [selectedCitySlug, setSelectedCitySlug] = useState<string>('')
   const [modalOpen, setModalOpen] = useState(false)
-  const [houseGeocoding, setHouseGeocoding] = useState(false)
-  const houseGeocodeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const [mapStyleMode, setMapStyleMode] =
     useState<GeorgiaMapThemeMode>('realistic')
@@ -385,7 +323,7 @@ export function LocationSection({
     lat: Number(form.lat) || 41.7151,
     lng: Number(form.lng) || 44.8271,
     street: form.exactStreet || '',
-    houseNumber: form.houseNumber || '',
+    houseNumber: '',
     district: '',
     city: 'Tbilisi',
     areaId: form.location || 'Tbilisi - Saburtalo',
@@ -504,57 +442,6 @@ export function LocationSection({
     }
   }
 
-  // تحريك الدبوس عند تعديل رقم المبنى فقط إذا أكد جوجل الإحداثيات بدقة ROOFTOP
-  const handleHouseNumberChange = (val: string) => {
-    update('houseNumber', val)
-    if (houseGeocodeTimerRef.current) clearTimeout(houseGeocodeTimerRef.current)
-
-    const streetClean = (form.exactStreet || '').trim()
-    const houseClean = val.trim()
-    if (streetClean.length < 2 || !houseClean) return
-
-    houseGeocodeTimerRef.current = setTimeout(async () => {
-      setHouseGeocoding(true)
-      try {
-        const cityCtx = selectedCityObj?.nameEn || 'Tbilisi'
-        const res = await googleGeocodeAddressAction({
-          street: streetClean,
-          houseNumber: houseClean,
-          city: cityCtx,
-        })
-        if (
-          res.location &&
-          res.location.locationType === 'ROOFTOP' &&
-          isPointInsideGeorgia(res.location.lat, res.location.lng)
-        ) {
-          update('lat', String(res.location.lat.toFixed(6)))
-          update('lng', String(res.location.lng.toFixed(6)))
-          if (res.location.areaId) update('location', res.location.areaId)
-          if (res.location.displayLabel) {
-            update('locationDisplay', res.location.displayLabel)
-          }
-          // تحديث المرافق القريبة بصمت على الإحداثيات الجديدة بنطاق 3 كم
-          googleFetchNearbyPlacesAction({
-            lat: res.location.lat,
-            lng: res.location.lng,
-            radiusMeters: 3000,
-          })
-            .then((nearbyRes) => {
-              if (
-                Array.isArray(nearbyRes.places) &&
-                nearbyRes.places.length > 0
-              ) {
-                update('nearbyPlacesJson', JSON.stringify(nearbyRes.places))
-              }
-            })
-            .catch(() => {})
-        }
-      } finally {
-        setHouseGeocoding(false)
-      }
-    }, 500)
-  }
-
   const openLocationModal = useCallback(() => {
     sessionTokenRef.current = makeSessionToken()
     const savedLat = Number(form.lat)
@@ -572,7 +459,7 @@ export function LocationSection({
       lat: startLat,
       lng: startLng,
       street: form.exactStreet || '',
-      houseNumber: form.houseNumber || '',
+      houseNumber: '',
       district: form.locationDisplay?.includes(',')
         ? form.locationDisplay.split(',')[0].trim()
         : '',
@@ -584,11 +471,7 @@ export function LocationSection({
       formattedAddress: '',
     })
 
-    setQuery(
-      form.exactStreet
-        ? `${form.exactStreet}${form.houseNumber ? ` ${form.houseNumber}` : ''}`
-        : ''
-    )
+    setQuery(form.exactStreet || '')
     setSuggestions([])
     setShowDropdown(false)
     setStyleMenuOpen(false)
@@ -609,7 +492,6 @@ export function LocationSection({
     if (!isPointInsideGeorgia(lat, lng)) return
     setGpsError('')
     const map = mapRef.current
-    const osmHouseBefore = extractOsmHouseNumberAtPoint(map, lng, lat)
 
     if (map) {
       highlight3DBuildingAtCoordinates(map, lng, lat)
@@ -622,31 +504,20 @@ export function LocationSection({
     const res = await googleReverseGeocodeAction({ lat, lng })
     setIsResolvingPin(false)
 
-    // الأولوية لرقم المبنى المرسوم على خريطة OSM، وإلا رقم جوجل فقط لو بدقة ROOFTOP
-    const osmHouseAfter = extractOsmHouseNumberAtPoint(mapRef.current, lng, lat)
-    const osmHouse = osmHouseAfter || osmHouseBefore
-
     if (res.location) {
-      const trustedGoogleHouse =
-        res.location.locationType === 'ROOFTOP' ? res.location.houseNumber : ''
-      const finalHouseNumber = osmHouse || trustedGoogleHouse || ''
-
       const resolvedLoc: GoogleResolvedLocation = {
         ...res.location,
-        houseNumber: finalHouseNumber,
+        houseNumber: '',
       }
-
       setDraftLoc(resolvedLoc)
-      const label = resolvedLoc.street
-        ? `${resolvedLoc.street}${finalHouseNumber ? ` ${finalHouseNumber}` : ''}`
-        : resolvedLoc.formattedAddress
+      const label = resolvedLoc.street || resolvedLoc.formattedAddress
       if (label) setQuery(label)
     } else {
       setDraftLoc((prev) => ({
         ...prev,
         lat,
         lng,
-        ...(osmHouse ? { houseNumber: osmHouse } : {}),
+        houseNumber: '',
       }))
     }
   }, [])
@@ -696,6 +567,7 @@ export function LocationSection({
             initialMode,
             is3dPitchRef.current
           )
+          hideMapHouseNumberLayers(map)
           highlight3DBuildingAtCoordinates(map, startLng, startLat)
           setTimeout(() => map?.resize(), 120)
         })
@@ -776,6 +648,7 @@ export function LocationSection({
       map.setStyle(nextBase)
       map.once('style.load', () => {
         apply3DBuildingsToMap(map, activeLocale, nextMode, is3dPitchRef.current)
+        hideMapHouseNumberLayers(map)
         highlight3DBuildingAtCoordinates(
           map,
           draftLocRef.current.lng,
@@ -784,6 +657,7 @@ export function LocationSection({
       })
     } else if (map.isStyleLoaded?.()) {
       apply3DBuildingsToMap(map, activeLocale, nextMode, is3dPitchRef.current)
+      hideMapHouseNumberLayers(map)
       highlight3DBuildingAtCoordinates(
         map,
         draftLocRef.current.lng,
@@ -804,6 +678,7 @@ export function LocationSection({
     })
     if (map.isStyleLoaded?.()) {
       apply3DBuildingsToMap(map, activeLocale, mapStyleModeRef.current, next)
+      hideMapHouseNumberLayers(map)
     }
   }
 
@@ -854,6 +729,7 @@ export function LocationSection({
 
         miniMap.on('load', () => {
           apply3DBuildingsToMap(miniMap, activeLocale, 'realistic', true)
+          hideMapHouseNumberLayers(miniMap)
           if (form.exactStreet) {
             highlight3DBuildingAtCoordinates(miniMap, initLng, initLat)
           }
@@ -943,24 +819,25 @@ export function LocationSection({
     setIsResolvingPin(false)
 
     if (res.location) {
-      setDraftLoc(res.location)
-      const fullStreet = res.location.street
-        ? `${res.location.street}${res.location.houseNumber ? ` ${res.location.houseNumber}` : ''}`
-        : item.mainText
-      setQuery(fullStreet)
+      const resolvedLoc: GoogleResolvedLocation = {
+        ...res.location,
+        houseNumber: '',
+      }
+      setDraftLoc(resolvedLoc)
+      setQuery(resolvedLoc.street || item.mainText)
 
       if (markerRef.current && mapRef.current) {
-        markerRef.current.setLngLat([res.location.lng, res.location.lat])
+        markerRef.current.setLngLat([resolvedLoc.lng, resolvedLoc.lat])
         mapRef.current.flyTo({
-          center: [res.location.lng, res.location.lat],
+          center: [resolvedLoc.lng, resolvedLoc.lat],
           zoom: 18.2,
           pitch: is3dPitchRef.current ? 45 : 0,
           duration: 650,
         })
         highlight3DBuildingAtCoordinates(
           mapRef.current,
-          res.location.lng,
-          res.location.lat
+          resolvedLoc.lng,
+          resolvedLoc.lat
         )
       }
     }
@@ -980,7 +857,6 @@ export function LocationSection({
       update('lat', String(draftLoc.lat.toFixed(6)))
       update('lng', String(draftLoc.lng.toFixed(6)))
       update('exactStreet', draftLoc.street || query.trim())
-      update('houseNumber', draftLoc.houseNumber || '')
       if (draftLoc.areaId) update('location', draftLoc.areaId)
       if (draftLoc.displayLabel) update('locationDisplay', draftLoc.displayLabel)
       update('nearbyPlacesJson', JSON.stringify(places))
@@ -1054,7 +930,7 @@ export function LocationSection({
           )}
         </div>
 
-        {/* 2. الشارع + رقم المبنى */}
+        {/* 2. الشارع + رقم المبنى (يدوي بالكامل) */}
         <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-3">
           <div
             id="field-wrap-exactStreet"
@@ -1120,12 +996,9 @@ export function LocationSection({
           <div className="flex flex-col gap-2">
             <Label
               htmlFor="houseNumber"
-              className="flex items-center justify-between text-start text-xs font-extrabold text-[#0a1122]"
+              className="text-start text-xs font-extrabold text-[#0a1122]"
             >
-              <span>{locT.houseNoLabel}</span>
-              {houseGeocoding && (
-                <Loader2 className="size-3 animate-spin text-[#2563eb]" />
-              )}
+              {locT.houseNoLabel}
             </Label>
             <Input
               id="houseNumber"
@@ -1134,7 +1007,7 @@ export function LocationSection({
               dir="ltr"
               placeholder={mapUiT.shortHousePlaceholder}
               value={form.houseNumber ?? ''}
-              onChange={(e) => handleHouseNumberChange(e.target.value)}
+              onChange={(e) => update('houseNumber', e.target.value)}
               className={`${subtleInputClass} border-slate-200 bg-white`}
             />
           </div>
@@ -1490,9 +1363,9 @@ export function LocationSection({
                   <div className="truncate text-xs font-extrabold text-[#0a1122] sm:text-sm">
                     {isResolvingPin
                       ? ui.locating
-                      : draftLoc.street
-                        ? `${draftLoc.street}${draftLoc.houseNumber ? ` ${draftLoc.houseNumber}` : ''}`
-                        : draftLoc.formattedAddress || draftLoc.displayLabel}
+                      : draftLoc.street ||
+                        draftLoc.formattedAddress ||
+                        draftLoc.displayLabel}
                   </div>
                   <div className="truncate text-[11px] font-medium text-slate-500">
                     {draftLoc.displayLabel}

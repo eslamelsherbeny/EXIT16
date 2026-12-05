@@ -47,6 +47,41 @@ import {
   type NearbyCategoryKey,
 } from './unit-sun-daylight-card'
 
+/**
+ * إخفاء طبقات أرقام المباني من خريطة تفاصيل الوحدة
+ */
+function hideMapHouseNumberLayers(map: any) {
+  try {
+    const layers = map?.getStyle?.()?.layers || []
+    for (const layer of layers) {
+      const id = String(layer.id || '').toLowerCase()
+      const sourceLayer = String(
+        (layer as any)['source-layer'] || ''
+      ).toLowerCase()
+      const textField = JSON.stringify(
+        layer.layout?.['text-field'] || ''
+      ).toLowerCase()
+
+      if (
+        id.includes('housenumber') ||
+        id.includes('house_number') ||
+        id.includes('house-number') ||
+        id.includes('housenum') ||
+        (id.includes('building') && id.includes('num')) ||
+        sourceLayer.includes('housenumber') ||
+        sourceLayer.includes('house_number') ||
+        textField.includes('housenumber')
+      ) {
+        try {
+          if (map.getLayoutProperty(layer.id, 'visibility') !== 'none') {
+            map.setLayoutProperty(layer.id, 'visibility', 'none')
+          }
+        } catch {}
+      }
+    }
+  } catch {}
+}
+
 function mapGoogleCategoryToUi(
   rawCat: string,
   placeName: string
@@ -180,7 +215,7 @@ function normalizeAndEnrichCachedPlaces(
       (em) =>
         em.lat > 0 &&
         em.lng > 0 &&
-        haversineMetersClient(em.lat, em.lng, m.lat, m.lng) <= 220
+        haversineMetersClient(em.lat, em.lng, m.lat, m.lng) <= 350
     )
     if (!alreadyPresent) {
       normalized.push({
@@ -469,6 +504,7 @@ export function UnitLocationInsights({
             mapStyleModeRef.current,
             is3DRef.current
           )
+          hideMapHouseNumberLayers(map)
           highlight3DBuildingAtCoordinates(map, coords.lng, coords.lat)
           setTimeout(() => map?.resize(), 120)
         })
@@ -514,6 +550,7 @@ export function UnitLocationInsights({
       map.resize()
       if (map.isStyleLoaded?.()) {
         apply3DBuildingsToMap(map, activeLocale, mapStyleMode, is3D)
+        hideMapHouseNumberLayers(map)
         highlight3DBuildingAtCoordinates(map, coords.lng, coords.lat)
       }
     }, 120)
@@ -532,10 +569,12 @@ export function UnitLocationInsights({
       map.setStyle(nextBase)
       map.once('style.load', () => {
         apply3DBuildingsToMap(map, activeLocale, nextMode, is3DRef.current)
+        hideMapHouseNumberLayers(map)
         highlight3DBuildingAtCoordinates(map, coords.lng, coords.lat)
       })
     } else if (map.isStyleLoaded?.()) {
       apply3DBuildingsToMap(map, activeLocale, nextMode, is3DRef.current)
+      hideMapHouseNumberLayers(map)
       highlight3DBuildingAtCoordinates(map, coords.lng, coords.lat)
     }
   }
@@ -570,6 +609,7 @@ export function UnitLocationInsights({
     })
     if (map.isStyleLoaded?.()) {
       apply3DBuildingsToMap(map, activeLocale, mapStyleModeRef.current, next3D)
+      hideMapHouseNumberLayers(map)
     }
   }
 

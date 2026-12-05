@@ -112,6 +112,7 @@ function resolveLeadDisplayStatus(
   activeOffersCount: number
 } {
   const raw = String(lead.status || "new").trim().toLowerCase()
+  const normalizedRaw = raw === "" || raw === "pending" ? "new" : raw
 
   const soldOffer = parsed.directOffers.find((o) => {
     if (o.status !== "accepted") return false
@@ -119,7 +120,7 @@ function resolveLeadDisplayStatus(
     return String(u?.status || "").trim().toLowerCase() === "sold"
   })
 
-  if (raw === "closed" || Boolean(soldOffer)) {
+  if (normalizedRaw === "closed" || Boolean(soldOffer)) {
     const u = soldOffer
       ? units.find((item) => String(item.id) === String(soldOffer.property_id)) ||
         null
@@ -183,7 +184,7 @@ function resolveLeadDisplayStatus(
   }
 
   return {
-    key: raw || "new",
+    key: normalizedRaw,
     isAutoLocked: false,
     activeDealOffer: null,
     activeDealUnit: null,
@@ -886,6 +887,22 @@ export default function LeadsClientTable({
       .filter((entry) => !entry.parsed.isPureUnitInquiry)
   }, [leads, units, offers, locale, dir, leadsPrompts])
 
+  // ترقيم تسلسلي ثابت حسب تاريخ الإنشاء (أقدم طلب = 1، وأحدث طلب في الأعلى = آخر رقم موجود)
+  const leadSerialMap = useMemo(() => {
+    const chronological = [...generalSearchEntries].sort((a, b) => {
+      const timeDiff =
+        new Date(a.lead.created_at).getTime() -
+        new Date(b.lead.created_at).getTime()
+      if (timeDiff !== 0) return timeDiff
+      return String(a.lead.id).localeCompare(String(b.lead.id))
+    })
+    const map = new Map<string, number>()
+    chronological.forEach((entry, idx) => {
+      map.set(entry.lead.id, idx + 1)
+    })
+    return map
+  }, [generalSearchEntries])
+
   const statusCounts = useMemo(() => {
     const counts: Record<string, number> = {}
     for (const { statusInfo } of generalSearchEntries) {
@@ -1012,6 +1029,7 @@ export default function LeadsClientTable({
     })
   }
 
+  // الترتيب حسب التاريخ فقط: أحدث طلب شراء في الأعلى دائماً
   const filteredGeneral = generalSearchEntries
     .filter(({ lead, parsed, statusInfo }) => {
       if (!matchesAdminAreaSelection(getLeadRawAreas(lead, parsed), areaFilter)) {
@@ -1040,24 +1058,11 @@ export default function LeadsClientTable({
       return true
     })
     .sort((a, b) => {
-      // الترتيب حسب أولوية الشغل: جديد أولاً ← في صفقة ← قيد التفاوض ← لديه عرض ← تم التواصل ← تم الترشيح ← تم الشراء ← مؤرشف
-      const rank = (s: string) => {
-        if (s === "new") return 1
-        if (s === "in_deal") return 2
-        if (s === "negotiating") return 3
-        if (s === "has_offer") return 4
-        if (s === "contacted") return 5
-        if (s === "matched") return 6
-        if (s === "closed") return 7
-        if (s === "archived") return 8
-        return 9
-      }
-      const diff = rank(a.statusInfo.key) - rank(b.statusInfo.key)
-      if (diff !== 0) return diff
-      return (
+      const timeDiff =
         new Date(b.lead.created_at).getTime() -
         new Date(a.lead.created_at).getTime()
-      )
+      if (timeDiff !== 0) return timeDiff
+      return String(b.lead.id).localeCompare(String(a.lead.id))
     })
 
   function exportLeadsReport(
@@ -1074,7 +1079,11 @@ export default function LeadsClientTable({
         : expL.leadsReportTitle)
 
     const columns = [
-      { header: c.index, accessor: (_: BuyerLead, idx: number) => idx + 1 },
+      {
+        header: c.index,
+        accessor: (l: BuyerLead, idx: number) =>
+          leadSerialMap.get(l.id) ?? rowsToExport.length - idx,
+      },
       { header: c.buyerName, accessor: (l: BuyerLead) => l.name },
       {
         header: c.buyerPhone,
@@ -1390,7 +1399,9 @@ export default function LeadsClientTable({
             {t.emptyText}
           </div>
         ) : (
-          filteredGeneral.map(({ lead, parsed, statusInfo }) => {
+          filteredGeneral.map(({ lead, parsed, statusInfo }, index) => {
+            const serialNumber =
+              leadSerialMap.get(lead.id) ?? filteredGeneral.length - index
             const isClosedDeal = statusInfo.key === "closed"
             const matchedUnitsCount = isClosedDeal
               ? 0
@@ -1449,6 +1460,12 @@ export default function LeadsClientTable({
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          dir="ltr"
+                          className="flex h-5.5 min-w-5.5 shrink-0 items-center justify-center rounded-full bg-slate-100 px-1.5 text-[10.5px] font-black text-slate-600 tabular-nums"
+                        >
+                          {serialNumber}
+                        </span>
                         <h3 className="truncate text-sm font-black text-[#0f1d40]">
                           {lead.name}
                         </h3>
@@ -1707,6 +1724,8 @@ export default function LeadsClientTable({
         ) : (
           <div className="space-y-3">
             {filteredGeneral.map(({ lead, parsed, statusInfo }, index) => {
+              const serialNumber =
+                leadSerialMap.get(lead.id) ?? filteredGeneral.length - index
               const isClosedDeal = statusInfo.key === "closed"
               const matchedUnitsCount = isClosedDeal
                 ? 0
@@ -1764,8 +1783,11 @@ export default function LeadsClientTable({
                   <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2.4fr)_minmax(0,3.4fr)_225px] items-center gap-4 px-5 py-4 text-start">
                     <div className="min-w-0 pe-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[11px] font-black text-slate-600">
-                          {index + 1}
+                        <span
+                          dir="ltr"
+                          className="flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-slate-100 px-1.5 text-[11px] font-black text-slate-600 tabular-nums"
+                        >
+                          {serialNumber}
                         </span>
                         <span className="flex items-center gap-1.5 truncate text-sm font-black text-[#0f1d40]">
                           <User className="size-3.5 shrink-0 text-slate-400" />

@@ -27,6 +27,17 @@ export type GlobalSiteSettings = {
   fbPixelId?: string
   gaMeasurementId?: string
   gtmId?: string
+  facebookUrl?: string
+  instagramUrl?: string
+  telegramUrl?: string
+  tiktokUrl?: string
+  youtubeUrl?: string
+  showFacebook?: boolean
+  showInstagram?: boolean
+  showWhatsapp?: boolean
+  showTelegram?: boolean
+  showTiktok?: boolean
+  showYoutube?: boolean
   promo7Price: string
   promo14Price: string
   promo30Price: string
@@ -48,12 +59,23 @@ export type GlobalSiteSettings = {
 export const DEFAULT_SITE_SETTINGS: GlobalSiteSettings = {
   siteName: 'DualDealz',
   whatsappNumber: '+201018595959',
-  supportEmail: 'contact@dualdealz.com',
+  supportEmail: 'info@dualdealz.com',
   buyerCommission: '3',
   developerPenaltyMin: '10',
   developerPenaltyMax: '15',
   vipPlusDailyGel: '5',
   superVipDailyGel: '10',
+  facebookUrl: '',
+  instagramUrl: '',
+  telegramUrl: '',
+  tiktokUrl: '',
+  youtubeUrl: '',
+  showFacebook: false,
+  showInstagram: false,
+  showWhatsapp: true,
+  showTelegram: false,
+  showTiktok: false,
+  showYoutube: false,
   promo7Price: '29',
   promo14Price: '49',
   promo30Price: '69',
@@ -198,7 +220,9 @@ export async function getServerI18n() {
         } catch {}
       }
 
-      const dbTime = dbRow?.updated_at ? Date.parse(String(dbRow.updated_at)) || 0 : 0
+      const dbTime = dbRow?.updated_at
+        ? Date.parse(String(dbRow.updated_at)) || 0
+        : 0
       const sysTime = sysRow?.created_at
         ? Date.parse(String(sysRow.created_at)) || 0
         : 0
@@ -213,6 +237,20 @@ export async function getServerI18n() {
         siteSettings = {
           ...siteSettings,
           ...mergedRaw,
+          facebookUrl: String(mergedRaw.facebookUrl || '').trim(),
+          instagramUrl: String(mergedRaw.instagramUrl || '').trim(),
+          telegramUrl: String(mergedRaw.telegramUrl || '').trim(),
+          tiktokUrl: String(mergedRaw.tiktokUrl || '').trim(),
+          youtubeUrl: String(mergedRaw.youtubeUrl || '').trim(),
+          showFacebook: Boolean(mergedRaw.showFacebook),
+          showInstagram: Boolean(mergedRaw.showInstagram),
+          showWhatsapp:
+            mergedRaw.showWhatsapp !== undefined
+              ? Boolean(mergedRaw.showWhatsapp)
+              : true,
+          showTelegram: Boolean(mergedRaw.showTelegram),
+          showTiktok: Boolean(mergedRaw.showTiktok),
+          showYoutube: Boolean(mergedRaw.showYoutube),
           maintenanceMode: Boolean(mergedRaw.maintenanceMode),
           allowNewSells:
             mergedRaw.allowNewSells !== undefined

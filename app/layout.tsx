@@ -147,7 +147,7 @@ export default async function RootLayout({
       height: 512,
     },
     image: `${SITE_URL}/og-image.png`,
-    email: siteSettings?.supportEmail || 'contact@dualdealz.com',
+    email: siteSettings?.supportEmail || 'info@dualdealz.com',
     ...(siteSettings?.whatsappNumber
       ? { telephone: siteSettings.whatsappNumber }
       : {}),

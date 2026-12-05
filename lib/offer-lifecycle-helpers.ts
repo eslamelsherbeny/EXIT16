@@ -52,7 +52,7 @@ export async function sendOfferTransactionalEmail({
   ctaText,
   ctaUrl,
   dir = 'ltr',
-  replyTo = 'contact@dualdealz.com',
+  replyTo = 'info@dualdealz.com',
 }: {
   to?: string | null
   subject: string

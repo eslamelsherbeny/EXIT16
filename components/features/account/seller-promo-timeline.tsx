@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -134,6 +135,7 @@ export function SellerPromoSection({
   }) => void
   onCancelPromo?: () => void
 }) {
+  const router = useRouter()
   const { locale, siteSettings } = useTranslation() as Record<string, any>
   const activeLocale = (locale as LocaleCode) || 'ar'
   const GEL = '₾'
@@ -195,6 +197,8 @@ export function SellerPromoSection({
   )
   const [submittingPayment, setSubmittingPayment] = useState(false)
   const [renewingSameBusy, setRenewingSameBusy] = useState(false)
+  const [syncingFlittReturn, setSyncingFlittReturn] = useState(false)
+  const [flittReturnRef, setFlittReturnRef] = useState<string>('')
   const [boostNotice, setBoostNotice] = useState<{
     text: string
     isError?: boolean
@@ -212,6 +216,46 @@ export function SellerPromoSection({
       setSelectedPreset(superVipDaily)
     }
   }, [initialAmount, vipPlusDaily, superVipDaily, presetValues])
+
+  // تحديث تلقائي عند الرجوع من بوابة Flitt ليظهر تفعيل الإعلان فوراً بدون إعادة تحميل يدوية
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const params = new URLSearchParams(window.location.search)
+    const isReturned = params.get('payment') === 'returned'
+    const returnedRef = (params.get('ref') || '').trim()
+
+    if (!isReturned || !returnedRef) return
+
+    setFlittReturnRef(returnedRef)
+
+    const alreadySynced =
+      isCurrentlyFeatured &&
+      (boostActiveMeta?.order_ref === returnedRef ||
+        activeUnit.featured_fawry_code === returnedRef)
+
+    if (alreadySynced) {
+      setSyncingFlittReturn(false)
+      return
+    }
+
+    setSyncingFlittReturn(true)
+    let attempts = 0
+    const timer = window.setInterval(() => {
+      attempts += 1
+      router.refresh()
+      if (attempts >= 6) {
+        window.clearInterval(timer)
+        setSyncingFlittReturn(false)
+      }
+    }, 2500)
+
+    return () => window.clearInterval(timer)
+  }, [
+    isCurrentlyFeatured,
+    boostActiveMeta?.order_ref,
+    activeUnit.featured_fawry_code,
+    router,
+  ])
 
   const pkgDetails = useMemo(
     () =>
@@ -433,6 +477,18 @@ export function SellerPromoSection({
         </button>
       </div>
 
+      {syncingFlittReturn && (
+        <div className="mt-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-[#eaf8f2] px-3.5 py-2.5 text-xs font-extrabold text-[#007a5a]">
+          <Loader2 className="size-4 shrink-0 animate-spin" />
+          <span>
+            {String(t.flittPaymentReturnedNotice || '').replace(
+              '{ref}',
+              flittReturnRef || unitCode
+            )}
+          </span>
+        </div>
+      )}
+
       {/* حالة 1: الوحدة لم تُنشر بعد */}
       {boostState !== 'active' && (
         <div className="mt-4 rounded-2xl border-2 border-amber-200 bg-amber-50/75 p-4 text-xs">
@@ -472,7 +528,7 @@ export function SellerPromoSection({
         </div>
       )}
 
-      {/* حالة 2: طلب مدفوع بانتظار موافقة الإدارة */}
+      {/* حالة 2: طلب مدفوع بانتظار التفعيل (في حال وجود مراجعة استثنائية) */}
       {isWaitingActivationOnly && (
         <div className="mt-4 space-y-3 rounded-2xl border-2 border-emerald-200 bg-[#f5fbf8] p-4 text-start text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">

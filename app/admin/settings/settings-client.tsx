@@ -9,6 +9,8 @@ import {
   CheckCircle2,
   CreditCard,
   Database,
+  Eye,
+  EyeOff,
   Globe,
   Loader2,
   Mail,
@@ -17,6 +19,7 @@ import {
   Power,
   RefreshCw,
   Save,
+  Share2,
   ShieldCheck,
   Smartphone,
   Star,
@@ -63,6 +66,17 @@ type SiteSettings = {
   gaMeasurementId?: string
   gtmId?: string
   googleSiteVerification?: string
+  facebookUrl?: string
+  instagramUrl?: string
+  telegramUrl?: string
+  tiktokUrl?: string
+  youtubeUrl?: string
+  showFacebook?: boolean
+  showInstagram?: boolean
+  showWhatsapp?: boolean
+  showTelegram?: boolean
+  showTiktok?: boolean
+  showYoutube?: boolean
   maintenanceMode: boolean
   allowNewSells: boolean
   allowNewBuys: boolean
@@ -148,6 +162,26 @@ export default function SettingsClient({
   )
   const [superVipDaily, setSuperVipDaily] = useState(
     String(initialSettings.superVipDailyGel || "10")
+  )
+
+  // إظهار / إخفاء أيقونات السوشيال ميديا في الفوتر
+  const [showFacebook, setShowFacebook] = useState(
+    Boolean(initialSettings.showFacebook)
+  )
+  const [showInstagram, setShowInstagram] = useState(
+    Boolean(initialSettings.showInstagram)
+  )
+  const [showWhatsapp, setShowWhatsapp] = useState(
+    initialSettings.showWhatsapp ?? true
+  )
+  const [showTelegram, setShowTelegram] = useState(
+    Boolean(initialSettings.showTelegram)
+  )
+  const [showTiktok, setShowTiktok] = useState(
+    Boolean(initialSettings.showTiktok)
+  )
+  const [showYoutube, setShowYoutube] = useState(
+    Boolean(initialSettings.showYoutube)
   )
 
   const [maintenanceMode, setMaintenanceMode] = useState(
@@ -471,6 +505,59 @@ export default function SettingsClient({
     })
   }
 
+  const socialItems = [
+    {
+      key: "facebook",
+      label: "Facebook",
+      urlName: "facebookUrl",
+      toggleName: "showFacebook",
+      defaultUrl: initialSettings.facebookUrl || "",
+      placeholder: "https://facebook.com/dualdealz",
+      enabled: showFacebook,
+      setEnabled: setShowFacebook,
+    },
+    {
+      key: "instagram",
+      label: "Instagram",
+      urlName: "instagramUrl",
+      toggleName: "showInstagram",
+      defaultUrl: initialSettings.instagramUrl || "",
+      placeholder: "https://instagram.com/dualdealz",
+      enabled: showInstagram,
+      setEnabled: setShowInstagram,
+    },
+    {
+      key: "telegram",
+      label: "Telegram",
+      urlName: "telegramUrl",
+      toggleName: "showTelegram",
+      defaultUrl: initialSettings.telegramUrl || "",
+      placeholder: "https://t.me/dualdealz",
+      enabled: showTelegram,
+      setEnabled: setShowTelegram,
+    },
+    {
+      key: "tiktok",
+      label: "TikTok",
+      urlName: "tiktokUrl",
+      toggleName: "showTiktok",
+      defaultUrl: initialSettings.tiktokUrl || "",
+      placeholder: "https://tiktok.com/@dualdealz",
+      enabled: showTiktok,
+      setEnabled: setShowTiktok,
+    },
+    {
+      key: "youtube",
+      label: "YouTube",
+      urlName: "youtubeUrl",
+      toggleName: "showYoutube",
+      defaultUrl: initialSettings.youtubeUrl || "",
+      placeholder: "https://youtube.com/@dualdealz",
+      enabled: showYoutube,
+      setEnabled: setShowYoutube,
+    },
+  ]
+
   const mapEngineCard = (
     <Card className="rounded-xl border-blue-200/85 bg-white shadow-2xs">
       <CardHeader className="border-b border-slate-100 px-5 py-4">
@@ -789,7 +876,6 @@ export default function SettingsClient({
                     </div>
                   </div>
 
-                  {/* معاينة حية للباقات الناتجة التي تظهر في الصفحة الرئيسية وحساب البائع */}
                   <div className="mt-3 grid grid-cols-5 gap-1.5 text-center text-[10px]">
                     <div className="rounded-lg border border-amber-200/80 bg-white px-1 py-1.5">
                       <strong dir="ltr" className="block font-black text-[#0f1d40]">
@@ -835,6 +921,111 @@ export default function SettingsClient({
             </Card>
 
             <div className="space-y-4">
+              {/* روابط السوشيال ميديا مع التحكم في إظهار وإخفاء كل أيقونة */}
+              <Card className="rounded-2xl border-emerald-200/80 bg-white shadow-2xs">
+                <CardHeader className="border-b border-slate-100 px-5 py-4">
+                  <CardTitle className="flex items-center gap-2 text-sm font-extrabold text-[#0f1d40]">
+                    <Share2 className="size-4 text-[#007a5a]" />
+                    <span>{t.socialCardTitle}</span>
+                  </CardTitle>
+                  <CardDescription className="text-[11px]">
+                    {t.socialCardDesc}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-2.5 p-5 text-xs">
+                  {/* أيقونة واتساب مرتبطة برقم الواتساب الأساسي */}
+                  <div
+                    className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 transition ${
+                      showWhatsapp
+                        ? "border-emerald-200 bg-[#eaf8f2]/50"
+                        : "border-slate-200 bg-slate-50/70 opacity-75"
+                    }`}
+                  >
+                    <div>
+                      <div className="font-extrabold text-[#0f1d40]">
+                        WhatsApp
+                      </div>
+                      <p className="text-[10.5px] text-slate-500">
+                        {t.socialWhatsappHint}
+                      </p>
+                    </div>
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold">
+                      <input
+                        type="checkbox"
+                        name="showWhatsapp"
+                        checked={showWhatsapp}
+                        onChange={(e) => setShowWhatsapp(e.target.checked)}
+                        className="size-3.5 accent-[#007a5a]"
+                      />
+                      {showWhatsapp ? (
+                        <span className="inline-flex items-center gap-1 text-[#007a5a]">
+                          <Eye className="size-3" />
+                          {t.socialVisible}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-slate-500">
+                          <EyeOff className="size-3" />
+                          {t.socialHidden}
+                        </span>
+                      )}
+                    </label>
+                  </div>
+
+                  {socialItems.map((item) => (
+                    <div
+                      key={item.key}
+                      className={`space-y-1.5 rounded-xl border p-2.5 transition ${
+                        item.enabled
+                          ? "border-emerald-200/90 bg-white"
+                          : "border-slate-200 bg-slate-50/60"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <label
+                          htmlFor={item.urlName}
+                          className="font-extrabold text-[#0f1d40]"
+                        >
+                          {item.label}
+                        </label>
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold">
+                          <input
+                            type="checkbox"
+                            name={item.toggleName}
+                            checked={item.enabled}
+                            onChange={(e) => item.setEnabled(e.target.checked)}
+                            className="size-3.5 accent-[#007a5a]"
+                          />
+                          {item.enabled ? (
+                            <span className="inline-flex items-center gap-1 text-[#007a5a]">
+                              <Eye className="size-3" />
+                              {t.socialVisible}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-slate-500">
+                              <EyeOff className="size-3" />
+                              {t.socialHidden}
+                            </span>
+                          )}
+                        </label>
+                      </div>
+                      <input
+                        id={item.urlName}
+                        name={item.urlName}
+                        type="text"
+                        dir="ltr"
+                        placeholder={item.placeholder}
+                        defaultValue={item.defaultUrl}
+                        className={`h-8.5 w-full rounded-lg border border-slate-200 px-3 text-left text-xs font-semibold focus:border-[#007a5a] focus:outline-none ${
+                          item.enabled
+                            ? "bg-white text-[#0f1d40]"
+                            : "bg-slate-100/70 text-slate-500"
+                        }`}
+                      />
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+
               <Card className="rounded-2xl border-blue-200/80 bg-white shadow-2xs">
                 <CardHeader className="border-b border-slate-100 px-5 py-4">
                   <CardTitle className="flex items-center gap-2 text-sm font-extrabold text-[#0f1d40]">
@@ -1065,7 +1256,6 @@ export default function SettingsClient({
                   </span>
                 </div>
 
-                {/* حالة بوابة الدفع Flitt (Live / Sandbox / غير مُعدّ) */}
                 <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50 p-3">
                   <div>
                     <div className="font-bold text-[#0f1d40]">

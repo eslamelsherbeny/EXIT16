@@ -2,7 +2,7 @@ import { Resend } from 'resend'
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const DEFAULT_FROM_EMAIL = 'notifications@dualdealz.com'
-const DEFAULT_REPLY_TO = 'contact@dualdealz.com'
+const DEFAULT_REPLY_TO = 'info@dualdealz.com'
 
 function sanitizeHeaderLine(val: unknown, maxLen = 200): string {
   return String(val || '')

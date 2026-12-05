@@ -170,7 +170,7 @@ export default function ContactPage() {
     rawSupportEmail && !rawSupportEmail.toLowerCase().includes('aqarexit')
       ? rawSupportEmail
       : String(
-          t.emailValue || dict.footer?.email || 'contact@dualdealz.com'
+          t.emailValue || dict.footer?.email || 'info@dualdealz.com'
         ).trim()
 
   const whatsappDigits = activeWhatsapp.replace(/\D/g, '')

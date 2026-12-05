@@ -56,33 +56,36 @@ export default async function SettingsPage({
   }
 
   const { dict, siteSettings: runtimeSettings } = await getServerI18n()
+  const rt = (runtimeSettings || {}) as Record<string, any>
 
   const savedSettings = {
-    siteName:
-      runtimeSettings?.siteName || dict.admin?.shell?.brand || "DualDealz",
-    whatsappNumber:
-      runtimeSettings?.whatsappNumber || dict.footer?.phone || "+201018595959",
+    siteName: rt.siteName || dict.admin?.shell?.brand || "DualDealz",
+    whatsappNumber: rt.whatsappNumber || dict.footer?.phone || "+995",
     supportEmail:
-      runtimeSettings?.supportEmail ||
-      dict.footer?.email ||
-      "contact@dualdealz.com",
-    buyerCommission: runtimeSettings?.buyerCommission || "3",
-    developerPenaltyMin:
-      (runtimeSettings as Record<string, any>)?.developerPenaltyMin || "10",
-    developerPenaltyMax:
-      (runtimeSettings as Record<string, any>)?.developerPenaltyMax || "15",
-    vipPlusDailyGel:
-      (runtimeSettings as Record<string, any>)?.vipPlusDailyGel || "5",
-    superVipDailyGel:
-      (runtimeSettings as Record<string, any>)?.superVipDailyGel || "10",
-    fbPixelId: (runtimeSettings as Record<string, any>)?.fbPixelId || "",
-    gaMeasurementId:
-      (runtimeSettings as Record<string, any>)?.gaMeasurementId || "",
-    gtmId: (runtimeSettings as Record<string, any>)?.gtmId || "",
-    maintenanceMode: Boolean(runtimeSettings?.maintenanceMode),
-    allowNewSells: runtimeSettings?.allowNewSells ?? true,
-    allowNewBuys: runtimeSettings?.allowNewBuys ?? true,
-    emailNotifications: runtimeSettings?.emailNotifications ?? true,
+      rt.supportEmail || dict.footer?.email || "info@dualdealz.com",
+    buyerCommission: rt.buyerCommission || "3",
+    developerPenaltyMin: rt.developerPenaltyMin || "10",
+    developerPenaltyMax: rt.developerPenaltyMax || "15",
+    vipPlusDailyGel: rt.vipPlusDailyGel || "5",
+    superVipDailyGel: rt.superVipDailyGel || "10",
+    fbPixelId: rt.fbPixelId || "",
+    gaMeasurementId: rt.gaMeasurementId || "",
+    gtmId: rt.gtmId || "",
+    facebookUrl: rt.facebookUrl || "",
+    instagramUrl: rt.instagramUrl || "",
+    telegramUrl: rt.telegramUrl || "",
+    tiktokUrl: rt.tiktokUrl || "",
+    youtubeUrl: rt.youtubeUrl || "",
+    showFacebook: Boolean(rt.showFacebook),
+    showInstagram: Boolean(rt.showInstagram),
+    showWhatsapp: rt.showWhatsapp ?? true,
+    showTelegram: Boolean(rt.showTelegram),
+    showTiktok: Boolean(rt.showTiktok),
+    showYoutube: Boolean(rt.showYoutube),
+    maintenanceMode: Boolean(rt.maintenanceMode),
+    allowNewSells: rt.allowNewSells ?? true,
+    allowNewBuys: rt.allowNewBuys ?? true,
+    emailNotifications: rt.emailNotifications ?? true,
   }
 
   const hasSupabase = Boolean(

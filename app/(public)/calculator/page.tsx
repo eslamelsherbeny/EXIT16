@@ -381,7 +381,7 @@ export default function CalculatorPage() {
           ${bodyContent}
           <div class="footer">
             <div>${escapeHtml(t.pdfDisclaimer)}</div>
-            <div style="margin-top:6px;" dir="ltr">dualdealz.com · contact@dualdealz.com</div>
+            <div style="margin-top:6px;" dir="ltr">dualdealz.com · info@dualdealz.com</div>
           </div>
         </body>
       </html>

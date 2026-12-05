@@ -115,7 +115,7 @@ function buildStackedField(
 
 function resolveSupportInbox(siteSettings?: Record<string, any>): string {
   const supportInbox = String(
-    siteSettings?.supportEmail || 'contact@dualdealz.com'
+    siteSettings?.supportEmail || 'info@dualdealz.com'
   )
     .trim()
     .toLowerCase()
@@ -123,7 +123,7 @@ function resolveSupportInbox(siteSettings?: Record<string, any>): string {
     !supportInbox.includes('aqarexit') &&
     supportInbox.includes('@')
     ? supportInbox
-    : 'contact@dualdealz.com'
+    : 'info@dualdealz.com'
 }
 
 function buildGreetingLine(

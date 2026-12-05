@@ -268,6 +268,91 @@ function getCountryName(c: CountryConfig, lang: LanguageCode) {
   return c.nameEn
 }
 
+function FooterSocialIcon({
+  name,
+  className = 'size-4',
+}: {
+  name: 'facebook' | 'instagram' | 'whatsapp' | 'telegram' | 'tiktok' | 'youtube'
+  className?: string
+}) {
+  if (name === 'facebook') {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        className={className}
+        aria-hidden="true"
+      >
+        <path d="M13.5 22v-8.2h2.8l.4-3.2h-3.2V8.5c0-.9.3-1.6 1.6-1.6h1.7V4.1c-.3 0-1.3-.1-2.5-.1-2.5 0-4.1 1.5-4.1 4.2v2.4H7.5v3.2h2.7V22h3.3z" />
+      </svg>
+    )
+  }
+  if (name === 'instagram') {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className={className}
+        aria-hidden="true"
+      >
+        <rect x="2.5" y="2.5" width="19" height="19" rx="5.5" />
+        <circle cx="12" cy="12" r="4.2" />
+        <circle cx="17.4" cy="6.6" r="1" fill="currentColor" stroke="none" />
+      </svg>
+    )
+  }
+  if (name === 'whatsapp') {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        className={className}
+        aria-hidden="true"
+      >
+        <path d="M12.031 2c-5.516 0-9.969 4.453-9.969 9.969 0 1.758.459 3.473 1.332 4.988L2 22l5.188-1.361c1.469.801 3.125 1.225 4.843 1.225 5.516 0 9.969-4.453 9.969-9.969S17.547 2 12.031 2zm5.82 14.129c-.244.688-1.422 1.314-1.977 1.396-.508.076-1.152.109-1.859-.115-.43-.137-.98-.32-1.688-.625-2.973-1.283-4.914-4.275-5.062-4.473-.148-.197-1.209-1.609-1.209-3.07 0-1.461.766-2.18 1.037-2.477.271-.297.592-.371.791-.371.197 0 .395.002.568.01.182.008.426-.068.666.508.246.592.84 2.049.914 2.197.074.148.123.32.025.518-.098.197-.148.32-.297.494-.148.172-.312.385-.445.518-.148.148-.303.309-.131.605.172.297.768 1.268 1.648 2.053 1.133 1.01 2.088 1.322 2.385 1.471.297.148.469.123.643-.074.172-.197.74-.863.938-1.16.197-.297.395-.246.666-.148.271.098 1.729.814 2.025.963.297.148.494.223.568.346.074.123.074.715-.17 1.403z" />
+      </svg>
+    )
+  }
+  if (name === 'telegram') {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        className={className}
+        aria-hidden="true"
+      >
+        <path d="M21.5 4.2c.4-.2.8.2.7.6l-3.1 14.7c-.1.6-.8.9-1.3.5l-4.5-3.4-2.3 2.2c-.3.3-.8.1-.9-.3l-.6-4.2 8.7-7.8c.2-.2 0-.5-.3-.4l-10.7 6.8-4.2-1.3c-.6-.2-.6-1 0-1.3L21.5 4.2z" />
+      </svg>
+    )
+  }
+  if (name === 'tiktok') {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        className={className}
+        aria-hidden="true"
+      >
+        <path d="M16.6 5.8A4.8 4.8 0 0 1 15 2.5h-3.1v12.8a2.7 2.7 0 1 1-2.7-2.7c.3 0 .6 0 .8.1V9.5a5.8 5.8 0 1 0 5 5.8V8.8a7.8 7.8 0 0 0 4.5 1.4V7.1a4.7 4.7 0 0 1-2.9-1.3z" />
+      </svg>
+    )
+  }
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M21.6 7.2a2.7 2.7 0 0 0-1.9-1.9C18 4.8 12 4.8 12 4.8s-6 0-7.7.5a2.7 2.7 0 0 0-1.9 1.9C2 8.9 2 12 2 12s0 3.1.4 4.8a2.7 2.7 0 0 0 1.9 1.9c1.7.5 7.7.5 7.7.5s6 0 7.7-.5a2.7 2.7 0 0 0 1.9-1.9c.4-1.7.4-4.8.4-4.8s0-3.1-.4-4.8zM10 15.2V8.8l5.3 3.2-5.3 3.2z" />
+    </svg>
+  )
+}
+
 export function Logo({
   inverse = false,
   compact = false,
@@ -1164,7 +1249,73 @@ export function Footer({ dictionary: _unused }: { dictionary?: Dictionary }) {
   const activeEmail =
     rawSupportEmail && !rawSupportEmail.toLowerCase().includes('aqarexit')
       ? rawSupportEmail
-      : labels.footer?.email || 'contact@dualdealz.com'
+      : labels.footer?.email || 'info@dualdealz.com'
+
+  const cleanWaDigits = activePhone.replace(/\D/g, '')
+
+  const socialLinks: Array<{
+    key: 'facebook' | 'instagram' | 'whatsapp' | 'telegram' | 'tiktok' | 'youtube'
+    label: string
+    href: string
+    visible: boolean
+    hoverCls: string
+  }> = [
+    {
+      key: 'facebook',
+      label: 'Facebook',
+      href: String(siteSettings?.facebookUrl || '').trim(),
+      visible:
+        Boolean(siteSettings?.showFacebook) &&
+        Boolean(String(siteSettings?.facebookUrl || '').trim()),
+      hoverCls: 'hover:border-[#1877F2] hover:bg-[#1877F2] hover:text-white',
+    },
+    {
+      key: 'instagram',
+      label: 'Instagram',
+      href: String(siteSettings?.instagramUrl || '').trim(),
+      visible:
+        Boolean(siteSettings?.showInstagram) &&
+        Boolean(String(siteSettings?.instagramUrl || '').trim()),
+      hoverCls: 'hover:border-[#E4405F] hover:bg-[#E4405F] hover:text-white',
+    },
+    {
+      key: 'whatsapp',
+      label: 'WhatsApp',
+      href: `https://wa.me/${cleanWaDigits}`,
+      visible:
+        siteSettings?.showWhatsapp !== false && cleanWaDigits.length >= 6,
+      hoverCls: 'hover:border-[#25D366] hover:bg-[#25D366] hover:text-white',
+    },
+    {
+      key: 'telegram',
+      label: 'Telegram',
+      href: String(siteSettings?.telegramUrl || '').trim(),
+      visible:
+        Boolean(siteSettings?.showTelegram) &&
+        Boolean(String(siteSettings?.telegramUrl || '').trim()),
+      hoverCls: 'hover:border-[#26A5E4] hover:bg-[#26A5E4] hover:text-white',
+    },
+    {
+      key: 'tiktok',
+      label: 'TikTok',
+      href: String(siteSettings?.tiktokUrl || '').trim(),
+      visible:
+        Boolean(siteSettings?.showTiktok) &&
+        Boolean(String(siteSettings?.tiktokUrl || '').trim()),
+      hoverCls: 'hover:border-white hover:bg-black hover:text-white',
+    },
+    {
+      key: 'youtube',
+      label: 'YouTube',
+      href: String(siteSettings?.youtubeUrl || '').trim(),
+      visible:
+        Boolean(siteSettings?.showYoutube) &&
+        Boolean(String(siteSettings?.youtubeUrl || '').trim()),
+      hoverCls: 'hover:border-[#FF0000] hover:bg-[#FF0000] hover:text-white',
+    },
+  ]
+
+  const visibleSocialLinks = socialLinks.filter((s) => s.visible)
 
   const platformLinks = [
     {
@@ -1233,7 +1384,7 @@ export function Footer({ dictionary: _unused }: { dictionary?: Dictionary }) {
                 {activePhone}
               </a>
               <a
-                href={`https://wa.me/${activePhone.replace(/\D/g, '')}`}
+                href={`https://wa.me/${cleanWaDigits}`}
                 target="_blank"
                 rel="noreferrer"
                 className="transition-colors hover:text-[#2ee59d]"
@@ -1242,11 +1393,30 @@ export function Footer({ dictionary: _unused }: { dictionary?: Dictionary }) {
               </a>
               <a
                 href={`mailto:${activeEmail}`}
+                dir="ltr"
                 className="transition-colors hover:text-[#2ee59d]"
               >
                 {activeEmail}
               </a>
             </div>
+
+            {visibleSocialLinks.length > 0 && (
+              <div className="mt-5 flex flex-wrap items-center gap-2">
+                {visibleSocialLinks.map((social) => (
+                  <a
+                    key={social.key}
+                    href={social.href}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={social.label}
+                    title={social.label}
+                    className={`flex size-9 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-blue-100 transition-all duration-200 hover:-translate-y-0.5 ${social.hoverCls}`}
+                  >
+                    <FooterSocialIcon name={social.key} className="size-4" />
+                  </a>
+                ))}
+              </div>
+            )}
           </div>
           <div className="text-start">
             <h3 className="text-xs font-bold text-blue-200/70">

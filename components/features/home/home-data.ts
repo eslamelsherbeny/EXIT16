@@ -126,6 +126,7 @@ export function getHomeCategoriesGrid(localeOrIsAr: LocaleCode | boolean) {
   }
 
   return [
+    // الصف الأول على الكمبيوتر (والأعمدة الأربعة الأولى فوق وتحت على الموبايل)
     {
       id: 'exit',
       label: lbl('exit'),
@@ -144,54 +145,14 @@ export function getHomeCategoriesGrid(localeOrIsAr: LocaleCode | boolean) {
       color: 'bg-blue-50 text-[#2563eb]',
     },
     {
-      id: 'Private house',
-      label: lbl('Private house'),
-      icon: Home,
+      id: 'New projects',
+      label: lbl('New projects'),
+      icon: Building,
       href: buildUrl({
-        type: 'Private house',
-        label: lbl('Private house'),
+        delivery: 'Under Construction',
+        label: lbl('New projects'),
       }),
-      color: 'bg-orange-50 text-[#ea580c]',
-    },
-    {
-      id: 'Cottage',
-      label: lbl('Cottage'),
-      icon: Trees,
-      href: buildUrl({
-        type: 'Cottage',
-        label: lbl('Cottage'),
-      }),
-      color: 'bg-green-50 text-green-600',
-    },
-    {
-      id: 'Luxury',
-      label: lbl('Luxury'),
-      icon: Gem,
-      href: buildUrl({
-        feature: 'Panoramic view',
-        label: lbl('Luxury'),
-      }),
-      color: 'bg-amber-50 text-amber-600',
-    },
-    {
-      id: 'Land',
-      label: lbl('Land'),
-      icon: MapPin,
-      href: buildUrl({
-        type: 'Land',
-        label: lbl('Land'),
-      }),
-      color: 'bg-yellow-50 text-yellow-600',
-    },
-    {
-      id: 'Commercial',
-      label: lbl('Commercial'),
-      icon: Store,
-      href: buildUrl({
-        type: 'Commercial',
-        label: lbl('Commercial'),
-      }),
-      color: 'bg-purple-50 text-purple-600',
+      color: 'bg-blue-50 text-blue-600',
     },
     {
       id: 'Ready',
@@ -204,6 +165,16 @@ export function getHomeCategoriesGrid(localeOrIsAr: LocaleCode | boolean) {
       color: 'bg-rose-50 text-rose-500',
     },
     {
+      id: 'Hotel',
+      label: lbl('Hotel'),
+      icon: Hotel,
+      href: buildUrl({
+        type: 'Hotel',
+        label: lbl('Hotel'),
+      }),
+      color: 'bg-teal-50 text-teal-600',
+    },
+    {
       id: 'Sea view',
       label: lbl('Sea view'),
       icon: Waves,
@@ -212,6 +183,88 @@ export function getHomeCategoriesGrid(localeOrIsAr: LocaleCode | boolean) {
         label: lbl('Sea view'),
       }),
       color: 'bg-cyan-50 text-cyan-600',
+    },
+    {
+      id: 'Private house',
+      label: lbl('Private house'),
+      icon: Home,
+      href: buildUrl({
+        type: 'Private house',
+        label: lbl('Private house'),
+      }),
+      color: 'bg-orange-50 text-[#ea580c]',
+    },
+    {
+      id: 'Compounds',
+      label: lbl('Compounds'),
+      icon: Landmark,
+      href: buildUrl({
+        feature: 'Security',
+        label: lbl('Compounds'),
+      }),
+      color: 'bg-emerald-50 text-emerald-600',
+    },
+
+    // الصف الثاني على الكمبيوتر (التجاري والسياحي والكماليات)
+    {
+      id: 'Commercial',
+      label: lbl('Commercial'),
+      icon: Store,
+      href: buildUrl({
+        type: 'Commercial',
+        label: lbl('Commercial'),
+      }),
+      color: 'bg-purple-50 text-purple-600',
+    },
+    {
+      id: 'Workspace',
+      label: lbl('Workspace'),
+      icon: Briefcase,
+      href: buildUrl({
+        type: 'Commercial',
+        label: lbl('Workspace'),
+      }),
+      color: 'bg-indigo-50 text-indigo-600',
+    },
+    {
+      id: 'Luxury',
+      label: lbl('Luxury'),
+      icon: Gem,
+      href: buildUrl({
+        feature: 'Panoramic view',
+        label: lbl('Luxury'),
+      }),
+      color: 'bg-amber-50 text-amber-600',
+    },
+    {
+      id: 'Cottage',
+      label: lbl('Cottage'),
+      icon: Trees,
+      href: buildUrl({
+        type: 'Cottage',
+        label: lbl('Cottage'),
+      }),
+      color: 'bg-green-50 text-green-600',
+    },
+    {
+      id: 'Ski resorts',
+      label: lbl('Ski resorts'),
+      icon: Mountain,
+      href: buildUrl({
+        feature: 'Ski access',
+        label: lbl('Ski resorts'),
+      }),
+      color: 'bg-amber-50 text-amber-700',
+    },
+    {
+      id: 'Land',
+      label: lbl('Land'),
+      icon: MapPin,
+      href: buildUrl({
+        type: 'Land',
+        label: lbl('Land'),
+      }),
+      color: 'bg-yellow-50 text-yellow-600',
     },
     {
       id: 'Pool',
@@ -232,56 +285,6 @@ export function getHomeCategoriesGrid(localeOrIsAr: LocaleCode | boolean) {
         label: lbl('Jacuzzi'),
       }),
       color: 'bg-orange-50 text-orange-500',
-    },
-    {
-      id: 'Ski resorts',
-      label: lbl('Ski resorts'),
-      icon: Mountain,
-      href: buildUrl({
-        feature: 'Ski access',
-        label: lbl('Ski resorts'),
-      }),
-      color: 'bg-amber-50 text-amber-700',
-    },
-    {
-      id: 'Compounds',
-      label: lbl('Compounds'),
-      icon: Landmark,
-      href: buildUrl({
-        feature: 'Security',
-        label: lbl('Compounds'),
-      }),
-      color: 'bg-emerald-50 text-emerald-600',
-    },
-    {
-      id: 'Workspace',
-      label: lbl('Workspace'),
-      icon: Briefcase,
-      href: buildUrl({
-        type: 'Commercial',
-        label: lbl('Workspace'),
-      }),
-      color: 'bg-indigo-50 text-indigo-600',
-    },
-    {
-      id: 'Hotel',
-      label: lbl('Hotel'),
-      icon: Hotel,
-      href: buildUrl({
-        type: 'Hotel',
-        label: lbl('Hotel'),
-      }),
-      color: 'bg-teal-50 text-teal-600',
-    },
-    {
-      id: 'New projects',
-      label: lbl('New projects'),
-      icon: Building,
-      href: buildUrl({
-        delivery: 'Under Construction',
-        label: lbl('New projects'),
-      }),
-      color: 'bg-blue-50 text-blue-600',
     },
   ]
 }

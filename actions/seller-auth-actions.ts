@@ -3,10 +3,10 @@
 import { cookies } from 'next/headers'
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
-import { getServerI18n } from '@/lib/get-server-dictionary'
-import { validateInternationalE164Phone } from '@/lib/phone-validation'
-import { saveUserPreferredLocale } from '@/lib/user-locale'
-import { verifyTurnstileOnServer } from '@/lib/admin-auth-helpers'
+import { getServerI18n } from '@/lib/i18n/server-dictionary'
+import { validateInternationalE164Phone } from '@/lib/utils/phone-validation'
+import { saveUserPreferredLocale } from '@/lib/i18n/user-locale'
+import { verifyTurnstileOnServer } from '@/lib/auth/admin-auth'
 import {
   ACTIVE_COUNTRY_CODE,
   createMagicToken,
@@ -26,8 +26,8 @@ import {
   stripToCoreSellColumns,
   upsertUserVerificationMeta,
   verifyPassword,
-} from '@/lib/form-action-helpers'
-import { generateOfficialUnitCode } from '@/lib/sell-payload-builder'
+} from '@/lib/utils/form-helpers'
+import { generateOfficialUnitCode } from '@/lib/properties/sell-payload'
 
 export type Step2AuthResponse = {
   status:

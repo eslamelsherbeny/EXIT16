@@ -10,7 +10,7 @@ import {
   type PurchasedUnitSummary,
 } from './buyer-dashboard'
 import { AccountActionLinks } from './delete-account-modal'
-import { useTranslation } from '@/lib/i18n'
+import { useTranslation } from '@/lib/i18n/provider'
 
 export function AccountViewSwitcher({
   userName = '',

@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { Star, Trash2 } from 'lucide-react'
 import { getLocalizedGeorgiaAreaName } from '@/components/shared/georgia-areas'
-import { getCurrencySymbol, useTranslation } from '@/lib/i18n'
+import { getCurrencySymbol, useTranslation } from '@/lib/i18n/provider'
 
 export type SharedUnitCardItem = {
   id: string

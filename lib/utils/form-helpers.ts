@@ -8,14 +8,14 @@ import {
   timingSafeEqual,
 } from 'node:crypto'
 
-import { sendEmail } from '@/lib/mail'
+import { sendEmail } from '@/lib/services/mail'
 import {
   createSignedSessionToken,
   extractUserIdFromCookie,
   parseAndVerifySessionCookie,
-} from '@/lib/session-security'
-import { getServerI18n } from '@/lib/get-server-dictionary'
-import type { LocaleCode } from '@/lib/i18n-config'
+} from '@/lib/auth/session'
+import { getServerI18n } from '@/lib/i18n/server-dictionary'
+import type { LocaleCode } from '@/lib/i18n/config'
 import arDict from '@/dictionaries/ar.json'
 import enDict from '@/dictionaries/en.json'
 import ruDict from '@/dictionaries/ru.json'

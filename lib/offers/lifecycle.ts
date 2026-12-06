@@ -1,9 +1,9 @@
-import { sendEmail } from '@/lib/mail'
-import type { LocaleCode } from '@/lib/i18n-config'
+import { sendEmail } from '@/lib/services/mail'
+import type { LocaleCode } from '@/lib/i18n/config'
 import {
   DEFAULT_FALLBACK_LOCALE,
   resolveUserPreferredLocale,
-} from '@/lib/user-locale'
+} from '@/lib/i18n/user-locale'
 
 export const AUTO_PUBLISH_MATCH_THRESHOLD = 80
 export const MAX_ACTIVE_BUYER_OFFERS = 3

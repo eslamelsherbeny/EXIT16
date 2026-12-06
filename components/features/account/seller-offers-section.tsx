@@ -13,13 +13,13 @@ import {
   TrendingUp,
 } from 'lucide-react'
 import { type OfferRecord } from '@/actions/offer-actions'
-import { type MatchableUnit } from '@/lib/smart-matcher'
+import { type MatchableUnit } from '@/lib/properties/matcher'
 import { getLocalizedGeorgiaAreaName } from '@/components/shared/georgia-areas'
-import { useTranslation, type LocaleCode } from '@/lib/i18n'
+import { useTranslation, type LocaleCode } from '@/lib/i18n/provider'
 import {
   getUnifiedUnitCode,
   getUnifiedUnitHeadline,
-} from '@/lib/unit-display-helpers'
+} from '@/lib/properties/unit-display-helpers'
 
 export function OfferSentElapsedBadge({
   updatedAt,

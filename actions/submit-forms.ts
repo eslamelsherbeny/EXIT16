@@ -15,13 +15,13 @@ import {
   stripExtendedSellColumns,
   stripToCoreSellColumns,
   text,
-} from '@/lib/form-action-helpers'
-import { getCoordinatesForArea } from '@/lib/georgia-coordinates'
+} from '@/lib/utils/form-helpers'
+import { getCoordinatesForArea } from '@/lib/geo/data/coordinates'
 import {
   buildUnitPayloadWithMetaBackup,
   checkUnitHasCompleteMediaAndDetails,
   type DocOwnershipContext,
-} from '@/lib/sell-payload-builder'
+} from '@/lib/properties/sell-payload'
 import { geocodeGeorgiaBuildingAction } from './georgia-geocode-action'
 import { googleFetchNearbyPlacesAction } from './google-places-actions'
 import {

@@ -36,7 +36,7 @@ import {
   SUPPORTED_LANGUAGES,
   type LanguageConfig,
 } from "@/components/layouts/site-shell"
-import { useTranslation, type LocaleCode } from "@/lib/i18n"
+import { useTranslation, type LocaleCode } from "@/lib/i18n/provider"
 
 export type StaffRole = "OWNER" | "ADMIN" | "MODERATOR" | "SALES"
 

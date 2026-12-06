@@ -11,7 +11,7 @@ import {
   Layers,
   MousePointerClick,
 } from 'lucide-react'
-import { useTranslation } from '@/lib/i18n'
+import { useTranslation } from '@/lib/i18n/provider'
 
 const FEATURE_ICONS = [MousePointerClick, Building2, BarChart3, Layers]
 

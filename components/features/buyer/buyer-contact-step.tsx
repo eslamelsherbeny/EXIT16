@@ -32,8 +32,8 @@ import {
   getPhoneInputMaxLength,
   getPhonePlaceholder,
   sanitizePhoneInputForCountry,
-} from '@/lib/phone-validation'
-import { useTranslation } from '@/lib/i18n'
+} from '@/lib/utils/phone-validation'
+import { useTranslation } from '@/lib/i18n/provider'
 
 export type BuyerFormState = BuyRequestPayload & {
   country: PlatformCountryCode

@@ -39,7 +39,7 @@ import {
   calculateGelBoostPackage,
   getBoostRatesFromSettings,
 } from '@/components/features/home/home-market-sections'
-import { useTranslation, type LocaleCode } from '@/lib/i18n'
+import { useTranslation, type LocaleCode } from '@/lib/i18n/provider'
 import {
   getUnifiedUnitCode,
   getUnifiedUnitHeadline,

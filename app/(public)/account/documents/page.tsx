@@ -3,14 +3,14 @@
 import { Suspense, useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { createClient } from '@/lib/supabase/client'
+import { createClient } from '@/lib/services/supabase/client'
 import { createSignedUploadUrlAction } from '@/actions/storage-actions'
 import {
   deleteUnitDocumentAction,
   getAuthorizedUnitDocumentsAction,
   saveUnitDocumentAction,
 } from '@/actions/account-actions'
-import { getUnifiedUnitCode } from '@/lib/unit-display-helpers'
+import { getUnifiedUnitCode } from '@/lib/properties/unit-display-helpers'
 import {
   AlertCircle,
   Building2,
@@ -25,7 +25,7 @@ import {
   UploadCloud,
   X,
 } from 'lucide-react'
-import { useTranslation } from '@/lib/i18n'
+import { useTranslation } from '@/lib/i18n/provider'
 
 export type DocKeyType = 'contract' | 'receipts' | 'statement' | 'passport'
 

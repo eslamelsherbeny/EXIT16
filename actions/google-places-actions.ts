@@ -1,6 +1,6 @@
 'use server'
 
-import { mapDetectedAddressToGeorgiaAreaId } from '@/lib/georgia-uber-search'
+import { mapDetectedAddressToGeorgiaAreaId } from '@/lib/geo/map-and-search'
 
 function getGoogleApiKey(): string {
   const key =

@@ -26,7 +26,7 @@ import {
   getContactPrefillProfileAction,
   submitContractReviewAction,
 } from '@/actions/contact-actions'
-import { useTranslation, getCurrencySymbol, type LocaleCode } from '@/lib/i18n'
+import { useTranslation, getCurrencySymbol, type LocaleCode } from '@/lib/i18n/provider'
 
 const QUICK_MONTHS = [6, 12, 18, 24, 36]
 const HAS_TURNSTILE = Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY)

@@ -28,9 +28,9 @@ import {
   downloadExcelCsv,
   downloadOfficialPdfReport,
   EXPORT_LABELS,
-} from "@/lib/export-csv"
-import { getCurrencySymbol, useTranslation } from "@/lib/i18n"
-import { calculateSmartMatch } from "@/lib/smart-matcher"
+} from "@/lib/utils/export-report"
+import { getCurrencySymbol, useTranslation } from "@/lib/i18n/provider"
+import { calculateSmartMatch } from "@/lib/properties/matcher"
 import {
   AdminAreaFilter,
   matchesAdminAreaSelection,

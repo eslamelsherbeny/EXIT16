@@ -33,7 +33,7 @@ import {
   GEORGIA_CITIES_AND_DISTRICTS,
   getLocalizedGeorgiaAreaName,
 } from '@/components/shared/georgia-areas'
-import { GEORGIA_REGION_DISTRICTS } from '@/lib/georgia-districts-data'
+import { GEORGIA_REGION_DISTRICTS } from '@/lib/geo/data/districts'
 import { ScrollReveal } from '@/components/shared/scroll-reveal'
 import {
   Dialog,
@@ -47,17 +47,17 @@ import { AccountActionLinks } from './delete-account-modal'
 import type { SellerUnitItem } from './seller-dashboard'
 import { BuyerEditPreferencesForm, BuyerUnitCard } from './buyer-unit-card'
 import { BuyerFiltersBar } from './buyer-filters-bar'
-import { getCurrencySymbol, useTranslation, type LocaleCode } from '@/lib/i18n'
+import { getCurrencySymbol, useTranslation, type LocaleCode } from '@/lib/i18n/provider'
 import {
   calculateSmartMatch,
   evaluateGeorgiaAreaProximity,
   isNonGeorgianLegacyArea,
   toMonthlyEquivalent,
-} from '@/lib/smart-matcher'
+} from '@/lib/properties/matcher'
 import {
   getUnifiedUnitCode,
   getUnifiedUnitHeadline,
-} from '@/lib/unit-display-helpers'
+} from '@/lib/properties/unit-display-helpers'
 
 export type BuyerRequestItem = {
   id: string

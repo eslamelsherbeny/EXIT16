@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { Home } from 'lucide-react'
-import { getServerI18n } from '@/lib/get-server-dictionary'
+import { getServerI18n } from '@/lib/i18n/server-dictionary'
 
 export default async function NotFound() {
   const { dict, dir } = await getServerI18n()

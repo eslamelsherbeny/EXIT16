@@ -5,21 +5,21 @@ import { randomBytes } from 'node:crypto'
 import {
   getI18nForLocale,
   getServerI18n,
-} from '@/lib/get-server-dictionary'
-import { verifyTurnstileOnServer } from '@/lib/admin-auth-helpers'
-import { validateInternationalE164Phone } from '@/lib/phone-validation'
+} from '@/lib/i18n/server-dictionary'
+import { verifyTurnstileOnServer } from '@/lib/auth/admin-auth'
+import { validateInternationalE164Phone } from '@/lib/utils/phone-validation'
 import {
   DEFAULT_FALLBACK_LOCALE,
   resolveUserPreferredLocale,
   saveUserPreferredLocale,
-} from '@/lib/user-locale'
+} from '@/lib/i18n/user-locale'
 import {
   calculateSmartMatch,
   getUnitPricingGuardrails,
   isNonGeorgianLegacyArea,
   type MatchableBuyer,
   type MatchableUnit,
-} from '@/lib/smart-matcher'
+} from '@/lib/properties/matcher'
 import {
   getOfferSupabase,
   getVerifiedClientSession,
@@ -36,7 +36,7 @@ import {
   verifyStaffSession,
   type OfferRecord,
   type OfferStatusType,
-} from '@/lib/offer-helpers'
+} from '@/lib/offers/helpers'
 import {
   ADMIN_SYNCED_PRICE_TAG,
   AUTO_PUBLISH_MATCH_THRESHOLD,
@@ -53,7 +53,7 @@ import {
   SELLER_DELAYED_UNAVAILABLE_TAG,
   sendOfferTransactionalEmail,
   unfreezeBuyerPausedOffers,
-} from '@/lib/offer-lifecycle-helpers'
+} from '@/lib/offers/lifecycle'
 
 export type { OfferRecord, OfferStatusType }
 

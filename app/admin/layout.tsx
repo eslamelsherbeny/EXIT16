@@ -4,10 +4,10 @@ import { ShieldAlert, LogIn, Home } from "lucide-react"
 import {
   extractUserIdFromCookie,
   parseAndVerifySessionCookie,
-} from "@/lib/session-security"
-import { getServerI18n } from "@/lib/get-server-dictionary"
-import { isSelfDealOffer } from "@/lib/offer-helpers"
-import { isUnitCompleteForReview } from "@/lib/unit-display-helpers"
+} from "@/lib/auth/session"
+import { getServerI18n } from "@/lib/i18n/server-dictionary"
+import { isSelfDealOffer } from "@/lib/offers/helpers"
+import { isUnitCompleteForReview } from "@/lib/properties/unit-display-helpers"
 import AdminShell, {
   type AdminNotificationItem,
   type StaffRole,

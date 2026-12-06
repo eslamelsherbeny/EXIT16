@@ -1,4 +1,4 @@
-import type { LocaleCode } from '@/lib/i18n'
+import type { LocaleCode } from '@/lib/i18n/provider'
 import arDict from '@/dictionaries/ar.json'
 import enDict from '@/dictionaries/en.json'
 import ruDict from '@/dictionaries/ru.json'

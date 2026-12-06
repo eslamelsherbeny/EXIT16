@@ -34,9 +34,9 @@ import {
   downloadExcelCsv,
   downloadOfficialPdfReport,
   EXPORT_LABELS,
-} from "@/lib/export-csv"
+} from "@/lib/utils/export-report"
 import { getLocalizedGeorgiaAreaName } from "@/components/shared/georgia-areas"
-import { getCurrencySymbol, useTranslation } from "@/lib/i18n"
+import { getCurrencySymbol, useTranslation } from "@/lib/i18n/provider"
 
 const PENDING_ADMIN_TAG = "__PENDING_ADMIN_VERIFICATION__"
 

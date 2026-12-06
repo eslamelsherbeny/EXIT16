@@ -11,7 +11,7 @@ import {
   TrendingUp,
   User,
 } from "lucide-react"
-import { useTranslation, getCurrencySymbol } from "@/lib/i18n"
+import { useTranslation, getCurrencySymbol } from "@/lib/i18n/provider"
 import { TurnstileBox } from "@/components/layouts/auth-layout"
 import { CountrySelector } from "@/components/shared/country-selector"
 import {

@@ -8,7 +8,7 @@ import { AuthCard, AuthLayout } from '@/components/layouts/auth-layout'
 import { TurnstileWidget } from '@/components/shared/turnstile-widget'
 import { toEnglishDigits } from '@/components/features/seller/seller-shared'
 import { loginAction, verifyAccountAction } from '@/actions/auth-actions'
-import { useTranslation } from '@/lib/i18n'
+import { useTranslation } from '@/lib/i18n/provider'
 
 const HAS_TURNSTILE = Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY)
 

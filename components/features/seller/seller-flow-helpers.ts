@@ -3,7 +3,7 @@ import enDict from '@/dictionaries/en.json'
 import kaDict from '@/dictionaries/ka.json'
 import ruDict from '@/dictionaries/ru.json'
 import { getLocalizedGeorgiaAreaName } from '@/components/shared/georgia-areas'
-import type { LocaleCode } from '@/lib/i18n'
+import type { LocaleCode } from '@/lib/i18n/provider'
 import {
   ACTIVE_PLATFORM_COUNTRY,
   DEFAULT_PHONE_CODE,

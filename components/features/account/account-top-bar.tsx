@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { Heart, LogOut } from 'lucide-react'
 import { logoutAccountAction } from '@/actions/account-actions'
-import { useTranslation } from '@/lib/i18n'
+import { useTranslation } from '@/lib/i18n/provider'
 
 export function AccountTopBar(_props?: { userName?: string }) {
   const { t: dict, dir } = useTranslation()

@@ -5,8 +5,8 @@ import { ChevronDown, MapPin } from "lucide-react"
 import {
   GEORGIA_REGION_DISTRICTS,
   type GeorgiaRegionCode,
-} from "@/lib/georgia-districts-data"
-import { useTranslation, type LocaleCode } from "@/lib/i18n"
+} from "@/lib/geo/data/districts"
+import { useTranslation, type LocaleCode } from "@/lib/i18n/provider"
 
 function resolveDistrictNode(raw?: string | null) {
   if (!raw) return null

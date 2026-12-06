@@ -7,7 +7,7 @@ import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { ShieldCheck, UserRound } from 'lucide-react'
 import { TurnstileBox as SharedTurnstileBox } from '@/components/layouts/auth-layout'
-import { useTranslation } from '@/lib/i18n'
+import { useTranslation } from '@/lib/i18n/provider'
 
 type FunnelShellProps = {
   title: string

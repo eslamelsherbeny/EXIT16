@@ -6,14 +6,14 @@ import { revalidatePath } from "next/cache"
 import {
   extractUserIdFromCookie,
   parseAndVerifySessionCookie,
-} from "@/lib/session-security"
-import { getServerI18n } from "@/lib/get-server-dictionary"
-import { validateInternationalE164Phone } from "@/lib/phone-validation"
-import { upsertUserVerificationMeta } from "@/lib/form-action-helpers"
+} from "@/lib/auth/session"
+import { getServerI18n } from "@/lib/i18n/server-dictionary"
+import { validateInternationalE164Phone } from "@/lib/utils/phone-validation"
+import { upsertUserVerificationMeta } from "@/lib/utils/form-helpers"
 import {
   parseStoredLocale,
   saveUserPreferredLocale,
-} from "@/lib/user-locale"
+} from "@/lib/i18n/user-locale"
 import {
   DEFAULT_SITE_URL,
   formatPrimaryPhone,
@@ -30,7 +30,7 @@ import {
   verifyPassword,
   verifySignedOtpToken,
   verifyTurnstileOnServer,
-} from "@/lib/admin-auth-helpers"
+} from "@/lib/auth/admin-auth"
 
 const OTP_MAX_ATTEMPTS = 5
 const LOGIN_MAX_ATTEMPTS = 10

@@ -50,7 +50,7 @@ import {
   SellerPromoSection,
   Timeline,
 } from './seller-promo-timeline'
-import { useTranslation } from '@/lib/i18n'
+import { useTranslation } from '@/lib/i18n/provider'
 
 export type { SellerUnitItem } from './seller-unit-helpers'
 

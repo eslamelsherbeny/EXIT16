@@ -3,17 +3,17 @@
 import { cookies } from "next/headers"
 import { randomBytes } from "node:crypto"
 import { revalidatePath } from "next/cache"
-import { createSignedSessionToken } from "@/lib/session-security"
+import { createSignedSessionToken } from "@/lib/auth/session"
 import {
   getServerI18n,
   type GlobalSiteSettings,
-} from "@/lib/get-server-dictionary"
-import { validateInternationalE164Phone } from "@/lib/phone-validation"
-import { upsertUserVerificationMeta } from "@/lib/form-action-helpers"
+} from "@/lib/i18n/server-dictionary"
+import { validateInternationalE164Phone } from "@/lib/utils/phone-validation"
+import { upsertUserVerificationMeta } from "@/lib/utils/form-helpers"
 import {
   DEFAULT_FALLBACK_LOCALE,
   resolveUserPreferredLocale,
-} from "@/lib/user-locale"
+} from "@/lib/i18n/user-locale"
 import {
   DEFAULT_SITE_URL,
   formatPrimaryPhone,
@@ -26,7 +26,7 @@ import {
   sendSystemEmail,
   verifyPassword,
   type StaffRoleCode,
-} from "@/lib/admin-auth-helpers"
+} from "@/lib/auth/admin-auth"
 import {
   adminUpdatePropertyDataService,
   adminUploadUnitDocumentService,
@@ -44,7 +44,7 @@ import {
   updatePropertyStatusService,
   verifyUnitDocsViaWhatsAppService,
   type AdminUpdatePropertyPayload,
-} from "@/lib/admin-property-service"
+} from "@/lib/properties/admin-service"
 
 export type { StaffRoleCode }
 

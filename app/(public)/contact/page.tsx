@@ -23,7 +23,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { CountrySelector } from '@/components/shared/country-selector'
 import { TurnstileWidget } from '@/components/shared/turnstile-widget'
-import { useTranslation } from '@/lib/i18n'
+import { useTranslation } from '@/lib/i18n/provider'
 import {
   getContactPrefillProfileAction,
   submitContactFormAction,

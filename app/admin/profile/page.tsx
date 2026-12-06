@@ -1,7 +1,7 @@
 import { cookies } from "next/headers"
 import { createServerClient } from "@supabase/ssr"
-import { extractUserIdFromCookie } from "@/lib/session-security"
-import { getServerI18n } from "@/lib/get-server-dictionary"
+import { extractUserIdFromCookie } from "@/lib/auth/session"
+import { getServerI18n } from "@/lib/i18n/server-dictionary"
 import ProfileClient from "./profile-client"
 
 export const dynamic = "force-dynamic"

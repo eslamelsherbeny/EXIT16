@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { GeorgiaAreaSelect } from '@/components/shared/georgia-areas'
-import { useTranslation } from '@/lib/i18n'
+import { useTranslation } from '@/lib/i18n/provider'
 import { getSellerFormTranslations } from './seller-i18n'
 import {
   formatAmount,

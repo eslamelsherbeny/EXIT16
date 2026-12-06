@@ -10,7 +10,7 @@ import {
   TurnstileBox,
 } from '@/components/layouts/auth-layout'
 import { forgotPasswordAction } from '@/actions/auth-actions'
-import { useTranslation } from '@/lib/i18n'
+import { useTranslation } from '@/lib/i18n/provider'
 
 export default function ResetPasswordPage() {
   const router = useRouter()

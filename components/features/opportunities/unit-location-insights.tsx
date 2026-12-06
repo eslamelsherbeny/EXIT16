@@ -20,21 +20,21 @@ import type {
   NearbyPlaceCategory,
   RealNearbyPlaceItem,
 } from '@/actions/georgia-geocode-action'
-import { getCoordinatesForArea } from '@/lib/georgia-coordinates'
+import { getCoordinatesForArea } from '@/lib/geo/data/coordinates'
 import {
   getInstantGeorgiaNearbyPlaces,
   haversineMetersClient,
   OFFICIAL_METRO_POIS,
-} from '@/lib/georgia-pois-engine'
+} from '@/lib/geo/nearby-places'
 import {
   apply3DBuildingsToMap,
   geocodeExactBuildingInGeorgia,
   getReliableGeorgiaMapStyle,
   highlight3DBuildingAtCoordinates,
   type GeorgiaMapThemeMode,
-} from '@/lib/georgia-uber-search'
+} from '@/lib/geo/map-and-search'
 import { getLocalizedGeorgiaAreaName } from '@/components/shared/georgia-areas'
-import { useTranslation, type LocaleCode } from '@/lib/i18n'
+import { useTranslation, type LocaleCode } from '@/lib/i18n/provider'
 import {
   calculateSivrceMobilityBreakdown,
   CATEGORY_ICONS,

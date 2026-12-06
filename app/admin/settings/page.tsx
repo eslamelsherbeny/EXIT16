@@ -1,11 +1,11 @@
 import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
 import { createServerClient } from "@supabase/ssr"
-import { getServerI18n } from "@/lib/get-server-dictionary"
+import { getServerI18n } from "@/lib/i18n/server-dictionary"
 import {
   extractUserIdFromCookie,
   parseAndVerifySessionCookie,
-} from "@/lib/session-security"
+} from "@/lib/auth/session"
 import SettingsClient from "./settings-client"
 
 export const dynamic = "force-dynamic"

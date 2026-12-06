@@ -6,7 +6,7 @@ import {
   GEORGIA_REGION_DISTRICTS,
   NON_GEORGIAN_LEGACY_KEYWORDS,
   type GeorgiaRegionCode,
-} from '@/lib/georgia-districts-data'
+} from '@/lib/geo/data/districts'
 
 export type { GeorgiaRegionCode }
 

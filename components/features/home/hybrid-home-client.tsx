@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { Plus, ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ScrollReveal } from '@/components/shared/scroll-reveal'
-import { useTranslation, type LocaleCode } from '@/lib/i18n'
+import { useTranslation, type LocaleCode } from '@/lib/i18n/provider'
 import {
   getHomeCategoriesGrid,
   type HomeUnitCardItem,

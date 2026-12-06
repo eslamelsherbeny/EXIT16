@@ -55,7 +55,7 @@ import {
   getOptionLabel,
   SIVRCE_FEATURE_GROUPS,
 } from '@/components/features/seller/seller-options-data'
-import { useTranslation, type LocaleCode } from '@/lib/i18n'
+import { useTranslation, type LocaleCode } from '@/lib/i18n/provider'
 
 export type FeatureGroupDisplay = {
   key: string

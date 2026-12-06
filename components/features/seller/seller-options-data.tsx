@@ -24,7 +24,7 @@ import {
   getCurrencySymbol,
   type Dictionary,
   type LocaleCode,
-} from '@/lib/i18n'
+} from '@/lib/i18n/provider'
 
 export type PlatformCountryCode = 'EG' | 'RU' | 'GE' | 'AE'
 

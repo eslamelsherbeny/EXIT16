@@ -6,8 +6,8 @@ import enDict from "@/dictionaries/en.json"
 import ruDict from "@/dictionaries/ru.json"
 import kaDict from "@/dictionaries/ka.json"
 import { getUsersVerificationMapAction } from "@/actions/submit-forms"
-import { getServerI18n } from "@/lib/get-server-dictionary"
-import { sanitizeGeorgiaProjectTitle } from "@/lib/offer-helpers"
+import { getServerI18n } from "@/lib/i18n/server-dictionary"
+import { sanitizeGeorgiaProjectTitle } from "@/lib/offers/helpers"
 import LeadsClientTable, {
   type BuyerLead,
   type LinkedUnitSummary,

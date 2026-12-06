@@ -2,7 +2,7 @@ import arDict from '@/dictionaries/ar.json'
 import enDict from '@/dictionaries/en.json'
 import kaDict from '@/dictionaries/ka.json'
 import ruDict from '@/dictionaries/ru.json'
-import type { Dictionary, LocaleCode } from '@/lib/i18n'
+import type { Dictionary, LocaleCode } from '@/lib/i18n/provider'
 import {
   CONDITION_OPTIONS,
   getOptionLabel,

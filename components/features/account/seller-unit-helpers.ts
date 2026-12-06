@@ -1,11 +1,11 @@
-import type { LocaleCode } from '@/lib/i18n'
+import type { LocaleCode } from '@/lib/i18n/provider'
 import {
   getUnifiedUnitCode,
   getUnifiedUnitHeadline,
   getUnitMetaObject,
   isUnitWhatsAppDocsVerified,
   REAL_UNIT_DOC_KEYS,
-} from '@/lib/unit-display-helpers'
+} from '@/lib/properties/unit-display-helpers'
 
 export { getUnifiedUnitCode, getUnifiedUnitHeadline }
 

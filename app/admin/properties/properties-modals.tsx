@@ -47,7 +47,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Textarea } from "@/components/ui/textarea"
-import type { LocaleCode } from "@/lib/i18n"
+import type { LocaleCode } from "@/lib/i18n/provider"
 import type {
   ConfirmPropertyAction,
   SellRequest,

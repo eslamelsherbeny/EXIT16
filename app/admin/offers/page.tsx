@@ -4,7 +4,7 @@ import { createServerClient } from "@supabase/ssr"
 import {
   extractUserIdFromCookie,
   parseAndVerifySessionCookie,
-} from "@/lib/session-security"
+} from "@/lib/auth/session"
 import OffersRoomClient from "./offers-client"
 
 export const dynamic = "force-dynamic"

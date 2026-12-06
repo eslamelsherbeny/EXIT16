@@ -9,7 +9,7 @@ import {
   RefreshCw,
   ShieldCheck,
 } from 'lucide-react'
-import { useTranslation } from '@/lib/i18n'
+import { useTranslation } from '@/lib/i18n/provider'
 
 const CONSENT_STORAGE_KEY = 'aqar_cookie_consent_v2'
 const LEGACY_CONSENT_KEY = 'aqar_cookie_consent'

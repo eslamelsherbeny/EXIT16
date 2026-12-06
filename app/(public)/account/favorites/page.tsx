@@ -8,8 +8,8 @@ import {
   mapDbRowToProperty,
   OpportunityCard,
 } from '@/components/features/opportunities/opportunities-shared'
-import { isNonGeorgianLegacyArea } from '@/lib/smart-matcher'
-import { useTranslation } from '@/lib/i18n'
+import { isNonGeorgianLegacyArea } from '@/lib/properties/matcher'
+import { useTranslation } from '@/lib/i18n/provider'
 
 const FAVORITES_STORAGE_KEY = 'darak_favorites'
 const UUID_REGEX =

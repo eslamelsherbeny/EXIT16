@@ -14,7 +14,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { ScrollReveal } from '@/components/shared/scroll-reveal'
-import { DICTIONARIES, useTranslation, type LocaleCode } from '@/lib/i18n'
+import { DICTIONARIES, useTranslation, type LocaleCode } from '@/lib/i18n/provider'
 
 export type BoostDailyRates = {
   vipPlusDaily?: number

@@ -63,7 +63,7 @@ import {
   type UnitDocKey,
   type UserVerificationBadgeInfo,
 } from "./properties-helpers"
-import type { LocaleCode } from "@/lib/i18n"
+import type { LocaleCode } from "@/lib/i18n/provider"
 
 export function WhatsAppOfficialIcon({
   className = "size-4",

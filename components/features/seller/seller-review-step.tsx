@@ -11,7 +11,7 @@ import {
 } from 'lucide-react'
 import { createBoostRequestAction } from '@/actions/account-actions'
 import { getLocalizedGeorgiaAreaName } from '@/components/shared/georgia-areas'
-import { useTranslation } from '@/lib/i18n'
+import { useTranslation } from '@/lib/i18n/provider'
 import {
   getSellerFormTranslations,
   type SellerExtraLabels,

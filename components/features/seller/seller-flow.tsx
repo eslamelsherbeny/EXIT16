@@ -32,9 +32,9 @@ import {
   saveUnitDocumentAction,
 } from '@/actions/account-actions'
 import { createSignedUploadUrlAction } from '@/actions/storage-actions'
-import { createClient } from '@/lib/supabase/client'
+import { createClient } from '@/lib/services/supabase/client'
 import { getLocalizedGeorgiaAreaName } from '@/components/shared/georgia-areas'
-import { useTranslation, type LocaleCode } from '@/lib/i18n'
+import { useTranslation, type LocaleCode } from '@/lib/i18n/provider'
 import {
   ACTIVE_PLATFORM_COUNTRY,
   DEFAULT_PHONE_CODE,

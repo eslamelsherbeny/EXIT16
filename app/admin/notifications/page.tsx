@@ -20,7 +20,7 @@ import {
   markAllNotificationsAsReadAction,
   markNotificationAsReadAction,
 } from '@/actions/notification-actions'
-import { useTranslation } from '@/lib/i18n'
+import { useTranslation } from '@/lib/i18n/provider'
 
 type AdminNotifItem = {
   id: string

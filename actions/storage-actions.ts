@@ -2,12 +2,12 @@
 
 import { cookies, headers } from 'next/headers'
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
-import { getServerI18n } from '@/lib/get-server-dictionary'
+import { getServerI18n } from '@/lib/i18n/server-dictionary'
 import {
   getSecret,
   getSupabase,
   getVerifiedSellerSession,
-} from '@/lib/form-action-helpers'
+} from '@/lib/utils/form-helpers'
 
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024 // 10 MB
 const DRAFT_COOKIE_NAME = 'sell_draft_upload_id'

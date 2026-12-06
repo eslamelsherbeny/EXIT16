@@ -2,12 +2,12 @@ import { createHash, timingSafeEqual } from "node:crypto"
 import { revalidatePath } from "next/cache"
 import { NextResponse } from "next/server"
 import { createServerClient } from "@supabase/ssr"
-import { getI18nForLocale } from "@/lib/get-server-dictionary"
-import { getUnitMetaObject } from "@/lib/unit-display-helpers"
+import { getI18nForLocale } from "@/lib/i18n/server-dictionary"
+import { getUnitMetaObject } from "@/lib/properties/unit-display-helpers"
 import {
   DEFAULT_FALLBACK_LOCALE,
   resolveUserPreferredLocale,
-} from "@/lib/user-locale"
+} from "@/lib/i18n/user-locale"
 
 function verifyFlittWebhookSignature(
   payload: Record<string, any>,

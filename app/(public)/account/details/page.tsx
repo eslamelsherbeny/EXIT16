@@ -19,8 +19,8 @@ import {
   getPhonePlaceholder,
   sanitizePhoneInputForCountry,
   validatePhoneForCountry,
-} from '@/lib/phone-validation'
-import { useTranslation } from '@/lib/i18n'
+} from '@/lib/utils/phone-validation'
+import { useTranslation } from '@/lib/i18n/provider'
 
 export default function AccountDetailsPage() {
   const router = useRouter()

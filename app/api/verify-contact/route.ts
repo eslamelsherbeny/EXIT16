@@ -5,7 +5,7 @@ import {
   getSupabase,
   getVerifiedSellerSession,
   upsertUserVerificationMeta,
-} from '@/lib/form-action-helpers'
+} from '@/lib/utils/form-helpers'
 import { verifyMagicTokenAction } from '@/actions/submit-forms'
 
 const UUID_REGEX =

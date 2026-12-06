@@ -33,9 +33,9 @@ import type {
 import {
   haversineMetersClient,
   OFFICIAL_METRO_POIS,
-} from '@/lib/georgia-pois-engine'
-import type { GeorgiaMapThemeMode } from '@/lib/georgia-uber-search'
-import type { LocaleCode } from '@/lib/i18n'
+} from '@/lib/geo/nearby-places'
+import type { GeorgiaMapThemeMode } from '@/lib/geo/map-and-search'
+import type { LocaleCode } from '@/lib/i18n/provider'
 
 export type NearbyCategoryKey = 'all' | NearbyPlaceCategory
 

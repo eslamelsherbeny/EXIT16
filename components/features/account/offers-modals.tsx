@@ -12,12 +12,12 @@ import { type OfferRecord } from '@/actions/offer-actions'
 import {
   getUnitPricingGuardrails,
   type MatchableUnit,
-} from '@/lib/smart-matcher'
+} from '@/lib/properties/matcher'
 import { toEnglishDigits } from '@/components/features/seller/seller-shared'
 import {
   getUnifiedUnitCode,
   getUnifiedUnitHeadline,
-} from '@/lib/unit-display-helpers'
+} from '@/lib/properties/unit-display-helpers'
 
 export function getOfferRef(id: string) {
   const clean = String(id || '')

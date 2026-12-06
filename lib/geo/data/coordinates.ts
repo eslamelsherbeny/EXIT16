@@ -1,4 +1,4 @@
-import rawDatabase from '@/lib/georgia_locations_slim.json'
+import rawDatabase from '@/lib/geo/data/locations.json'
 
 export type Coordinates = { lat: number; lng: number }
 

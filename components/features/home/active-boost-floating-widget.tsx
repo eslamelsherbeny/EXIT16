@@ -11,7 +11,7 @@ import {
   Minus,
   Sparkles,
 } from 'lucide-react'
-import { useTranslation } from '@/lib/i18n'
+import { useTranslation } from '@/lib/i18n/provider'
 
 export type MyActiveBoostItem = {
   unitId: string

@@ -23,7 +23,7 @@ import {
   normalizeLocale,
   normalizeCountry,
   getCurrencySymbol,
-} from './i18n-config'
+} from './config'
 
 export type { LocaleCode, CountryCode, Dictionary }
 export {

@@ -36,9 +36,9 @@ import {
 import type { NearbyPlaceCategory } from '@/actions/georgia-geocode-action'
 import { formatRelativePublishTime } from '@/components/features/home/home-property-card'
 import { type MappedProperty } from '@/components/features/opportunities/opportunities-shared'
-import { getCoordinatesForArea } from '@/lib/georgia-coordinates'
-import { getInstantGeorgiaNearbyPlaces } from '@/lib/georgia-pois-engine'
-import { useTranslation, type LocaleCode } from '@/lib/i18n'
+import { getCoordinatesForArea } from '@/lib/geo/data/coordinates'
+import { getInstantGeorgiaNearbyPlaces } from '@/lib/geo/nearby-places'
+import { useTranslation, type LocaleCode } from '@/lib/i18n/provider'
 
 function loadMapLibreScript(): Promise<any> {
   return new Promise((resolve, reject) => {

@@ -4,8 +4,8 @@ import type {
   NearbyPlaceCategory,
   RealNearbyPlaceItem,
 } from '@/actions/georgia-geocode-action'
-import type { LocaleCode } from '@/lib/i18n'
-import realPoisSnapshot from './georgia-real-osm-pois.json'
+import type { LocaleCode } from '@/lib/i18n/provider'
+import realPoisSnapshot from '../geo/data/pois.json'
 
 export const GEORGIA_MAP_SNAPSHOT_AS_OF =
   (realPoisSnapshot as any)?.asOf || '2026-11-15'

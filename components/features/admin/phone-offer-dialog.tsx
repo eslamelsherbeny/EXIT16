@@ -22,10 +22,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { adminCreateOfficialOfferAction } from "@/actions/offer-actions"
-import { getUnitPricingGuardrails } from "@/lib/smart-matcher"
+import { getUnitPricingGuardrails } from "@/lib/properties/matcher"
 import { getLocalizedGeorgiaAreaName } from "@/components/shared/georgia-areas"
 import { toEnglishDigits } from "@/components/features/seller/seller-shared"
-import { getCurrencySymbol, useTranslation } from "@/lib/i18n"
+import { getCurrencySymbol, useTranslation } from "@/lib/i18n/provider"
 
 function deriveShortCode(id: string, dbCode?: string | null) {
   if (dbCode && String(dbCode).trim()) return String(dbCode).trim()

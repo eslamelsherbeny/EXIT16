@@ -15,8 +15,8 @@ import {
   Sparkles,
 } from 'lucide-react'
 import { getLocalizedGeorgiaAreaName } from '@/components/shared/georgia-areas'
-import { DICTIONARIES, useTranslation, type LocaleCode } from '@/lib/i18n'
-import { getUnifiedUnitCode } from '@/lib/unit-display-helpers'
+import { DICTIONARIES, useTranslation, type LocaleCode } from '@/lib/i18n/provider'
+import { getUnifiedUnitCode } from '@/lib/properties/unit-display-helpers'
 import {
   cleanPureLocaleText,
   getLocalizedUnitTitle,

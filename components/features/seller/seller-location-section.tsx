@@ -39,8 +39,8 @@ import {
   highlight3DBuildingAtCoordinates,
   mapDetectedAddressToGeorgiaAreaId,
   type GeorgiaMapThemeMode,
-} from '@/lib/georgia-uber-search'
-import { useTranslation, type LocaleCode } from '@/lib/i18n'
+} from '@/lib/geo/map-and-search'
+import { useTranslation, type LocaleCode } from '@/lib/i18n/provider'
 import { getSellerFormTranslations } from './seller-i18n'
 import { RequiredLabel } from './seller-shared'
 

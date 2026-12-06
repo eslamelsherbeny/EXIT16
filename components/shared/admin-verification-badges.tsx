@@ -4,7 +4,7 @@ import { useEffect, useState, useTransition } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { CheckCircle2, Loader2, ShieldCheck } from 'lucide-react'
 import { verifyUserContactByAdminAction } from '@/actions/admin-actions'
-import { useTranslation } from '@/lib/i18n'
+import { useTranslation } from '@/lib/i18n/provider'
 
 export function AdminAutoVerifyFromWhatsAppLink() {
   const searchParams = useSearchParams()

@@ -5,8 +5,8 @@ import { createServerClient } from "@supabase/ssr"
 import {
   extractUserIdFromCookie,
   parseAndVerifySessionCookie,
-} from "@/lib/session-security"
-import { getServerI18n } from "@/lib/get-server-dictionary"
+} from "@/lib/auth/session"
+import { getServerI18n } from "@/lib/i18n/server-dictionary"
 import type { SellRequest } from "../properties/properties-helpers"
 import { PromotionsManager, type BoostRequestRow } from "./promotions-manager"
 

@@ -41,7 +41,7 @@ import {
   type CountryCode,
   type LocaleCode,
   type Dictionary,
-} from '@/lib/i18n'
+} from '@/lib/i18n/provider'
 
 const arDict = DICTIONARIES.ar
 const enDict = DICTIONARIES.en

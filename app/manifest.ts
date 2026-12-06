@@ -1,6 +1,6 @@
 import type { MetadataRoute } from 'next'
 import { cookies } from 'next/headers'
-import { DICTIONARIES, type LocaleCode } from '@/lib/i18n-config'
+import { DICTIONARIES, type LocaleCode } from '@/lib/i18n/config'
 
 export default async function manifest(): Promise<MetadataRoute.Manifest> {
   let locale: LocaleCode = 'ar'

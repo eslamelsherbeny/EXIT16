@@ -35,7 +35,7 @@ import { getPublicUnitDetailsAction } from '@/actions/public-opportunities-actio
 import {
   getUnitPricingGuardrails,
   type MatchableUnit,
-} from '@/lib/smart-matcher'
+} from '@/lib/properties/matcher'
 import { toEnglishDigits } from '@/components/features/seller/seller-shared'
 import { getLocalizedGeorgiaAreaName } from '@/components/shared/georgia-areas'
 import {
@@ -46,11 +46,11 @@ import {
   OfferSentElapsedBadge,
   SellerOffersSection,
 } from '@/components/features/account/seller-offers-section'
-import { getCurrencySymbol, useTranslation } from '@/lib/i18n'
+import { getCurrencySymbol, useTranslation } from '@/lib/i18n/provider'
 import {
   getUnifiedUnitCode,
   getUnifiedUnitHeadline,
-} from '@/lib/unit-display-helpers'
+} from '@/lib/properties/unit-display-helpers'
 
 const INITIAL_SUBMITTED_OFFERS_VISIBLE = 3
 const BUYER_WA_OFFER_SENT_STORAGE_KEY = 'aqar_buyer_wa_offer_sent'

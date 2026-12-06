@@ -8,7 +8,7 @@ import {
   logoutAccountAction,
   requestAccountDeletionAction,
 } from '@/actions/account-actions'
-import { useTranslation } from '@/lib/i18n'
+import { useTranslation } from '@/lib/i18n/provider'
 
 export function AccountActionLinks({
   unitsCount = 0,

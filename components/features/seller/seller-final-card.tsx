@@ -19,7 +19,7 @@ import {
 } from 'lucide-react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
-import { useTranslation } from '@/lib/i18n'
+import { useTranslation } from '@/lib/i18n/provider'
 import { maskEmailDisplay, type SellerExtraLabels } from './seller-i18n'
 import { toEnglishDigits } from './seller-shared'
 import type {

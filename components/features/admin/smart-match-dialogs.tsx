@@ -31,13 +31,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { getLocalizedGeorgiaAreaName } from "@/components/shared/georgia-areas"
-import { getCurrencySymbol, useTranslation } from "@/lib/i18n"
+import { getCurrencySymbol, useTranslation } from "@/lib/i18n/provider"
 import {
   calculateSmartMatch,
   getUnitPricingGuardrails,
   type MatchableBuyer,
   type MatchableUnit,
-} from "@/lib/smart-matcher"
+} from "@/lib/properties/matcher"
 import {
   adminCreateOfficialOfferAction,
   adminSendBulkRecommendationsAction,

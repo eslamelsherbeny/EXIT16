@@ -28,8 +28,8 @@ import {
   downloadExcelCsv,
   downloadOfficialPdfReport,
   EXPORT_LABELS,
-} from "@/lib/export-csv"
-import { useTranslation } from "@/lib/i18n"
+} from "@/lib/utils/export-report"
+import { useTranslation } from "@/lib/i18n/provider"
 import {
   createAdminOrUserAction,
   deleteUserByAdminAction,

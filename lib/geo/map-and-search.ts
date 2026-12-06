@@ -1,10 +1,10 @@
-import rawDatabase from '@/lib/georgia_locations_slim.json'
-import { getCoordinatesForArea } from '@/lib/georgia-coordinates'
+import rawDatabase from '@/lib/geo/data/locations.json'
+import { getCoordinatesForArea } from '@/lib/geo/data/coordinates'
 import {
   geocodeGeorgiaBuildingAction,
   reverseGeocodeGeorgiaPinAction,
 } from '@/actions/georgia-geocode-action'
-import type { LocaleCode } from '@/lib/i18n'
+import type { LocaleCode } from '@/lib/i18n/provider'
 
 export type GeorgiaPlaceSuggestion = {
   id: string

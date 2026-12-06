@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { SellerFlow } from '@/components/features/seller/seller-flow'
-import { getServerI18n } from '@/lib/get-server-dictionary'
+import { getServerI18n } from '@/lib/i18n/server-dictionary'
 
 export async function generateMetadata(): Promise<Metadata> {
   const { dict } = await getServerI18n()

@@ -9,7 +9,7 @@ import {
   forgotPasswordAction,
   verifyOtpAction,
 } from '@/actions/auth-actions'
-import { useTranslation } from '@/lib/i18n'
+import { useTranslation } from '@/lib/i18n/provider'
 
 function VerifyOtpContent() {
   const router = useRouter()

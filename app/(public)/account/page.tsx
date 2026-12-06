@@ -11,16 +11,16 @@ import { AccountActionLinks } from '@/components/features/account/delete-account
 import { AccountViewSwitcher } from '@/components/features/account/account-view-switcher'
 import { AccountTopBar } from '@/components/features/account/account-top-bar'
 import { ScrollReveal } from '@/components/shared/scroll-reveal'
-import { getServerI18n } from '@/lib/get-server-dictionary'
+import { getServerI18n } from '@/lib/i18n/server-dictionary'
 import {
   extractUserIdFromCookie,
   parseAndVerifySessionCookie,
-} from '@/lib/session-security'
+} from '@/lib/auth/session'
 import {
   calculateSmartMatch,
   isNonGeorgianLegacyArea,
-} from '@/lib/smart-matcher'
-import { getUnifiedUnitCode } from '@/lib/unit-display-helpers'
+} from '@/lib/properties/matcher'
+import { getUnifiedUnitCode } from '@/lib/properties/unit-display-helpers'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0

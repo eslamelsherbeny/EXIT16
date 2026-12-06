@@ -2,10 +2,10 @@
 
 import { createHmac } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
-import { getServerI18n } from '@/lib/get-server-dictionary'
-import { validateInternationalE164Phone } from '@/lib/phone-validation'
-import { saveUserPreferredLocale } from '@/lib/user-locale'
-import { verifyTurnstileOnServer } from '@/lib/admin-auth-helpers'
+import { getServerI18n } from '@/lib/i18n/server-dictionary'
+import { validateInternationalE164Phone } from '@/lib/utils/phone-validation'
+import { saveUserPreferredLocale } from '@/lib/i18n/user-locale'
+import { verifyTurnstileOnServer } from '@/lib/auth/admin-auth'
 import {
   ACTIVE_COUNTRY_CODE,
   createMagicToken,
@@ -26,7 +26,7 @@ import {
   setUserSession,
   text,
   verifyPassword,
-} from '@/lib/form-action-helpers'
+} from '@/lib/utils/form-helpers'
 import type { Step2AuthResponse, SubmitResult } from './submit-forms'
 
 export type BuyRequestPayload = {

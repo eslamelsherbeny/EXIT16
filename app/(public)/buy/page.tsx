@@ -33,8 +33,8 @@ import {
   type BuyerFormState,
 } from '@/components/features/buyer/buyer-contact-step'
 import { BuyerLocationModalPicker } from '@/components/features/buyer/buyer-location-modal'
-import { validatePhoneForCountry } from '@/lib/phone-validation'
-import { useTranslation } from '@/lib/i18n'
+import { validatePhoneForCountry } from '@/lib/utils/phone-validation'
+import { useTranslation } from '@/lib/i18n/provider'
 
 const ACTIVE_PLATFORM_COUNTRY = 'GE'
 const DEFAULT_PHONE_CODE = '995'

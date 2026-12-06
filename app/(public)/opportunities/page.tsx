@@ -23,7 +23,7 @@ import {
   OpportunitiesPagination,
 } from '@/components/features/opportunities/opportunities-page-parts'
 import { getLocalizedGeorgiaAreaName } from '@/components/shared/georgia-areas'
-import { useTranslation, type LocaleCode } from '@/lib/i18n'
+import { useTranslation, type LocaleCode } from '@/lib/i18n/provider'
 
 // الصفحة الأولى 8 وحدات + كارت الإعلان = 9 كروت (3 صفوف متوازنة)، وباقي الصفحات 9 وحدات
 const FIRST_PAGE_SIZE = 8

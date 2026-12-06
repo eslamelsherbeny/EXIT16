@@ -5,10 +5,10 @@ import {
   type HomeUnitCardItem,
 } from '@/components/features/home/hybrid-home-client'
 import type { MyActiveBoostItem } from '@/components/features/home/active-boost-floating-widget'
-import { getServerI18n } from '@/lib/get-server-dictionary'
-import { sanitizeGeorgiaProjectTitle } from '@/lib/offer-helpers'
-import { extractUserIdFromCookie } from '@/lib/session-security'
-import { isNonGeorgianLegacyArea } from '@/lib/smart-matcher'
+import { getServerI18n } from '@/lib/i18n/server-dictionary'
+import { sanitizeGeorgiaProjectTitle } from '@/lib/offers/helpers'
+import { extractUserIdFromCookie } from '@/lib/auth/session'
+import { isNonGeorgianLegacyArea } from '@/lib/properties/matcher'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0

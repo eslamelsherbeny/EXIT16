@@ -9,8 +9,8 @@ import {
   getLocalizedCityName,
   loadGeorgiaCities,
   type GeorgiaCityItem,
-} from '@/lib/georgia-streets-engine'
-import { useTranslation, type LocaleCode } from '@/lib/i18n'
+} from '@/lib/geo/streets-search'
+import { useTranslation, type LocaleCode } from '@/lib/i18n/provider'
 
 export type BuyerSelectedLocationItem = {
   areaId: string

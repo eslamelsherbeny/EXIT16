@@ -13,8 +13,8 @@ import {
   getPhonePlaceholder,
   sanitizePhoneInputForCountry,
   validatePhoneForCountry,
-} from '@/lib/phone-validation'
-import { useTranslation } from '@/lib/i18n'
+} from '@/lib/utils/phone-validation'
+import { useTranslation } from '@/lib/i18n/provider'
 
 const HAS_TURNSTILE = Boolean(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY)
 

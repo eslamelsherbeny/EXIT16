@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { Eye, EyeOff, Loader2 } from 'lucide-react'
 import { AuthCard, AuthLayout } from '@/components/layouts/auth-layout'
 import { setNewPasswordFromTokenAction } from '@/actions/submit-forms'
-import { useTranslation } from '@/lib/i18n'
+import { useTranslation } from '@/lib/i18n/provider'
 
 function getSafeInternalNext(raw: string | null): string {
   const clean = String(raw || '').trim()

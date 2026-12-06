@@ -29,8 +29,8 @@ import {
   PHONE_COUNTRY_RULES,
   sanitizePhoneInputForCountry,
   validatePhoneForCountry,
-} from '@/lib/phone-validation'
-import { useTranslation, type LocaleCode } from '@/lib/i18n'
+} from '@/lib/utils/phone-validation'
+import { useTranslation, type LocaleCode } from '@/lib/i18n/provider'
 import { getSellerFormTranslations } from './seller-i18n'
 import { Field, toEnglishDigits } from './seller-shared'
 

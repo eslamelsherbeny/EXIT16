@@ -2,12 +2,12 @@ import { createHash, randomBytes } from "node:crypto"
 import { cookies } from "next/headers"
 import { NextResponse } from "next/server"
 import { createServerClient } from "@supabase/ssr"
-import { getServerI18n } from "@/lib/get-server-dictionary"
+import { getServerI18n } from "@/lib/i18n/server-dictionary"
 import {
   extractUserIdFromCookie,
   parseAndVerifySessionCookie,
-} from "@/lib/session-security"
-import { getUnifiedUnitCode } from "@/lib/unit-display-helpers"
+} from "@/lib/auth/session"
+import { getUnifiedUnitCode } from "@/lib/properties/unit-display-helpers"
 
 const FLITT_API_URL =
   process.env.FLITT_API_URL || "https://pay.flitt.com/api/checkout/url"

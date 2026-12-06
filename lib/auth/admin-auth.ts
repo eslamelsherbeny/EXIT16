@@ -8,14 +8,14 @@ import {
   timingSafeEqual,
 } from "node:crypto"
 import { revalidatePath } from "next/cache"
-import { sendEmail } from "@/lib/mail"
+import { sendEmail } from "@/lib/services/mail"
 
 import {
   createSignedSessionToken,
   extractUserIdFromCookie,
   parseAndVerifySessionCookie,
-} from "@/lib/session-security"
-import { getServerI18n } from "@/lib/get-server-dictionary"
+} from "@/lib/auth/session"
+import { getServerI18n } from "@/lib/i18n/server-dictionary"
 
 export type StaffRoleCode = "owner" | "admin" | "moderator" | "sales"
 

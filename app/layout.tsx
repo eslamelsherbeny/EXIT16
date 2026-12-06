@@ -8,8 +8,8 @@ import { Toaster } from '@/components/ui/sonner'
 import { FacebookPixel } from '@/components/shared/facebook-pixel'
 import { FloatingWhatsApp } from '@/components/shared/floating-whatsapp'
 import { RouteProgressBar } from '@/components/shared/route-progress-bar'
-import { LanguageProvider } from '@/lib/i18n'
-import { getServerI18n } from '@/lib/get-server-dictionary'
+import { LanguageProvider } from '@/lib/i18n/provider'
+import { getServerI18n } from '@/lib/i18n/server-dictionary'
 
 export const dynamic = 'force-dynamic'
 

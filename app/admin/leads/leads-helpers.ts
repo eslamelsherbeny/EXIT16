@@ -1,5 +1,5 @@
 import { getLocalizedGeorgiaAreaName } from "@/components/shared/georgia-areas"
-import type { LocaleCode } from "@/lib/i18n"
+import type { LocaleCode } from "@/lib/i18n/provider"
 
 export const ACTIVE_ADMIN_COUNTRY = "GE"
 export const PENDING_ADMIN_TAG = "__PENDING_ADMIN_VERIFICATION__"

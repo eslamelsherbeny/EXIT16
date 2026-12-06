@@ -12,11 +12,11 @@ import {
   translateStoredPropertyKind,
 } from '@/components/features/seller/seller-options-data'
 import { getLocalizedGeorgiaAreaName } from '@/components/shared/georgia-areas'
-import { useTranslation } from '@/lib/i18n'
+import { useTranslation } from '@/lib/i18n/provider'
 import {
   getUnifiedUnitCode,
   getUnifiedUnitHeadline,
-} from '@/lib/unit-display-helpers'
+} from '@/lib/properties/unit-display-helpers'
 
 import {
   SimilarUnitsSection,

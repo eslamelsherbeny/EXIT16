@@ -33,7 +33,7 @@ import {
   DialogFooter,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { useTranslation } from "@/lib/i18n"
+import { useTranslation } from "@/lib/i18n/provider"
 import {
   changeAdminPasswordAction,
   updateAdminProfileDataAction,

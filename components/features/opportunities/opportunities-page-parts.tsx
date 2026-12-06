@@ -45,7 +45,7 @@ import {
 } from '@/components/features/opportunities/search-filter-popovers'
 import { getLocalizedGeorgiaAreaName } from '@/components/shared/georgia-areas'
 import enDict from '@/dictionaries/en.json'
-import { DICTIONARIES, type LocaleCode } from '@/lib/i18n'
+import { DICTIONARIES, type LocaleCode } from '@/lib/i18n/provider'
 
 // سحب __unit_meta فقط بدون تعريض روابط العقود أو جوازات السفر داخل عمود documents
 export const PUBLIC_SAFE_UNIT_COLUMNS =

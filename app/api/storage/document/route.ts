@@ -5,7 +5,7 @@ import {
   getSecret,
   getSupabase,
   getVerifiedSellerSession,
-} from '@/lib/form-action-helpers'
+} from '@/lib/utils/form-helpers'
 
 const SAFE_DOC_PATH_REGEX =
   /^documents\/[a-zA-Z0-9_-]{4,64}\/[a-zA-Z0-9._-]{4,120}$/

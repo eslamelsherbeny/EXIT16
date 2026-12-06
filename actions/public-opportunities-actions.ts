@@ -3,7 +3,7 @@
 import { cookies } from 'next/headers'
 import { createServerClient } from '@supabase/ssr'
 import { getCurrentSellerProfileAction } from '@/actions/submit-forms'
-import { isNonGeorgianLegacyArea } from '@/lib/smart-matcher'
+import { isNonGeorgianLegacyArea } from '@/lib/properties/matcher'
 
 const UUID_REGEX =
   /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/

@@ -28,17 +28,17 @@ import {
 import {
   isSelfDealOffer,
   sanitizeGeorgiaProjectTitle,
-} from "@/lib/offer-helpers"
+} from "@/lib/offers/helpers"
 import {
   extractUserIdFromCookie,
   parseAndVerifySessionCookie,
-} from "@/lib/session-security"
-import { getLocalizedGeorgiaAreaName } from "@/lib/smart-matcher"
-import { getServerI18n } from "@/lib/get-server-dictionary"
+} from "@/lib/auth/session"
+import { getLocalizedGeorgiaAreaName } from "@/lib/properties/matcher"
+import { getServerI18n } from "@/lib/i18n/server-dictionary"
 import {
   getUnifiedUnitCode,
   isUnitCompleteForReview,
-} from "@/lib/unit-display-helpers"
+} from "@/lib/properties/unit-display-helpers"
 
 export const dynamic = "force-dynamic"
 export const revalidate = 0

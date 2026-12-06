@@ -6,8 +6,8 @@ import {
   createSignedSessionToken,
   extractUserIdFromCookie,
   parseAndVerifySessionCookie,
-} from '@/lib/session-security'
-import type { MatchableUnit } from '@/lib/smart-matcher'
+} from '@/lib/auth/session'
+import type { MatchableUnit } from '@/lib/properties/matcher'
 
 export const PENDING_ADMIN_TAG = '__PENDING_ADMIN_VERIFICATION__'
 

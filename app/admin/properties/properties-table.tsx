@@ -17,12 +17,12 @@ import {
   downloadExcelCsv,
   downloadOfficialPdfReport,
   EXPORT_LABELS,
-} from "@/lib/export-csv"
-import { useTranslation } from "@/lib/i18n"
+} from "@/lib/utils/export-report"
+import { useTranslation } from "@/lib/i18n/provider"
 import {
   calculateSmartMatch,
   type MatchableBuyer,
-} from "@/lib/smart-matcher"
+} from "@/lib/properties/matcher"
 import {
   AdminAreaFilter,
   matchesAdminAreaSelection,

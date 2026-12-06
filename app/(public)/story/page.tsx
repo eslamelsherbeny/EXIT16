@@ -8,7 +8,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react'
-import { getServerI18n } from '@/lib/get-server-dictionary'
+import { getServerI18n } from '@/lib/i18n/server-dictionary'
 
 export const dynamic = 'force-dynamic'
 

@@ -6,7 +6,7 @@ import {
   GeorgiaAreaSelect,
   getLocalizedGeorgiaAreaName,
 } from '@/components/shared/georgia-areas'
-import { type LocaleCode } from '@/lib/i18n'
+import { type LocaleCode } from '@/lib/i18n/provider'
 
 export function BuyerFiltersBar({
   t,

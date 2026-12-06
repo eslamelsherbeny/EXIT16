@@ -2,20 +2,20 @@
 
 import crypto from 'crypto'
 import { cookies, headers } from 'next/headers'
-import { sendEmail } from '@/lib/mail'
-import { getServerI18n } from '@/lib/get-server-dictionary'
-import { validateInternationalE164Phone } from '@/lib/phone-validation'
+import { sendEmail } from '@/lib/services/mail'
+import { getServerI18n } from '@/lib/i18n/server-dictionary'
+import { validateInternationalE164Phone } from '@/lib/utils/phone-validation'
 import {
   extractUserIdFromCookie,
   parseAndVerifySessionCookie,
-} from '@/lib/session-security'
+} from '@/lib/auth/session'
 import {
   formatPrimaryPhone,
   getSupabase,
   normalizeEmail,
   sanitizeText,
   verifyTurnstileOnServer,
-} from '@/lib/admin-auth-helpers'
+} from '@/lib/auth/admin-auth'
 
 const SITE_URL = (
   process.env.NEXT_PUBLIC_SITE_URL || 'https://dualdealz.com'

@@ -17,7 +17,7 @@ import {
   Waves,
 } from 'lucide-react'
 import enDict from '@/dictionaries/en.json'
-import { DICTIONARIES, type LocaleCode } from '@/lib/i18n'
+import { DICTIONARIES, type LocaleCode } from '@/lib/i18n/provider'
 
 export type HomeUnitCardItem = {
   id: string

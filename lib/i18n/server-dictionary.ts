@@ -8,11 +8,11 @@ import {
   type CountryCode,
   type Dictionary,
   type LocaleCode,
-} from './i18n-config'
+} from './config'
 import {
   extractUserIdFromCookie,
   parseAndVerifySessionCookie,
-} from './session-security'
+} from '../auth/session'
 import { DEFAULT_FALLBACK_LOCALE, parseStoredLocale } from './user-locale'
 
 export type GlobalSiteSettings = {

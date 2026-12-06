@@ -6,7 +6,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import Script from 'next/script'
 import { CheckCircle2, Download, Globe, Smartphone, X } from 'lucide-react'
 import { SUPPORTED_LANGUAGES } from '@/components/layouts/site-shell'
-import { useTranslation, type LocaleCode } from '@/lib/i18n'
+import { useTranslation, type LocaleCode } from '@/lib/i18n/provider'
 
 const CONSENT_STORAGE_KEY = 'aqar_cookie_consent_v3'
 const LANG_PROMPT_DISMISSED_KEY = 'aqar_lang_prompt_dismissed_v3'

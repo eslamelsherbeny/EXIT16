@@ -2,11 +2,11 @@ import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
 import { createServerClient } from "@supabase/ssr"
 import { getUsersVerificationMapAction } from "@/actions/submit-forms"
-import { resolveOwnerUserIds } from "@/lib/admin-auth-helpers"
+import { resolveOwnerUserIds } from "@/lib/auth/admin-auth"
 import {
   extractUserIdFromCookie,
   parseAndVerifySessionCookie,
-} from "@/lib/session-security"
+} from "@/lib/auth/session"
 import UsersClientTable, { type AdminUserRow } from "./users-table"
 
 export const dynamic = "force-dynamic"

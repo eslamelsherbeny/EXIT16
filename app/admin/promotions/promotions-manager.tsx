@@ -43,7 +43,7 @@ import {
   managePropertyPromotionAction,
   rejectBoostRequestByAdminAction,
 } from "@/actions/admin-actions"
-import { useTranslation } from "@/lib/i18n"
+import { useTranslation } from "@/lib/i18n/provider"
 import {
   cleanPropertyAreaDisplay,
   deriveShortUnitCode,

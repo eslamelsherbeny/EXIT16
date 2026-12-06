@@ -33,7 +33,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { adminWithdrawPendingOfferAction } from "@/actions/offer-actions"
-import type { LocaleCode } from "@/lib/i18n"
+import type { LocaleCode } from "@/lib/i18n/provider"
 import {
   cleanAreaLabel,
   deriveShortUnitCode,

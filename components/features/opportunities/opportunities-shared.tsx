@@ -11,11 +11,11 @@ import {
   useTranslation,
   type Dictionary,
   type LocaleCode,
-} from '@/lib/i18n'
+} from '@/lib/i18n/provider'
 import {
   getUnifiedUnitCode,
   getUnifiedUnitHeadline,
-} from '@/lib/unit-display-helpers'
+} from '@/lib/properties/unit-display-helpers'
 
 export type OpportunityCountryCode = 'ALL' | 'EG' | 'AE' | 'RU' | 'GE'
 

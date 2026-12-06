@@ -35,8 +35,8 @@ import {
   getPhonePlaceholder,
   sanitizePhoneInputForCountry,
   validatePhoneForCountry,
-} from '@/lib/phone-validation'
-import { useTranslation } from '@/lib/i18n'
+} from '@/lib/utils/phone-validation'
+import { useTranslation } from '@/lib/i18n/provider'
 
 const FALLBACK_GALLERY_IMAGE =
   'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1200&q=85'

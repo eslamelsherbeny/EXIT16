@@ -35,15 +35,15 @@ import {
   adminGetDealsRoomDataAction,
   adminManageOfferLifecycleAction,
 } from "@/actions/offer-actions"
-import { getUnitPricingGuardrails } from "@/lib/smart-matcher"
+import { getUnitPricingGuardrails } from "@/lib/properties/matcher"
 import { toEnglishDigits } from "@/components/features/seller/seller-shared"
 import {
   downloadExcelCsv,
   downloadOfficialPdfReport,
   EXPORT_LABELS,
-} from "@/lib/export-csv"
+} from "@/lib/utils/export-report"
 import { getLocalizedGeorgiaAreaName } from "@/components/shared/georgia-areas"
-import { getCurrencySymbol, useTranslation } from "@/lib/i18n"
+import { getCurrencySymbol, useTranslation } from "@/lib/i18n/provider"
 import { PhoneOfferDialog } from "./phone-offer-dialog"
 
 const PENDING_ADMIN_TAG = "__PENDING_ADMIN_VERIFICATION__"

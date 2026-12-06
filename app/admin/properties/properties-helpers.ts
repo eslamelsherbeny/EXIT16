@@ -1,5 +1,5 @@
 import { getLocalizedGeorgiaAreaName } from "@/components/shared/georgia-areas"
-import type { LocaleCode } from "@/lib/i18n"
+import type { LocaleCode } from "@/lib/i18n/provider"
 import {
   getUnifiedUnitCode,
   getUnifiedUnitHeadline,
@@ -11,7 +11,7 @@ import {
   isUnitWhatsAppDocsVerified,
   REAL_UNIT_DOC_KEYS,
   type UnitDocKey,
-} from "@/lib/unit-display-helpers"
+} from "@/lib/properties/unit-display-helpers"
 
 export {
   getUnifiedUnitCode,

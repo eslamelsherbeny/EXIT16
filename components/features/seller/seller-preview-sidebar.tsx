@@ -1,7 +1,7 @@
 'use client'
 
 import { Columns, Heart, ImagePlus, MapPin, Share2 } from 'lucide-react'
-import { useTranslation } from '@/lib/i18n'
+import { useTranslation } from '@/lib/i18n/provider'
 import { getSellerFormTranslations } from './seller-i18n'
 
 export function LivePreviewSidebar({

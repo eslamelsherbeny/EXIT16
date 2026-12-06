@@ -6,8 +6,8 @@ import { revalidatePath } from "next/cache"
 import {
   extractUserIdFromCookie,
   parseAndVerifySessionCookie,
-} from "@/lib/session-security"
-import { getServerI18n } from "@/lib/get-server-dictionary"
+} from "@/lib/auth/session"
+import { getServerI18n } from "@/lib/i18n/server-dictionary"
 import arDict from "@/dictionaries/ar.json"
 import enDict from "@/dictionaries/en.json"
 import ruDict from "@/dictionaries/ru.json"

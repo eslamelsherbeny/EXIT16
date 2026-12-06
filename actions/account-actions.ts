@@ -5,24 +5,24 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { sendEmail } from '@/lib/mail'
+import { sendEmail } from '@/lib/services/mail'
 import {
   extractUserIdFromCookie,
   parseAndVerifySessionCookie,
-} from '@/lib/session-security'
-import { getI18nForLocale, getServerI18n } from '@/lib/get-server-dictionary'
-import { validateInternationalE164Phone } from '@/lib/phone-validation'
-import { getSecret, upsertUserVerificationMeta } from '@/lib/form-action-helpers'
+} from '@/lib/auth/session'
+import { getI18nForLocale, getServerI18n } from '@/lib/i18n/server-dictionary'
+import { validateInternationalE164Phone } from '@/lib/utils/phone-validation'
+import { getSecret, upsertUserVerificationMeta } from '@/lib/utils/form-helpers'
 import {
   getUnifiedUnitCode,
   isUnitCompleteForReview,
-} from '@/lib/unit-display-helpers'
-import { PENDING_ADMIN_TAG } from '@/lib/offer-helpers'
-import { BUYER_HIDDEN_TAG } from '@/lib/offer-lifecycle-helpers'
+} from '@/lib/properties/unit-display-helpers'
+import { PENDING_ADMIN_TAG } from '@/lib/offers/helpers'
+import { BUYER_HIDDEN_TAG } from '@/lib/offers/lifecycle'
 import {
   DEFAULT_FALLBACK_LOCALE,
   resolveUserPreferredLocale,
-} from '@/lib/user-locale'
+} from '@/lib/i18n/user-locale'
 
 const DEFAULT_SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL || 'https://dualdealz.com'

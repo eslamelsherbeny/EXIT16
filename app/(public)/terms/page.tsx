@@ -8,7 +8,7 @@ import {
   HelpCircle,
   MessageCircle,
 } from 'lucide-react'
-import { useTranslation } from '@/lib/i18n'
+import { useTranslation } from '@/lib/i18n/provider'
 
 type TermsSection = {
   title: string

@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { Eye, EyeOff, Loader2 } from 'lucide-react'
 import { AuthCard, AuthLayout } from '@/components/layouts/auth-layout'
 import { resetPasswordAction } from '@/actions/auth-actions'
-import { useTranslation } from '@/lib/i18n'
+import { useTranslation } from '@/lib/i18n/provider'
 
 function NewPasswordContent() {
   const router = useRouter()

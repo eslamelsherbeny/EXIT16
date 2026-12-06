@@ -1,8 +1,8 @@
-import { getI18nForLocale } from "@/lib/get-server-dictionary"
+import { getI18nForLocale } from "@/lib/i18n/server-dictionary"
 import {
   DEFAULT_FALLBACK_LOCALE,
   resolveUserPreferredLocale,
-} from "@/lib/user-locale"
+} from "@/lib/i18n/user-locale"
 import {
   DEFAULT_SITE_URL,
   getAdminActionsDict,
@@ -10,11 +10,11 @@ import {
   revalidateAdminAll,
   sanitizeText,
   sendSystemEmail,
-} from "@/lib/admin-auth-helpers"
+} from "@/lib/auth/admin-auth"
 import {
   purgeBuyerOtherOffersOnSale,
   unfreezeBuyerPausedOffers,
-} from "@/lib/offer-lifecycle-helpers"
+} from "@/lib/offers/lifecycle"
 import {
   getUnifiedUnitCode,
   getUnitImagesCount,
@@ -22,7 +22,7 @@ import {
   getUnitUploadedDocsCount,
   isUnitDocsSatisfied,
   type UnitDocKey,
-} from "@/lib/unit-display-helpers"
+} from "@/lib/properties/unit-display-helpers"
 
 const UUID_REGEX =
   /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/

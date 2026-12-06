@@ -1,4 +1,4 @@
-import type { LocaleCode } from './i18n-config'
+import type { LocaleCode } from './config'
 
 export const DEFAULT_FALLBACK_LOCALE: LocaleCode = 'en'
 

@@ -10,7 +10,7 @@ import {
   HelpCircle,
   MessageCircle,
 } from 'lucide-react'
-import { useTranslation } from '@/lib/i18n'
+import { useTranslation } from '@/lib/i18n/provider'
 
 type FaqItem = {
   category: 'general' | 'sellers' | 'buyers' | 'deals'

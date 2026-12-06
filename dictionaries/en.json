@@ -1483,7 +1483,12 @@
       "guestOfferEmailLine3": "We also created your personal account automatically so you can track your offers and view matching units. Click below to confirm your email and set a password whenever you like:",
       "guestOfferEmailCta": "Confirm Email & Set Password",
       "errClosedLeadAction": "Cannot perform this action on a closed or archived buy request.",
-      "errCannotWithdrawRepliedOffer": "Cannot withdraw this offer directly because the owner has already responded; please manage it from Offers & Deals."
+      "errCannotWithdrawRepliedOffer": "Cannot withdraw this offer directly because the owner has already responded; please manage it from Offers & Deals.",
+      "buyerOfferConfirmEmailSubject": "Purchase Offer Received ({ref}) — {project} | DualDealz",
+      "buyerOfferConfirmEmailHeading": "Hello {name} — Your Offer Has Been Recorded!",
+      "buyerOfferConfirmEmailLine1": "We received your {offerType} of <strong>{amount}</strong> for <strong>{project}</strong> (Ref: #{ref}).",
+      "buyerOfferConfirmEmailLine2": "Our deal advisor will review your offer and contact you shortly to confirm and forward it to the unit owner.",
+      "buyerOfferConfirmEmailCta": "Track My Offers"
     },
     "documents": {
       "title": "Ownership & Verification Documents",
@@ -2017,7 +2022,13 @@
       "purchasedContractLabel": "Contract Price",
       "purchasedBadge": "Purchased ✓",
       "noActiveReqTitle": "No Active Purchase Request",
-      "noActiveReqSub": "Start a new purchase request with your budget and preferred areas to unlock smart unit matching."
+      "noActiveReqSub": "Start a new purchase request with your budget and preferred areas to unlock smart unit matching.",
+      "deleteBuyReqBtn": "Cancel Request",
+      "deleteBuyReqModalTitle": "Confirm Cancelling Buy Request",
+      "deleteBuyReqModalDesc": "Are you sure you want to cancel your current buy request and stop Smart Radar matches? You can submit a new buy request anytime.",
+      "deleteBuyReqActiveOffersWarn": "Note: Any pending purchase offers linked to this request will also be withdrawn.",
+      "deleteBuyReqConfirmBtn": "Yes, Cancel Request",
+      "deletingBtn": "Cancelling..."
     }
   },
   "buy": {
@@ -3477,7 +3488,11 @@
       "boostCompleteUnitFirstError": "Please complete your unit details, photos, and documents first before requesting a boost.",
       "boostPriorityTag": "⚡ [Priority Review & Publish]",
       "boostPendingUnitSuccess": "Boost request ({ref}) recorded with priority review — boost days will start counting automatically once published.",
-      "boostRecordedSimpleSuccess": "Boost request recorded successfully with reference ({ref})."
+      "boostRecordedSimpleSuccess": "Boost request recorded successfully with reference ({ref}).",
+      "buyerReqDeleteLockedByDeal": "Cannot cancel your buy request while you have an active deal in transfer; please contact your deal advisor via WhatsApp.",
+      "buyerReqDeleteFailed": "Could not cancel your buy request right now, please try again.",
+      "buyerReqCancelledNotifTitle": "Buyer Cancelled Buy Request",
+      "buyerReqCancelledSuccess": "Your buy request has been cancelled. You can submit a new request anytime."
     },
     "admin": {
       "unauthorizedLogin": "Unauthorized: Please sign in with an admin account.",
@@ -3633,7 +3648,17 @@
       "completeOrEditUnitBtn": "Complete or Edit Unit Details",
       "unitLockedByDeal": "Cannot modify unit details after accepting an offer and starting transfer procedures with Admin.",
       "unauthorized": "Unauthorized to perform this action.",
-      "onlyAdminCanVerifyPhone": "Only staff members can mark a phone number as verified."
+      "onlyAdminCanVerifyPhone": "Only staff members can mark a phone number as verified.",
+      "buyOrderUpdatedSubjectPrefix": "Your Buy Request & Budget Were Updated",
+      "buyEmailIntroNew": "We have received your buy request and activated your Smart Radar to match your budget and preferred cities with available contract-transfer deals.",
+      "buyEmailIntroUpdated": "Your buy request criteria and budget have been updated in your account. Your Smart Radar will automatically match units to your new preferences.",
+      "buyEmailBudgetLabel": "Target Budget",
+      "buyEmailAreasLabel": "Preferred Cities / Areas",
+      "buyEmailMagicLinkPrompt": "Open your Buyer Dashboard directly using the link below to browse matching deals or update your budget (no password required):",
+      "buyEmailOpenDashboardBtn": "Open Buyer Dashboard",
+      "updatedBuyRequestAdminTitle": "Updated Buy Request",
+      "radarUpdatedBuyerTitle": "Buy Request & Smart Radar Updated 🎯",
+      "radarUpdatedBuyerMsg": "Your budget and search criteria have been updated"
     },
     "contact": {
       "rateLimited": "Too many messages sent recently. Please try again in a few minutes.",
@@ -4189,7 +4214,11 @@
       "socialCardDesc": "Save links and toggle visibility for each icon in the footer anytime",
       "socialWhatsappHint": "Uses the main WhatsApp number above automatically",
       "socialVisible": "Visible",
-      "socialHidden": "Hidden"
+      "socialHidden": "Hidden",
+      "contactSectionTitle": "Platform & Contact Info",
+      "contactSectionDesc": "Platform name and support contacts displayed in footer and contact page",
+      "financialSectionDesc": "Applied automatically across the exit calculator, offers, and deals",
+      "saveBarHint": "Changes apply across the entire platform immediately after confirmation"
     },
     "profile": {
       "eyebrow": "Profile",
@@ -4371,7 +4400,9 @@
         "lockedClosedDesc": "This buyer's purchase is permanently closed and cannot be modified.",
         "goToDealsBtn": "Manage in Deals",
         "goToOffersBtn": "View Buyer Offers"
-      }
+      },
+      "budgetUpdatedBadge": "Updated Budget / Areas",
+      "budgetUpdatedTitle": "Buyer updated their budget or preferred areas"
     },
     "usersPage": {
       "eyebrow": "Community & Role-Based Access (RBAC)",

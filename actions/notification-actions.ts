@@ -148,6 +148,7 @@ export async function localizeNotificationItem(
     { getVal: (d) => d?.accountPages?.offers?.sellerCounterAcceptedNotifTitle, targetVal: tOffersPage.sellerCounterAcceptedNotifTitle },
     { getVal: (d) => d?.accountPages?.offers?.buyerAdminRecNotifTitle, targetVal: tOffersPage.buyerAdminRecNotifTitle },
     { getVal: (d) => d?.accountPages?.offers?.offerSubmittedSuccess, targetVal: tOffersPage.offerSubmittedSuccess },
+    { getVal: (d) => d?.accountPages?.offers?.waitlistSubmittedSuccess, targetVal: tOffersPage.waitlistSubmittedSuccess },
     { getVal: (d) => d?.accountPages?.offers?.statusWaitingSellerBadge, targetVal: tOffersPage.statusWaitingSellerBadge },
     { getVal: (d) => d?.accountPages?.offers?.reopenedUnitBuyerNotifTitle, targetVal: tOffersPage.reopenedUnitBuyerNotifTitle },
     { getVal: (d) => d?.accountPages?.offers?.unitSoldToOtherNotifTitle, targetVal: tOffersPage.unitSoldToOtherNotifTitle },
@@ -156,6 +157,7 @@ export async function localizeNotificationItem(
 
     // Account Actions (serverActions.account)
     { getVal: (d) => d?.serverActions?.account?.deletionNotifTitle, targetVal: tAccount.deletionNotifTitle },
+    { getVal: (d) => d?.serverActions?.account?.buyerReqCancelledNotifTitle, targetVal: tAccount.buyerReqCancelledNotifTitle },
     { getVal: (d) => d?.serverActions?.account?.unitPausedNotifTitle, targetVal: tAccount.unitPausedNotifTitle },
     { getVal: (d) => d?.serverActions?.account?.unitResumedNotifTitle, targetVal: tAccount.unitResumedNotifTitle },
     { getVal: (d) => d?.serverActions?.account?.unitDeletedNotifTitle, targetVal: tAccount.unitDeletedNotifTitle },
@@ -172,7 +174,9 @@ export async function localizeNotificationItem(
     { getVal: (d) => d?.serverActions?.forms?.completedUnitAdminTitle, targetVal: tForms.completedUnitAdminTitle },
     { getVal: (d) => d?.serverActions?.forms?.newUnitReviewAdminTitle, targetVal: tForms.newUnitReviewAdminTitle },
     { getVal: (d) => d?.serverActions?.forms?.newBuyRequestAdminTitle, targetVal: tForms.newBuyRequestAdminTitle },
+    { getVal: (d) => d?.serverActions?.forms?.updatedBuyRequestAdminTitle, targetVal: tForms.updatedBuyRequestAdminTitle },
     { getVal: (d) => d?.serverActions?.forms?.radarActivatedBuyerTitle, targetVal: tForms.radarActivatedBuyerTitle },
+    { getVal: (d) => d?.serverActions?.forms?.radarUpdatedBuyerTitle, targetVal: tForms.radarUpdatedBuyerTitle },
 
     // Legacy fallback keys
     { getVal: (d) => d?.serverActions?.offers?.newOfferSellerTitle, targetVal: tOffers.newOfferSellerTitle },
@@ -213,6 +217,7 @@ export async function localizeNotificationItem(
     { getVal: (d) => d?.accountPages?.offers?.sellerDelayedNotifMsg, targetVal: tOffersPage.sellerDelayedNotifMsg },
     { getVal: (d) => d?.accountPages?.offers?.unitWithdrawnBuyerNotifMsg, targetVal: tOffersPage.unitWithdrawnBuyerNotifMsg },
     { getVal: (d) => d?.serverActions?.forms?.radarActivatedBuyerMsg, targetVal: tForms.radarActivatedBuyerMsg, keepParen: true },
+    { getVal: (d) => d?.serverActions?.forms?.radarUpdatedBuyerMsg, targetVal: tForms.radarUpdatedBuyerMsg, keepParen: true },
   ]
 
   for (const entry of messageKeys) {

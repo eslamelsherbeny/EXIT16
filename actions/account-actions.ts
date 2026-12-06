@@ -10,13 +10,19 @@ import {
   extractUserIdFromCookie,
   parseAndVerifySessionCookie,
 } from '@/lib/session-security'
-import { getServerI18n } from '@/lib/get-server-dictionary'
+import { getI18nForLocale, getServerI18n } from '@/lib/get-server-dictionary'
 import { validateInternationalE164Phone } from '@/lib/phone-validation'
 import { getSecret, upsertUserVerificationMeta } from '@/lib/form-action-helpers'
 import {
   getUnifiedUnitCode,
   isUnitCompleteForReview,
 } from '@/lib/unit-display-helpers'
+import { PENDING_ADMIN_TAG } from '@/lib/offer-helpers'
+import { BUYER_HIDDEN_TAG } from '@/lib/offer-lifecycle-helpers'
+import {
+  DEFAULT_FALLBACK_LOCALE,
+  resolveUserPreferredLocale,
+} from '@/lib/user-locale'
 
 const DEFAULT_SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL || 'https://dualdealz.com'
@@ -27,6 +33,16 @@ const ALLOWED_DOC_KEYS = new Set([
   'statement',
   'passport',
   'national_id',
+])
+
+const CLOSED_BUY_STATUSES = new Set([
+  'closed',
+  'archived',
+  'completed',
+  'sold',
+  'purchased',
+  'cancelled',
+  'deleted',
 ])
 
 const UUID_REGEX =
@@ -50,6 +66,21 @@ function escapeEmailHtml(val: unknown): string {
 
 function escapeLikePattern(val: string): string {
   return val.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_')
+}
+
+function isLegacyPureUnitInquiry(lead: any): boolean {
+  const areasList = Array.isArray(lead?.preferred_areas)
+    ? lead.preferred_areas.filter(Boolean)
+    : lead?.preferred_areas
+      ? [String(lead.preferred_areas)]
+      : []
+  const areasRaw = areasList.join(', ')
+  const planRaw = String(lead?.payment_plan || '')
+  return (
+    areasRaw.includes('🎯') ||
+    areasRaw.includes('U-') ||
+    planRaw.includes('مهتم بوحدة')
+  )
 }
 
 function isUserPhoneVerified(user: {
@@ -90,9 +121,10 @@ function parseSignedDraftFolderCookie(raw?: string): string | null {
 async function getAccDict() {
   const { dict, locale, dir, siteSettings } = await getServerI18n()
   const t = (dict as Record<string, any>)?.serverActions?.account || {}
+  const formsDict = (dict as Record<string, any>)?.serverActions?.forms || {}
   const oDict = (dict as Record<string, any>)?.accountPages?.offers || {}
   const phoneMessages = (dict as Record<string, any>)?.common?.phoneValidation
-  return { t, oDict, locale, phoneMessages, dir, siteSettings }
+  return { t, formsDict, oDict, locale, phoneMessages, dir, siteSettings }
 }
 
 async function getSupabase() {
@@ -141,7 +173,6 @@ async function sanitizeAllowedDocumentUrl(
 
       const normalized = `/api/storage/document?path=${encodeURIComponent(docPath)}`
 
-      // التحقق من ملكية مجلد المستند لمنع ربط مستندات تخص مستخدماً آخر
       if (!ownership.isStaff && normalized !== ownership.prevUrl) {
         const folderId = docPath.split('/')[1]
         const allowedUserFolder = `user_${String(ownership.userId).replace(/-/g, '').slice(0, 16)}`
@@ -191,7 +222,6 @@ async function sanitizeAllowedDocumentUrl(
   }
 }
 
-// إعادة حساب الباقة وعدد الأيام على السيرفر حصراً بناءً على إعدادات الأسعار لمنع أي تلاعب من المتصفح
 function resolveServerBoostPackage(
   rawAmountGel: number,
   vipPlusDaily: number,
@@ -340,7 +370,6 @@ async function verifyUnitOwnership(
     return isStaff || unit.user_id === user.id ? unit : null
   }
 
-  // لا يُسمح بالاستحواذ التلقائي على وحدة غير مربوطة بحساب إلا بعد توثيق فعلي للبريد أو الهاتف
   const isOwnerByEmail =
     Boolean(user.is_verified) &&
     user.email &&
@@ -409,38 +438,52 @@ async function closeActiveOffersOnUnitWithdrawal(
   supabase: any,
   unitIds: string[],
   projectNameFallback?: string,
-  oDict?: Record<string, any>
+  oDictFallback?: Record<string, any>
 ) {
   if (!unitIds || unitIds.length === 0) return
 
   try {
-    const activeStatuses = [
+    const queryStatuses = [
       'pending_admin',
       'pending_seller',
       'counter_offered',
       'unit_locked',
+      'recommended',
     ]
 
-    const { data: affectedOffers } = await supabase
+    const { data: rawOffers } = await supabase
       .from('property_offers')
-      .select('id, buyer_user_id, property_id')
+      .select('id, buyer_user_id, property_id, status, diff_reasons')
       .in('property_id', unitIds)
-      .in('status', activeStatuses)
+      .in('status', queryStatuses)
 
-    if (!affectedOffers || affectedOffers.length === 0) return
+    const affectedOffers = (rawOffers || []).filter((o: any) => {
+      if (o.status !== 'recommended') return true
+      return (
+        Array.isArray(o.diff_reasons) &&
+        o.diff_reasons.includes(PENDING_ADMIN_TAG)
+      )
+    })
+
+    if (affectedOffers.length === 0) return
 
     const nowIso = new Date().toISOString()
 
-    await supabase
-      .from('property_offers')
-      .update({
-        status: 'rejected',
-        updated_at: nowIso,
+    await Promise.all(
+      affectedOffers.map((o: any) => {
+        const cleanedDiffs = Array.isArray(o.diff_reasons)
+          ? o.diff_reasons.filter((d: string) => d !== PENDING_ADMIN_TAG)
+          : []
+        return supabase
+          .from('property_offers')
+          .update({
+            status: 'rejected',
+            diff_reasons: cleanedDiffs,
+            updated_at: nowIso,
+          })
+          .eq('id', o.id)
       })
-      .in(
-        'id',
-        affectedOffers.map((o: any) => o.id)
-      )
+    )
 
     const uniqueBuyerIds = Array.from(
       new Set(
@@ -451,15 +494,32 @@ async function closeActiveOffersOnUnitWithdrawal(
     ) as string[]
 
     if (uniqueBuyerIds.length > 0) {
-      const notificationsPayload = uniqueBuyerIds.map((buyerId) => ({
-        user_id: buyerId,
-        role: 'client',
-        type: 'status_update',
-        title: `ℹ️ ${oDict?.unitWithdrawnBuyerNotifTitle || ''} (${projectNameFallback || ''})`,
-        message: oDict?.unitWithdrawnBuyerNotifMsg || '',
-        link: '/account/offers?role=buyer',
-        is_read: false,
-      }))
+      const notificationsPayload = await Promise.all(
+        uniqueBuyerIds.map(async (buyerId) => {
+          const bLocale = await resolveUserPreferredLocale(supabase, {
+            userId: buyerId,
+            fallbackLocale: DEFAULT_FALLBACK_LOCALE,
+          })
+          const { dict } = getI18nForLocale(bLocale)
+          const bOffersDict =
+            ((dict.accountPages as Record<string, any>)?.offers as Record<
+              string,
+              string
+            >) ||
+            oDictFallback ||
+            {}
+
+          return {
+            user_id: buyerId,
+            role: 'client',
+            type: 'status_update',
+            title: `ℹ️ ${bOffersDict.unitWithdrawnBuyerNotifTitle || ''} (${projectNameFallback || ''})`,
+            message: bOffersDict.unitWithdrawnBuyerNotifMsg || '',
+            link: '/account/offers?role=buyer',
+            is_read: false,
+          }
+        })
+      )
 
       await supabase.from('notifications').insert(notificationsPayload)
     }
@@ -530,7 +590,6 @@ export async function createBoostRequestAction(payload: {
       (siteSettings as Record<string, any>)?.superVipDailyGel || 10
     )
 
-    // حساب الباقة والأيام والمبلغ على السيرفر حصراً لمنع التلاعب
     const {
       amountGel: cleanAmount,
       dbTierCode,
@@ -648,7 +707,6 @@ export async function createBoostRequestAction(payload: {
       (!resolvedUnit.featured_until ||
         new Date(resolvedUnit.featured_until) > new Date())
 
-    // لا نستبدل حالة إعلان نشط حالياً بطلب معلق إذا كان هذا تمديداً
     if (!isAlreadyActive) {
       await supabase
         .from('sell_requests')
@@ -683,6 +741,7 @@ export async function createBoostRequestAction(payload: {
       })
     } catch {}
 
+    revalidatePath('/')
     revalidatePath('/account')
     revalidatePath('/admin/properties')
     revalidatePath('/admin/promotions')
@@ -770,7 +829,6 @@ export async function updatePersonalInfoAction(payload: {
     const isPhoneChanged =
       String(user.phone || '').trim() !== String(formattedPhone).trim()
 
-    // عند تغيير الهاتف، إلغاء توثيق الهاتف مباشرة في جدول users لمنع استغلاله
     const updatePayload: Record<string, any> = {
       name: cleanName,
       phone: formattedPhone,
@@ -898,7 +956,7 @@ export async function updateEmailInfoAction(payload: { email: string }) {
 
     sendAccountEmail({
       to: cleanEmail,
-      senderName: 'DualDealz',
+      senderName: msg.emailSenderName || 'DualDealz',
       subject: msg.emailUpdatedSubject,
       html: `<div dir="${dir}" style="font-family: Arial, sans-serif; line-height: 1.8; color: #0a1122;">
                <p>${msg.greetingWord} <strong>${escapeEmailHtml(currentUser.name || msg.dearClient)}</strong>${comma}</p>
@@ -938,11 +996,38 @@ export async function requestAccountDeletionAction(payload: {
       .select('id, status, project_name')
       .eq('user_id', user.id)
       .neq('status', 'deleted_by_seller')
+      .neq('status', 'sold')
 
-    const unitsCount = userUnits?.length || 0
+    const activeUserUnits = userUnits || []
 
-    if (userUnits && userUnits.length > 0) {
-      const allUnitIds = userUnits.map((u: any) => String(u.id))
+    if (activeUserUnits.length > 0) {
+      const hasTransferringUnit = activeUserUnits.some(
+        (u: any) =>
+          String(u.status || '').trim().toLowerCase() === 'transferring'
+      )
+      const activeUnitIds = activeUserUnits.map((u: any) => String(u.id))
+      const { data: activeAcceptedDeals } = await supabase
+        .from('property_offers')
+        .select('id')
+        .in('property_id', activeUnitIds)
+        .eq('status', 'accepted')
+        .limit(1)
+
+      if (
+        hasTransferringUnit ||
+        (activeAcceptedDeals && activeAcceptedDeals.length > 0)
+      ) {
+        return {
+          success: false,
+          error: msg.unitLockedByDeal || msg.unexpected,
+        }
+      }
+    }
+
+    const unitsCount = activeUserUnits.length
+
+    if (unitsCount > 0) {
+      const allUnitIds = activeUserUnits.map((u: any) => String(u.id))
 
       await supabase
         .from('sell_requests')
@@ -962,7 +1047,7 @@ export async function requestAccountDeletionAction(payload: {
       await closeActiveOffersOnUnitWithdrawal(
         supabase,
         allUnitIds,
-        userUnits[0]?.project_name || msg.unitWord,
+        activeUserUnits[0]?.project_name || msg.unitWord,
         oDict
       )
     }
@@ -992,7 +1077,7 @@ export async function requestAccountDeletionAction(payload: {
     if (user.email) {
       sendAccountEmail({
         to: user.email,
-        senderName: 'DualDealz',
+        senderName: msg.emailSenderName || 'DualDealz',
         subject: msg.deletionEmailSubject,
         html: `<div dir="${dir}" style="font-family: Arial, sans-serif; line-height: 1.9; color: #0a1122;">
                 <p>${msg.deletionEmailLine1}</p>
@@ -1007,6 +1092,7 @@ export async function requestAccountDeletionAction(payload: {
       }).catch(() => {})
     }
 
+    revalidatePath('/')
     revalidatePath('/account')
     revalidatePath('/account/offers')
     revalidatePath('/opportunities')
@@ -1085,7 +1171,6 @@ export async function toggleSellerUnitStatusAction(payload: {
     }
 
     if (payload.action === 'pause') {
-      // منع إيقاف وحدة محذوفة أو مرفوضة أو موقوفة بالفعل
       if (
         cleanSt === 'deleted_by_seller' ||
         cleanSt === 'rejected' ||
@@ -1124,7 +1209,6 @@ export async function toggleSellerUnitStatusAction(payload: {
         })
       } catch {}
     } else {
-      // السماح بالاستئناف حصراً للوحدات التي أوقفها البائع نفسه
       if (cleanSt !== 'paused_by_seller') {
         return { success: false, error: msg.resumeFailed }
       }
@@ -1154,6 +1238,7 @@ export async function toggleSellerUnitStatusAction(payload: {
       } catch {}
     }
 
+    revalidatePath('/')
     revalidatePath('/account')
     revalidatePath('/account/offers')
     revalidatePath('/opportunities')
@@ -1239,6 +1324,7 @@ export async function deleteUnitBySellerAction(unitId: string) {
       })
     } catch {}
 
+    revalidatePath('/')
     revalidatePath('/account')
     revalidatePath('/account/offers')
     revalidatePath('/opportunities')
@@ -1339,7 +1425,6 @@ export async function saveUnitDocumentAction(payload: {
       ready_for_admin_review: isNowFullyReady,
     }
 
-    // لا يُمنح docs_verified تلقائياً من قِبل العميل — يتم اعتماده فقط بعد مراجعة الإدارة
     const updateFields: Record<string, any> = {
       documents: currentDocs,
     }
@@ -1424,7 +1509,7 @@ export async function updateBuyerPreferencesAction(payload: {
   notify_exact_match: boolean
   notify_featured: boolean
 }) {
-  const { t: msg } = await getAccDict()
+  const { t: msg, formsDict, dir } = await getAccDict()
   try {
     const session = await getVerifiedSessionUser()
     if (!session) return { success: false, error: msg.sessionExpired }
@@ -1437,6 +1522,7 @@ export async function updateBuyerPreferencesAction(payload: {
       0,
       Math.min(20, Math.round(Number(payload.min_rooms) || 0))
     )
+    const nowIso = new Date().toISOString()
 
     const updateData = {
       country: 'GE',
@@ -1470,22 +1556,25 @@ export async function updateBuyerPreferencesAction(payload: {
       notify_featured: Boolean(payload.notify_featured),
     }
 
+    let resolvedLeadId: string | null = null
+    let olderDuplicateIds: string[] = []
+
     if (payload.buyRequestId) {
-      if (!UUID_REGEX.test(String(payload.buyRequestId).trim())) {
+      const cleanReqId = String(payload.buyRequestId).trim()
+      if (!UUID_REGEX.test(cleanReqId)) {
         return { success: false, error: msg.sessionExpired }
       }
 
       const { data: targetLead } = await supabase
         .from('buy_requests')
-        .select('id, user_id, email, phone')
-        .eq('id', payload.buyRequestId)
+        .select('id, user_id, email, phone, status')
+        .eq('id', cleanReqId)
         .maybeSingle()
 
       if (!targetLead) {
         return { success: false, error: msg.sessionExpired }
       }
 
-      // اشتراط توثيق الهاتف أو البريد قبل ربط طلب شراء غير مربوط بحساب
       const isLeadOwner = targetLead.user_id
         ? targetLead.user_id === user.id
         : (Boolean(user.is_verified) &&
@@ -1502,32 +1591,86 @@ export async function updateBuyerPreferencesAction(payload: {
         return { success: false, error: msg.sessionExpired }
       }
 
+      const targetStatus = String(targetLead.status || 'new')
+        .trim()
+        .toLowerCase()
+      if (!CLOSED_BUY_STATUSES.has(targetStatus)) {
+        resolvedLeadId = String(targetLead.id)
+      }
+    }
+
+    if (!resolvedLeadId) {
+      const { data: existingLeads } = await supabase
+        .from('buy_requests')
+        .select('id, status, preferred_areas, payment_plan, created_at')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false })
+        .limit(10)
+
+      const activeGeneralLeads = (existingLeads || []).filter((l: any) => {
+        const st = String(l.status || 'new').trim().toLowerCase()
+        return !CLOSED_BUY_STATUSES.has(st) && !isLegacyPureUnitInquiry(l)
+      })
+
+      if (activeGeneralLeads.length > 0) {
+        resolvedLeadId = String(activeGeneralLeads[0].id)
+        olderDuplicateIds = activeGeneralLeads
+          .slice(1)
+          .map((l: any) => String(l.id))
+      }
+    }
+
+    let finalLeadId = resolvedLeadId || ''
+    const wasUpdated = Boolean(resolvedLeadId)
+
+    if (resolvedLeadId) {
       const { error: updErr } = await supabase
         .from('buy_requests')
-        .update({ ...updateData, user_id: user.id })
-        .eq('id', payload.buyRequestId)
+        .update({ ...updateData, user_id: user.id, updated_at: nowIso })
+        .eq('id', resolvedLeadId)
 
       if (updErr) {
-        const {
-          currency_code: _c,
-          target_category: _tc,
-          notify_exact_match: _ne,
-          notify_featured: _nf,
-          ...coreBuyData
-        } = updateData
-        await supabase
+        const { error: retryNoUpdatedAt } = await supabase
           .from('buy_requests')
-          .update({ ...coreBuyData, user_id: user.id })
-          .eq('id', payload.buyRequestId)
+          .update({ ...updateData, user_id: user.id })
+          .eq('id', resolvedLeadId)
+
+        if (retryNoUpdatedAt) {
+          const {
+            currency_code: _c,
+            target_category: _tc,
+            notify_exact_match: _ne,
+            notify_featured: _nf,
+            ...coreBuyData
+          } = updateData
+          await supabase
+            .from('buy_requests')
+            .update({ ...coreBuyData, user_id: user.id })
+            .eq('id', resolvedLeadId)
+        }
+      }
+
+      if (olderDuplicateIds.length > 0) {
+        try {
+          await supabase
+            .from('buy_requests')
+            .update({ status: 'archived' })
+            .in('id', olderDuplicateIds)
+        } catch {}
       }
     } else {
-      const { error: insErr } = await supabase.from('buy_requests').insert({
-        ...updateData,
-        user_id: user.id,
-        name: user.name || msg.buyerWord,
-        phone: user.phone || '',
-        email: user.email || '',
-      })
+      let { data: inserted, error: insErr } = await supabase
+        .from('buy_requests')
+        .insert({
+          ...updateData,
+          user_id: user.id,
+          name: user.name || msg.buyerWord,
+          phone: user.phone || '',
+          email: user.email || '',
+          status: 'new',
+        })
+        .select('id')
+        .maybeSingle()
 
       if (insErr) {
         const {
@@ -1537,21 +1680,248 @@ export async function updateBuyerPreferencesAction(payload: {
           notify_featured: _nf,
           ...coreBuyData
         } = updateData
-        await supabase.from('buy_requests').insert({
-          ...coreBuyData,
-          user_id: user.id,
-          name: user.name || msg.buyerWord,
-          phone: user.phone || '',
-          email: user.email || '',
-        })
+        const retry = await supabase
+          .from('buy_requests')
+          .insert({
+            ...coreBuyData,
+            user_id: user.id,
+            name: user.name || msg.buyerWord,
+            phone: user.phone || '',
+            email: user.email || '',
+            status: 'new',
+          })
+          .select('id')
+          .maybeSingle()
+        inserted = retry.data
+      }
+
+      if (inserted?.id) {
+        finalLeadId = String(inserted.id)
       }
     }
 
+    const cashFormatted = Number(safeCash || safeBudget || 0).toLocaleString(
+      'en-US'
+    )
+    const listSep = dir === 'rtl' ? '، ' : ', '
+    const areasSummary = updateData.preferred_areas.slice(0, 3).join(listSep)
+
+    try {
+      await supabase.from('notifications').insert({
+        user_id: null,
+        role: 'admin',
+        title: `${wasUpdated ? formsDict.updatedBuyRequestAdminTitle : formsDict.newBuyRequestAdminTitle} (GE): ${user.name || msg.buyerWord}`,
+        message: `$${cashFormatted}${areasSummary ? ` · ${areasSummary}` : ''}`,
+        type: 'lead',
+        link: `/admin/leads${finalLeadId ? `?leadId=${finalLeadId}` : ''}`,
+        is_read: false,
+      })
+    } catch {}
+
     revalidatePath('/account')
+    revalidatePath('/account/offers')
     revalidatePath('/admin/leads')
+    revalidatePath('/admin', 'layout')
     return { success: true }
   } catch {
     return { success: false, error: msg.prefSaveFailed }
+  }
+}
+
+export async function deleteBuyerRequestAction(buyRequestId?: string) {
+  const { t: msg } = await getAccDict()
+  try {
+    const session = await getVerifiedSessionUser()
+    if (!session) return { success: false, error: msg.sessionExpired }
+    const { supabase, user } = session
+
+    let targetLead: any = null
+
+    if (buyRequestId && UUID_REGEX.test(String(buyRequestId).trim())) {
+      const { data } = await supabase
+        .from('buy_requests')
+        .select('id, user_id, email, phone, status, available_cash, budget')
+        .eq('id', String(buyRequestId).trim())
+        .maybeSingle()
+
+      if (data) {
+        const isOwner = data.user_id
+          ? String(data.user_id) === String(user.id)
+          : (Boolean(user.is_verified) &&
+              user.email &&
+              data.email &&
+              String(data.email).trim().toLowerCase() ===
+                String(user.email).trim().toLowerCase()) ||
+            (isUserPhoneVerified(user) &&
+              user.phone &&
+              data.phone &&
+              String(data.phone).trim() === String(user.phone).trim())
+
+        if (isOwner) targetLead = data
+      }
+    }
+
+    if (!targetLead) {
+      const { data: userLeads } = await supabase
+        .from('buy_requests')
+        .select(
+          'id, user_id, status, available_cash, budget, preferred_areas, payment_plan'
+        )
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false })
+        .limit(10)
+
+      targetLead =
+        (userLeads || []).find((l: any) => {
+          const st = String(l.status || 'new').trim().toLowerCase()
+          return !CLOSED_BUY_STATUSES.has(st) && !isLegacyPureUnitInquiry(l)
+        }) || null
+    }
+
+    if (!targetLead) {
+      return { success: true, message: msg.buyerReqCancelledSuccess }
+    }
+
+    // منع الحذف إذا كان لدى المشتري صفقة مقبولة قيد التنازل على وحدة غير مباعة
+    const { data: acceptedOffers } = await supabase
+      .from('property_offers')
+      .select('id, property_id')
+      .eq('buyer_user_id', user.id)
+      .eq('status', 'accepted')
+
+    if (acceptedOffers && acceptedOffers.length > 0) {
+      const acceptedUnitIds = acceptedOffers
+        .map((o: any) => o.property_id)
+        .filter(Boolean)
+      const { data: acceptedUnits } = await supabase
+        .from('sell_requests')
+        .select('id, status')
+        .in('id', acceptedUnitIds)
+
+      const hasOpenAcceptedDeal = (acceptedUnits || []).some(
+        (u: any) => String(u.status || '').trim().toLowerCase() !== 'sold'
+      )
+
+      if (hasOpenAcceptedDeal) {
+        return {
+          success: false,
+          error: msg.buyerReqDeleteLockedByDeal || msg.buyerReqDeleteFailed,
+        }
+      }
+    }
+
+    const nowIso = new Date().toISOString()
+
+    // إغلاق وإخفاء أي عروض معلّقة غير مقبولة مرتبطة بالمشتري وإعادة الوحدات المتأثرة إلى active
+    const { data: openBuyerOffers } = await supabase
+      .from('property_offers')
+      .select('id, property_id, status, diff_reasons')
+      .eq('buyer_user_id', user.id)
+      .in('status', [
+        'pending_admin',
+        'pending_seller',
+        'counter_offered',
+        'unit_locked',
+        'recommended',
+      ])
+
+    const offersToClose = (openBuyerOffers || []).filter((o: any) => {
+      if (o.status !== 'recommended') return true
+      return (
+        Array.isArray(o.diff_reasons) &&
+        o.diff_reasons.includes(PENDING_ADMIN_TAG)
+      )
+    })
+
+    const affectedPropertyIds = new Set<string>()
+    for (const o of offersToClose) {
+      if (o.property_id) affectedPropertyIds.add(String(o.property_id))
+      const nextDiffs = Array.from(
+        new Set([
+          ...(Array.isArray(o.diff_reasons)
+            ? o.diff_reasons.filter((d: string) => d !== PENDING_ADMIN_TAG)
+            : []),
+          BUYER_HIDDEN_TAG,
+        ])
+      )
+      await supabase
+        .from('property_offers')
+        .update({
+          status: 'rejected',
+          diff_reasons: nextDiffs,
+          updated_at: nowIso,
+        })
+        .eq('id', o.id)
+    }
+
+    for (const propId of affectedPropertyIds) {
+      const { data: remainingOffers } = await supabase
+        .from('property_offers')
+        .select('id')
+        .eq('property_id', propId)
+        .in('status', ['pending_seller', 'counter_offered', 'accepted'])
+        .limit(1)
+
+      if (!remainingOffers || remainingOffers.length === 0) {
+        await supabase
+          .from('sell_requests')
+          .update({ status: 'active' })
+          .eq('id', propId)
+          .eq('status', 'offer_received')
+      }
+    }
+
+    // أرشفة طلب الشراء (وأي نسخ نشطة مكررة لنفس المستخدم) للحفاظ على سجل الأدمن
+    const { error: archErr } = await supabase
+      .from('buy_requests')
+      .update({ status: 'archived' })
+      .eq('id', targetLead.id)
+
+    if (archErr) {
+      return { success: false, error: msg.buyerReqDeleteFailed }
+    }
+
+    try {
+      await supabase
+        .from('buy_requests')
+        .update({ status: 'archived' })
+        .eq('user_id', user.id)
+        .not(
+          'status',
+          'in',
+          '("closed","archived","completed","sold","purchased")'
+        )
+    } catch {}
+
+    const cashFormatted = Number(
+      targetLead.available_cash || targetLead.budget || 0
+    ).toLocaleString('en-US')
+
+    try {
+      await supabase.from('notifications').insert({
+        user_id: null,
+        role: 'admin',
+        title: `🗑 ${msg.buyerReqCancelledNotifTitle}: ${user.name || msg.buyerWord}`,
+        message: `$${cashFormatted}`,
+        type: 'lead',
+        link: `/admin/leads?leadId=${targetLead.id}`,
+        is_read: false,
+      })
+    } catch {}
+
+    revalidatePath('/account')
+    revalidatePath('/account/offers')
+    revalidatePath('/admin/leads')
+    revalidatePath('/admin/offers')
+    revalidatePath('/admin/properties')
+    revalidatePath('/admin', 'layout')
+
+    return {
+      success: true,
+      message: msg.buyerReqCancelledSuccess,
+    }
+  } catch {
+    return { success: false, error: msg.buyerReqDeleteFailed }
   }
 }
 

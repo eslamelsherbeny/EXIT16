@@ -51,6 +51,16 @@ export type BuyRequestPayload = {
 const SAFE_EMAIL_REGEX = /^[^\s@%*]+@[^\s@%*]+\.[^\s@%*]+$/
 const BUYER_LOGIN_MAX_ATTEMPTS = 10
 
+const CLOSED_BUY_STATUSES = new Set([
+  'closed',
+  'archived',
+  'completed',
+  'sold',
+  'purchased',
+  'cancelled',
+  'deleted',
+])
+
 const buyerLoginAttemptsMap = new Map<
   string,
   { count: number; resetAt: number }
@@ -58,6 +68,21 @@ const buyerLoginAttemptsMap = new Map<
 
 function isSuspendedStatus(status?: string | null): boolean {
   return String(status || 'active').trim().toLowerCase() === 'suspended'
+}
+
+function isLegacyPureUnitInquiry(lead: any): boolean {
+  const areasList = Array.isArray(lead?.preferred_areas)
+    ? lead.preferred_areas.filter(Boolean)
+    : lead?.preferred_areas
+      ? [String(lead.preferred_areas)]
+      : []
+  const areasRaw = areasList.join(', ')
+  const planRaw = String(lead?.payment_plan || '')
+  return (
+    areasRaw.includes('🎯') ||
+    areasRaw.includes('U-') ||
+    planRaw.includes('مهتم بوحدة')
+  )
 }
 
 function escapeEmailHtml(val: unknown): string {
@@ -125,7 +150,6 @@ function clearBuyerLoginFailures(key: string) {
   buyerLoginAttemptsMap.delete(key)
 }
 
-// مقبض مؤقت موقّع (15 دقيقة) لطلب استعادة كلمة المرور بدون كشف UUID أو بيانات صاحب الحساب
 function createSignedRecoveryHandle(userId: string): string {
   const expiresAt = Date.now() + 15 * 60 * 1000
   const payload = `${userId}:${expiresAt}`
@@ -241,7 +265,7 @@ export async function processBuyerStep3Action(payload: {
       } catch {}
     }
 
-    async function insertBuyRequestRecord(
+    async function upsertBuyRequestRecord(
       userId: string,
       contact: {
         name: string
@@ -252,6 +276,7 @@ export async function processBuyerStep3Action(payload: {
     ) {
       await syncBuyerUserMessengers(userId, contact.currentPhone, contact.phone)
 
+      const nowIso = new Date().toISOString()
       const buyRow: Record<string, any> = {
         user_id: userId,
         country: targetCountry,
@@ -273,42 +298,109 @@ export async function processBuyerStep3Action(payload: {
         name: (contact.name || msg.buyerFallback).slice(0, 120),
         phone: (contact.phone || '').slice(0, 30),
         email: contact.email || null,
+        status: 'new',
       }
 
-      let { data: inserted, error } = await supabase
+      const { data: existingLeads } = await supabase
         .from('buy_requests')
-        .insert(buyRow)
-        .select('id')
-        .single()
+        .select('id, status, preferred_areas, payment_plan, created_at')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(10)
 
-      if (error) {
-        const {
-          currency_code: _cc,
-          target_category: _tc,
-          ...fallbackRow
-        } = buyRow
-        const retry = await supabase
+      const activeGeneralLeads = (existingLeads || []).filter((l: any) => {
+        const st = String(l.status || 'new').trim().toLowerCase()
+        return !CLOSED_BUY_STATUSES.has(st) && !isLegacyPureUnitInquiry(l)
+      })
+
+      const existingActiveLead = activeGeneralLeads[0] || null
+      const olderDuplicateIds = activeGeneralLeads
+        .slice(1)
+        .map((l: any) => String(l.id))
+
+      let reqId = ''
+      let isUpdated = false
+
+      if (existingActiveLead?.id) {
+        reqId = String(existingActiveLead.id)
+        isUpdated = true
+
+        // الحفاظ على حالة متابعة السيلز الحالية (contacted / matched) دون إعادتها لـ new
+        const { status: _preserveStatus, ...updateBuyRow } = buyRow
+
+        const { error: updErr } = await supabase
           .from('buy_requests')
-          .insert(fallbackRow)
+          .update({ ...updateBuyRow, updated_at: nowIso })
+          .eq('id', reqId)
+
+        if (updErr) {
+          const { error: retryNoUpdatedAt } = await supabase
+            .from('buy_requests')
+            .update(updateBuyRow)
+            .eq('id', reqId)
+
+          if (retryNoUpdatedAt) {
+            const {
+              currency_code: _cc,
+              target_category: _tc,
+              ...fallbackRow
+            } = updateBuyRow
+            await supabase
+              .from('buy_requests')
+              .update(fallbackRow)
+              .eq('id', reqId)
+          }
+        }
+
+        if (olderDuplicateIds.length > 0) {
+          try {
+            await supabase
+              .from('buy_requests')
+              .update({ status: 'archived' })
+              .in('id', olderDuplicateIds)
+          } catch {}
+        }
+      } else {
+        let { data: inserted, error } = await supabase
+          .from('buy_requests')
+          .insert(buyRow)
           .select('id')
           .single()
-        inserted = retry.data
+
+        if (error) {
+          const {
+            currency_code: _cc,
+            target_category: _tc,
+            ...fallbackRow
+          } = buyRow
+          const retry = await supabase
+            .from('buy_requests')
+            .insert(fallbackRow)
+            .select('id')
+            .single()
+          inserted = retry.data
+        }
+
+        reqId = inserted?.id ? String(inserted.id) : ''
       }
 
-      const reqId = inserted?.id ? String(inserted.id) : ''
       const cashFormatted = Number(
         safeAvailableCash || safeBudget || 0
       ).toLocaleString('en-US')
+      const budgetFormatted = Number(
+        safeBudget || safeAvailableCash || 0
+      ).toLocaleString('en-US')
       const comma = dir === 'rtl' ? '،' : ','
       const listSep = dir === 'rtl' ? '، ' : ', '
+      const areasSummary = cleanPreferredAreas.slice(0, 3).join(listSep)
 
       try {
         await supabase.from('notifications').insert([
           {
             user_id: null,
             role: 'admin',
-            title: `${msg.newBuyRequestAdminTitle} (${targetCountry}): ${contact.name || msg.buyerFallback}`,
-            message: `$${cashFormatted} · ${cleanPreferredAreas.slice(0, 2).join(listSep)}`,
+            title: `${isUpdated ? msg.updatedBuyRequestAdminTitle : msg.newBuyRequestAdminTitle} (${targetCountry}): ${contact.name || msg.buyerFallback}`,
+            message: `$${cashFormatted}${areasSummary ? ` · ${areasSummary}` : ''}`,
             type: 'lead',
             link: `/admin/leads${reqId ? `?leadId=${reqId}` : ''}`,
             is_read: false,
@@ -316,8 +408,10 @@ export async function processBuyerStep3Action(payload: {
           {
             user_id: userId,
             role: 'client',
-            title: msg.radarActivatedBuyerTitle,
-            message: `${msg.radarActivatedBuyerMsg} ($${cashFormatted})`,
+            title: isUpdated
+              ? msg.radarUpdatedBuyerTitle
+              : msg.radarActivatedBuyerTitle,
+            message: `${isUpdated ? msg.radarUpdatedBuyerMsg : msg.radarActivatedBuyerMsg} ($${cashFormatted})`,
             type: 'property_match',
             link: '/account?view=buyer',
             is_read: false,
@@ -328,21 +422,39 @@ export async function processBuyerStep3Action(payload: {
       if (contact.email) {
         const orderRef = generateOrderRef(reqId)
         const expiresAt = Date.now() + 7 * 24 * 60 * 60 * 1000
-        // تمرير '' للـ unitId لأن هذا طلب شراء وليس وحدة بيع في sell_requests
         const verifyToken = createMagicToken(userId, '', expiresAt)
         const verifyAndOpenBuyerLink = `${siteUrl}/api/verify-contact?type=email&token=${encodeURIComponent(verifyToken)}&next=${encodeURIComponent('/account?view=buyer')}`
+
+        const subjectPrefix = isUpdated
+          ? msg.buyOrderUpdatedSubjectPrefix
+          : msg.buyOrderSubjectPrefix
+        const introLine = isUpdated
+          ? msg.buyEmailIntroUpdated
+          : msg.buyEmailIntroNew
 
         sendNotificationEmail({
           to: contact.email,
           senderName: msg.emailSenderName,
-          subject: `${msg.buyOrderSubjectPrefix} ${orderRef}`,
-          html: `<div dir="${dir}" style="font-family: Arial, sans-serif; line-height: 1.8; color: #0f1d40;">
-                  <p style="font-size: 16px;">${msg.greetingWord} <strong>${escapeEmailHtml(contact.name)}</strong>${comma}</p>
-                  <p>${msg.orderRefLabel}: <strong>${orderRef}</strong>.</p>
-                  <p>${msg.registeredCashLabel}: <strong>$${cashFormatted}</strong>.</p>
-                  <p>${msg.orderMagicLinkPrompt}:</p>
+          subject: `${subjectPrefix} — ${orderRef}`,
+          html: `<div dir="${dir}" style="font-family: Arial, sans-serif; line-height: 1.85; color: #0f1d40; max-width: 560px;">
+                  <p style="font-size: 16px; margin-bottom: 12px;">${msg.greetingWord} <strong>${escapeEmailHtml(contact.name)}</strong>${comma}</p>
+                  <p style="margin-bottom: 14px;">${introLine}</p>
+                  <div style="background: #f4fbf8; border: 1px solid #cceee0; border-radius: 12px; padding: 14px 16px; margin: 16px 0;">
+                    <p style="margin: 4px 0;">${msg.orderRefLabel}: <strong>${orderRef}</strong></p>
+                    <p style="margin: 4px 0;">${msg.registeredCashLabel}: <strong dir="ltr">$${cashFormatted}</strong></p>
+                    <p style="margin: 4px 0;">${msg.buyEmailBudgetLabel}: <strong dir="ltr">$${budgetFormatted}</strong></p>
+                    ${
+                      areasSummary
+                        ? `<p style="margin: 4px 0;">${msg.buyEmailAreasLabel}: <strong>${escapeEmailHtml(areasSummary)}</strong></p>`
+                        : ''
+                    }
+                  </div>
+                  <p style="margin-bottom: 14px;">${msg.buyEmailMagicLinkPrompt}</p>
                   <p style="margin: 18px 0;">
-                    <a href="${verifyAndOpenBuyerLink}" style="color: #007a5a; font-weight: bold; word-break: break-all;">${verifyAndOpenBuyerLink}</a>
+                    <a href="${verifyAndOpenBuyerLink}" style="display: inline-block; background: #007a5a; color: #ffffff; text-decoration: none; font-weight: bold; padding: 11px 22px; border-radius: 999px;">${msg.buyEmailOpenDashboardBtn}</a>
+                  </p>
+                  <p style="font-size: 12px; color: #64748b; word-break: break-all;">
+                    <a href="${verifyAndOpenBuyerLink}" style="color: #007a5a;">${verifyAndOpenBuyerLink}</a>
                   </p>
                  </div>`,
         }).catch(() => {})
@@ -382,7 +494,7 @@ export async function processBuyerStep3Action(payload: {
         onlyIfEmpty: true,
       })
 
-      const reqId = await insertBuyRequestRecord(currentUser.id, {
+      const reqId = await upsertBuyRequestRecord(currentUser.id, {
         name: payload.name || currentUser.name || msg.buyerFallback,
         phone: resolvedPhone,
         email: currentUser.email || '',
@@ -390,6 +502,7 @@ export async function processBuyerStep3Action(payload: {
       })
 
       revalidatePath('/account', 'page')
+      revalidatePath('/admin/leads')
       revalidatePath('/admin', 'layout')
 
       return {
@@ -419,7 +532,6 @@ export async function processBuyerStep3Action(payload: {
         return { status: 'error', error: turnstileErr }
       }
 
-      // إلزام Turnstile دائماً عند الدخول لمنع التخطي بحذف الحقل
       const isHuman = await verifyTurnstileOnServer(
         payload.turnstileToken ?? null
       )
@@ -468,7 +580,7 @@ export async function processBuyerStep3Action(payload: {
         onlyIfEmpty: true,
       })
 
-      const reqId = await insertBuyRequestRecord(matched.id, {
+      const reqId = await upsertBuyRequestRecord(matched.id, {
         name: matched.name || msg.buyerFallback,
         phone: matched.phone || '',
         email: matched.email || '',
@@ -476,6 +588,7 @@ export async function processBuyerStep3Action(payload: {
       })
 
       revalidatePath('/account', 'page')
+      revalidatePath('/admin/leads')
       revalidatePath('/admin', 'layout')
 
       return {
@@ -519,7 +632,6 @@ export async function processBuyerStep3Action(payload: {
       }
     }
 
-    // إلزام Turnstile دائماً عند التسجيل الجديد
     const isHuman = await verifyTurnstileOnServer(
       payload.turnstileToken ?? null
     )
@@ -558,13 +670,14 @@ export async function processBuyerStep3Action(payload: {
         await saveUserPreferredLocale(supabase, emailUser.id, locale, {
           onlyIfEmpty: true,
         })
-        const reqId = await insertBuyRequestRecord(emailUser.id, {
+        const reqId = await upsertBuyRequestRecord(emailUser.id, {
           name: emailUser.name || cleanName,
           phone: emailUser.phone || formattedPhone,
           email: emailUser.email,
           currentPhone: emailUser.phone,
         })
         revalidatePath('/account', 'page')
+        revalidatePath('/admin/leads')
         revalidatePath('/admin', 'layout')
         return {
           status: 'ok',
@@ -577,7 +690,6 @@ export async function processBuyerStep3Action(payload: {
         }
       }
 
-      // منع تسريب UUID أو اسم صاحب الحساب — نرجع فقط الإيميل الذي أدخله المستخدم ومقبض استعادة موقّع
       return {
         status: 'email_exists_need_password',
         userId: createSignedRecoveryHandle(emailUser.id),
@@ -598,13 +710,14 @@ export async function processBuyerStep3Action(payload: {
         await saveUserPreferredLocale(supabase, phoneUser.id, locale, {
           onlyIfEmpty: true,
         })
-        const reqId = await insertBuyRequestRecord(phoneUser.id, {
+        const reqId = await upsertBuyRequestRecord(phoneUser.id, {
           name: phoneUser.name || cleanName,
           phone: phoneUser.phone,
           email: phoneUser.email,
           currentPhone: phoneUser.phone,
         })
         revalidatePath('/account', 'page')
+        revalidatePath('/admin/leads')
         revalidatePath('/admin', 'layout')
         return {
           status: 'ok',
@@ -617,7 +730,6 @@ export async function processBuyerStep3Action(payload: {
         }
       }
 
-      // منع تسريب بريد أو رقم أو UUID صاحب الحساب عند تعارض رقم الموبايل
       return {
         status: 'phone_exists_different_email',
         userId: createSignedRecoveryHandle(phoneUser.id),
@@ -665,7 +777,7 @@ export async function processBuyerStep3Action(payload: {
     await setUserSession(createdUser.id, hash)
     await saveUserPreferredLocale(supabase, createdUser.id, locale)
 
-    const reqId = await insertBuyRequestRecord(createdUser.id, {
+    const reqId = await upsertBuyRequestRecord(createdUser.id, {
       name: cleanName,
       phone: formattedPhone,
       email: cleanEmail,
@@ -673,6 +785,7 @@ export async function processBuyerStep3Action(payload: {
     })
 
     revalidatePath('/account', 'page')
+    revalidatePath('/admin/leads')
     revalidatePath('/admin', 'layout')
 
     return {

@@ -15,6 +15,7 @@ import {
   MessageCircle,
   Phone,
   PhoneCall,
+  RefreshCw,
   Search,
   Snowflake,
   Target,
@@ -46,6 +47,7 @@ import {
   buildLeadWhatsAppMessage,
   isBuyerEmailVerified,
   isBuyerPhoneVerified,
+  isLeadUpdated,
   isOfferOwnedByLead,
   normalizeOfferStatus,
   parseLeadDetails,
@@ -103,11 +105,13 @@ export default function LeadsClientTable({
   units = [],
   offers = [],
   verificationMap = {},
+  leadUpdatedMap = {},
 }: {
   leads: BuyerLead[]
   units?: LinkedUnitSummary[]
   offers?: any[]
   verificationMap?: Record<string, UserVerificationBadgeInfo>
+  leadUpdatedMap?: Record<string, string>
 }) {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -147,7 +151,6 @@ export default function LeadsClientTable({
 
   const leadCur = getCurrencySymbol(ACTIVE_ADMIN_COUNTRY, locale)
 
-  // يفتح افتراضياً على الطلبات الجديدة
   const [search, setSearch] = useState("")
   const [areaFilter, setAreaFilter] = useState("ALL")
   const [statusFilter, setStatusFilter] = useState("new")
@@ -284,7 +287,6 @@ export default function LeadsClientTable({
       .filter((entry) => !entry.parsed.isPureUnitInquiry)
   }, [leads, units, offers, locale, dir, leadsPrompts])
 
-  // ترقيم تسلسلي ثابت حسب تاريخ الإنشاء (أقدم طلب = 1، وأحدث طلب فوق = آخر رقم موجود)
   const leadSerialMap = useMemo(() => {
     const chronological = [...generalSearchEntries].sort((a, b) => {
       const timeDiff =
@@ -439,10 +441,11 @@ export default function LeadsClientTable({
     })
   }
 
-  // الترتيب حسب التاريخ فقط (الأحدث في الأعلى) + استبعاد تم الشراء والمؤرشف من تاب الكل
   const filteredGeneral = generalSearchEntries
     .filter(({ lead, parsed, statusInfo }) => {
-      if (!matchesAdminAreaSelection(getLeadRawAreas(lead, parsed), areaFilter)) {
+      if (
+        !matchesAdminAreaSelection(getLeadRawAreas(lead, parsed), areaFilter)
+      ) {
         return false
       }
 
@@ -815,6 +818,11 @@ export default function LeadsClientTable({
             const serialNumber =
               leadSerialMap.get(lead.id) ?? filteredGeneral.length - index
             const isClosedDeal = statusInfo.key === "closed"
+            const updateInfo = isLeadUpdated(lead, leadUpdatedMap)
+            const showUpdatedBadge =
+              updateInfo.updated &&
+              !isClosedDeal &&
+              statusInfo.key !== "archived"
             const matchedUnitsCount = isClosedDeal
               ? 0
               : getMatchedUnitsForLead(lead).length
@@ -889,6 +897,15 @@ export default function LeadsClientTable({
                         ) : (
                           <span className="inline-flex items-center rounded-md bg-[#eaf8f2] px-1.5 py-0.5 text-[10px] font-extrabold text-[#007a5a]">
                             {ui.sourceSearchBadge}
+                          </span>
+                        )}
+                        {showUpdatedBadge && t.budgetUpdatedBadge && (
+                          <span
+                            title={t.budgetUpdatedTitle}
+                            className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-extrabold text-sky-800"
+                          >
+                            <RefreshCw className="size-2.5 shrink-0" />
+                            <span>{t.budgetUpdatedBadge}</span>
                           </span>
                         )}
                       </div>
@@ -1142,6 +1159,11 @@ export default function LeadsClientTable({
               const serialNumber =
                 leadSerialMap.get(lead.id) ?? filteredGeneral.length - index
               const isClosedDeal = statusInfo.key === "closed"
+              const updateInfo = isLeadUpdated(lead, leadUpdatedMap)
+              const showUpdatedBadge =
+                updateInfo.updated &&
+                !isClosedDeal &&
+                statusInfo.key !== "archived"
               const matchedUnitsCount = isClosedDeal
                 ? 0
                 : getMatchedUnitsForLead(lead).length
@@ -1218,6 +1240,15 @@ export default function LeadsClientTable({
                             {ui.sourceSearchBadge}
                           </span>
                         )}
+                        {showUpdatedBadge && t.budgetUpdatedBadge && (
+                          <span
+                            title={t.budgetUpdatedTitle}
+                            className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-extrabold text-sky-800"
+                          >
+                            <RefreshCw className="size-2.5 shrink-0" />
+                            <span>{t.budgetUpdatedBadge}</span>
+                          </span>
+                        )}
                         {isLoading && (
                           <Loader2 className="size-3.5 animate-spin text-[#007a5a]" />
                         )}
@@ -1273,7 +1304,10 @@ export default function LeadsClientTable({
                         <div className="flex items-center justify-between gap-2">
                           <span>{t.installmentLabel}</span>
                           <strong className="font-extrabold text-[#0f1d40]">
-                            <span dir="ltr" className="inline-block tabular-nums">
+                            <span
+                              dir="ltr"
+                              className="inline-block tabular-nums"
+                            >
                               {leadCur}
                               {Number(lead.max_installment || 0).toLocaleString(
                                 "en-US"
@@ -1285,7 +1319,10 @@ export default function LeadsClientTable({
                           <div className="flex items-center justify-between gap-2">
                             <span>{ui.targetBudgetLabel}:</span>
                             <strong className="font-bold text-slate-700">
-                              <span dir="ltr" className="inline-block tabular-nums">
+                              <span
+                                dir="ltr"
+                                className="inline-block tabular-nums"
+                              >
                                 {leadCur}
                                 {Number(lead.budget).toLocaleString("en-US")}
                               </span>

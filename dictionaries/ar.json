@@ -1483,7 +1483,12 @@
       "guestOfferEmailLine3": "كما أنشأنا لك حساباً شخصياً تلقائياً لمتابعة عروضك والوحدات المطابقة لميزانيتك؛ يمكنك الضغط بالأسفل لتأكيد بريدك الإلكتروني وتعيين كلمة مرور لحسابك وقتما تشاء:",
       "guestOfferEmailCta": "تأكيد الإيميل وتعيين كلمة المرور",
       "errClosedLeadAction": "لا يمكن تنفيذ هذا الإجراء لطلب شراء مغلق أو مؤرشف.",
-      "errCannotWithdrawRepliedOffer": "لا يمكن سحب هذا العرض مباشرة لأن المالك قد ردّ عليه بالفعل؛ يرجى متابعته من قسم العروض والصفقات."
+      "errCannotWithdrawRepliedOffer": "لا يمكن سحب هذا العرض مباشرة لأن المالك قد ردّ عليه بالفعل؛ يرجى متابعته من قسم العروض والصفقات.",
+      "buyerOfferConfirmEmailSubject": "تم استلام عرض الشراء ({ref}) على {project} — DualDealz",
+      "buyerOfferConfirmEmailHeading": "أهلاً بك يا {name} — تم تسجيل عرضك بنجاح!",
+      "buyerOfferConfirmEmailLine1": "تم استلام {offerType} بمبلغ <strong>{amount}</strong> على وحدة <strong>{project}</strong> (رقم المرجع: #{ref}).",
+      "buyerOfferConfirmEmailLine2": "سيقوم مستشار الصفقات بمراجعة عرضك والتواصل معك قريباً لتأكيده وتمريره لمالك الوحدة.",
+      "buyerOfferConfirmEmailCta": "متابعة عروضي في حسابي"
     },
     "documents": {
       "title": "مستندات الملكية والتنازل",
@@ -2017,7 +2022,13 @@
       "purchasedContractLabel": "سعر العقد",
       "purchasedBadge": "تم الشراء ✓",
       "noActiveReqTitle": "لا يوجد طلب شراء نشط حالياً",
-      "noActiveReqSub": "سجّل طلب شراء جديد بميزانيتك والمناطق المفضلة لتظهر لك أحدث الوحدات المطابقة فوراً."
+      "noActiveReqSub": "سجّل طلب شراء جديد بميزانيتك والمناطق المفضلة لتظهر لك أحدث الوحدات المطابقة فوراً.",
+      "deleteBuyReqBtn": "حذف الطلب",
+      "deleteBuyReqModalTitle": "تأكيد حذف طلب الشراء",
+      "deleteBuyReqModalDesc": "هل أنت متأكد من حذف طلب الشراء الحالي وإيقاف رادار الترشيحات؟ يمكنك تسجيل طلب شراء جديد بميزانية جديدة في أي وقت.",
+      "deleteBuyReqActiveOffersWarn": "تنبيه: سيتم أيضاً إلغاء عروض الشراء المعلّقة المرتبطة بهذا الطلب (إن وجدت).",
+      "deleteBuyReqConfirmBtn": "نعم، احذف الطلب",
+      "deletingBtn": "جاري الحذف..."
     }
   },
   "buy": {
@@ -3288,7 +3299,11 @@
       "boostCompleteUnitFirstError": "يرجى استكمال بيانات وصور ومستندات وحدتك أولاً قبل طلب التمييز.",
       "boostPriorityTag": "⚡ [أولوية مراجعة ونشر]",
       "boostPendingUnitSuccess": "تم تسجيل طلب الإعلان ({ref}) وإعطاء وحدتك أولوية في المراجعة — سيبدأ عدّاد التمييز تلقائياً فور اعتماد ونشر الوحدة.",
-      "boostRecordedSimpleSuccess": "تم تسجيل طلب الإعلان بنجاح برقم مرجعي ({ref})."
+      "boostRecordedSimpleSuccess": "تم تسجيل طلب الإعلان بنجاح برقم مرجعي ({ref}).",
+      "buyerReqDeleteLockedByDeal": "لا يمكن إلغاء طلب الشراء حالياً لوجود صفقة قائمة قيد التعاقد؛ يرجى التواصل مع مستشار الصفقة عبر واتساب.",
+      "buyerReqDeleteFailed": "تعذر إلغاء طلب الشراء حالياً، يرجى المحاولة مرة أخرى.",
+      "buyerReqCancelledNotifTitle": "ألغى المشتري طلب الشراء",
+      "buyerReqCancelledSuccess": "تم إلغاء طلب الشراء بنجاح. يمكنك تقديم طلب جديد في أي وقت."
     },
     "admin": {
       "unauthorizedLogin": "غير مصرح: يرجى تسجيل الدخول بحساب الإدارة.",
@@ -3444,7 +3459,17 @@
       "completeOrEditUnitBtn": "استكمال أو تعديل بيانات الوحدة",
       "unitLockedByDeal": "لا يمكن تعديل بيانات الوحدة بعد قبول العرض وبدء إجراءات التنازل مع الإدارة.",
       "unauthorized": "غير مصرح بتنفيذ هذا الإجراء.",
-      "onlyAdminCanVerifyPhone": "فقط فريق الإدارة يمكنه توثيق رقم الهاتف."
+      "onlyAdminCanVerifyPhone": "فقط فريق الإدارة يمكنه توثيق رقم الهاتف.",
+      "buyOrderUpdatedSubjectPrefix": "تم تحديث طلب الشراء والميزانية",
+      "buyEmailIntroNew": "تم استلام طلب الشراء الخاص بك وتفعيل الرادار الذكي لمطابقة ميزانيتك ومناطقك المفضلة مع أفضل فرص التنازل المتاحة.",
+      "buyEmailIntroUpdated": "تم تحديث مواصفات طلب الشراء والميزانية في حسابك بنجاح، وسيقوم الرادار الذكي بترشيح الفرص المطابقة لتعديلاتك الجديدة تلقائياً.",
+      "buyEmailBudgetLabel": "الميزانية المستهدفة",
+      "buyEmailAreasLabel": "المدن / المناطق المطلوبة",
+      "buyEmailMagicLinkPrompt": "يمكنك الدخول مباشرة إلى لوحة المشتري لمتابعة الفرص المطابقة أو تعديل ميزانيتك بدون الحاجة لإدخال كلمة المرور:",
+      "buyEmailOpenDashboardBtn": "افتح لوحة المشتري وتابع الفرص",
+      "updatedBuyRequestAdminTitle": "تحديث طلب شراء قائم",
+      "radarUpdatedBuyerTitle": "تم تحديث طلب الشراء والرادار الذكي 🎯",
+      "radarUpdatedBuyerMsg": "تم تحديث ميزانيتك ومواصفات البحث بنجاح"
     },
     "contact": {
       "rateLimited": "تم إرسال عدة رسائل مؤخراً، يرجى المحاولة مرة أخرى بعد قليل.",
@@ -4000,7 +4025,11 @@
       "socialCardDesc": "يمكنك حفظ الرابط وإخفاء الأيقونة مؤقتاً من الفوتر أو إظهارها في أي وقت",
       "socialWhatsappHint": "يستخدم رقم الواتساب الأساسي أعلاه تلقائياً",
       "socialVisible": "ظاهر",
-      "socialHidden": "مخفي"
+      "socialHidden": "مخفي",
+      "contactSectionTitle": "بيانات المنصة والتواصل",
+      "contactSectionDesc": "اسم المنصة وبيانات الدعم الظاهرة للعملاء في الفوتر وصفحة التواصل",
+      "financialSectionDesc": "تُطبق هذه النسب تلقائياً في حاسبة الخروج وصفحات العروض والصفقات",
+      "saveBarHint": "تُطبّق التعديلات فوراً على جميع صفحات المنصة بعد تأكيد الحفظ"
     },
     "profile": {
       "eyebrow": "الملف الشخصي",
@@ -4182,7 +4211,9 @@
         "lockedClosedDesc": "تم إتمام الشراء نهائياً لهذا المشتري ولا يمكن تعديل حالته.",
         "goToDealsBtn": "إدارة من قسم الصفقات",
         "goToOffersBtn": "عرض سجل عروض المشتري"
-      }
+      },
+      "budgetUpdatedBadge": "عدّل ميزانيته / المناطق",
+      "budgetUpdatedTitle": "قام المشتري بتحديث ميزانيته أو المناطق المفضلة"
     },
     "usersPage": {
       "eyebrow": "المجتمع والصلاحيات (RBAC)",

@@ -1,6 +1,10 @@
 import { Suspense } from "react"
 import { cookies } from "next/headers"
 import { createServerClient } from "@supabase/ssr"
+import arDict from "@/dictionaries/ar.json"
+import enDict from "@/dictionaries/en.json"
+import ruDict from "@/dictionaries/ru.json"
+import kaDict from "@/dictionaries/ka.json"
 import { getUsersVerificationMapAction } from "@/actions/submit-forms"
 import { getServerI18n } from "@/lib/get-server-dictionary"
 import { sanitizeGeorgiaProjectTitle } from "@/lib/offer-helpers"
@@ -11,6 +15,10 @@ import LeadsClientTable, {
 
 export const dynamic = "force-dynamic"
 export const revalidate = 0
+
+const UPDATED_BUY_TITLES = [arDict, enDict, ruDict, kaDict]
+  .map((d) => (d as Record<string, any>)?.serverActions?.forms?.updatedBuyRequestAdminTitle)
+  .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
 
 function normalizeUnitStatusForMatcher(rawStatus?: string | null): string {
   const clean = String(rawStatus || "pending").trim().toLowerCase()
@@ -25,27 +33,40 @@ export default async function LeadsPage() {
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
       cookies: { getAll: () => cookieStore.getAll(), setAll: () => {} },
     }
   )
 
-  const [{ data: leads, error }, { data: units }, { data: offersData }] =
-    await Promise.all([
-      supabase
-        .from("buy_requests")
-        .select("*")
-        .order("created_at", { ascending: false }),
-      supabase
-        .from("sell_requests")
-        .select("*")
-        .not("status", "in", '("deleted_by_seller","draft_unverified")'),
-      supabase
-        .from("property_offers")
-        .select("*")
-        .order("updated_at", { ascending: false }),
-    ])
+  const [
+    { data: leads, error },
+    { data: units },
+    { data: offersData },
+    { data: leadUpdateNotifs },
+  ] = await Promise.all([
+    supabase
+      .from("buy_requests")
+      .select("*")
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("sell_requests")
+      .select("*")
+      .not("status", "in", '("deleted_by_seller","draft_unverified")'),
+    supabase
+      .from("property_offers")
+      .select("*")
+      .order("updated_at", { ascending: false }),
+    supabase
+      .from("notifications")
+      .select("title, link, created_at")
+      .is("user_id", null)
+      .eq("type", "lead")
+      .ilike("link", "%/admin/leads?leadId=%")
+      .order("created_at", { ascending: false })
+      .limit(300),
+  ])
 
   if (error) {
     return (
@@ -62,6 +83,40 @@ export default async function LeadsPage() {
     new Set(leadsList.map((l) => l.user_id).filter(Boolean) as string[])
   )
   const verificationMap = await getUsersVerificationMapAction(buyerUserIds)
+
+  const leadUpdatedMap: Record<string, string> = {}
+
+  for (const lead of leadsList) {
+    if (lead.updated_at && lead.created_at) {
+      const updTs = new Date(lead.updated_at).getTime()
+      const crTs = new Date(lead.created_at).getTime()
+      if (Number.isFinite(updTs) && Number.isFinite(crTs) && updTs - crTs > 60_000) {
+        leadUpdatedMap[lead.id] = lead.updated_at
+      }
+    }
+  }
+
+  for (const notif of (leadUpdateNotifs ?? []) as Array<{
+    title?: string | null
+    link?: string | null
+    created_at?: string | null
+  }>) {
+    const titleStr = String(notif.title || "")
+    const isUpdateNotif = UPDATED_BUY_TITLES.some((kw) => titleStr.includes(kw))
+    if (!isUpdateNotif) continue
+
+    const match = String(notif.link || "").match(
+      /leadId=([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/
+    )
+    if (!match?.[1] || !notif.created_at) continue
+
+    const lid = match[1]
+    const prevTs = leadUpdatedMap[lid] ? new Date(leadUpdatedMap[lid]).getTime() : 0
+    const nextTs = new Date(notif.created_at).getTime()
+    if (Number.isFinite(nextTs) && nextTs > prevTs) {
+      leadUpdatedMap[lid] = notif.created_at
+    }
+  }
 
   const normalizedUnits = ((units ?? []) as any[])
     .filter((u) => String(u.status || "").toLowerCase() !== "draft_unverified")
@@ -93,6 +148,7 @@ export default async function LeadsPage() {
           units={normalizedUnits}
           offers={offersData ?? []}
           verificationMap={verificationMap}
+          leadUpdatedMap={leadUpdatedMap}
         />
       </Suspense>
     </div>

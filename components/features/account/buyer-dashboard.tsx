@@ -2,21 +2,28 @@
 
 import { useEffect, useMemo, useState, useTransition } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import {
+  AlertTriangle,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
   Compass,
+  Loader2,
   MapPin,
   MessageCircle,
   PlusCircle,
   Radar,
   SlidersHorizontal,
   Star,
+  Trash2,
   Trophy,
   Wallet,
 } from 'lucide-react'
-import { updateBuyerPreferencesAction } from '@/actions/account-actions'
+import {
+  deleteBuyerRequestAction,
+  updateBuyerPreferencesAction,
+} from '@/actions/account-actions'
 import { getCurrentSellerProfileAction } from '@/actions/submit-forms'
 import {
   getLocalizedUnitTypes,
@@ -28,6 +35,14 @@ import {
 } from '@/components/shared/georgia-areas'
 import { GEORGIA_REGION_DISTRICTS } from '@/lib/georgia-districts-data'
 import { ScrollReveal } from '@/components/shared/scroll-reveal'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { AccountActionLinks } from './delete-account-modal'
 import type { SellerUnitItem } from './seller-dashboard'
 import { BuyerEditPreferencesForm, BuyerUnitCard } from './buyer-unit-card'
@@ -78,6 +93,16 @@ const FAVORITES_STORAGE_KEY = 'darak_favorites'
 const BUYER_WA_SENT_STORAGE_KEY = 'aqar_buyer_wa_fasttrack_sent'
 const PREFERRED_PAGE_SIZE = 18
 const NEARBY_AREAS_PREVIEW_SIZE = 9
+
+const CLOSED_BUY_STATUSES = new Set([
+  'closed',
+  'archived',
+  'completed',
+  'sold',
+  'purchased',
+  'cancelled',
+  'deleted',
+])
 
 function resolveGeorgiaDistrictNode(rawInput?: string | null) {
   if (!rawInput) return null
@@ -304,8 +329,14 @@ export function BuyerDashboard({
   advisorPickedUnitIds?: string[]
   deletionRequested?: boolean
 }) {
+  const router = useRouter()
   const { t: dict, locale, dir, isRtl, siteSettings } = useTranslation()
   const t = dict.accountComponents.buyer as Record<string, any>
+  const accActionsDict =
+    ((dict.serverActions as Record<string, any>)?.account as Record<
+      string,
+      string
+    >) || {}
   const oppFilters =
     (dict.opportunitiesPage?.filters as Record<string, any>) || {}
   const propertyKindsMap = useMemo(
@@ -328,11 +359,19 @@ export function BuyerDashboard({
     [advisorPickedUnitIds]
   )
 
+  const [reqDeletedLocally, setReqDeletedLocally] = useState(false)
+  const [deleteReqModalOpen, setDeleteReqModalOpen] = useState(false)
+  const [isDeletingReq, setIsDeletingReq] = useState(false)
+  const [actionToast, setActionToast] = useState<string | null>(null)
+
   const isBuyCycleClosed =
+    reqDeletedLocally ||
     !buyReq ||
-    String(buyReq.status || '')
-      .trim()
-      .toLowerCase() === 'closed'
+    CLOSED_BUY_STATUSES.has(
+      String(buyReq.status || '')
+        .trim()
+        .toLowerCase()
+    )
 
   const localizedUnitTypes = useMemo(
     () => getLocalizedUnitTypes(dict, locale),
@@ -342,6 +381,7 @@ export function BuyerDashboard({
   const [isEditingBudget, setIsEditingBudget] = useState(false)
   const [confirmSaveOpen, setConfirmSaveOpen] = useState(false)
   const [savedToast, setSavedToast] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
 
   const [visibleCount, setVisibleCount] = useState(PREFERRED_PAGE_SIZE)
@@ -424,6 +464,27 @@ export function BuyerDashboard({
   )
   const [notifyExact] = useState<boolean>(buyReq?.notify_exact_match ?? true)
   const [notifyFeatured] = useState<boolean>(buyReq?.notify_featured ?? true)
+
+  useEffect(() => {
+    if (!buyReq) return
+    setBCash(Number(buyReq.available_cash || buyReq.budget || 35000))
+    setBInstallment(Number(buyReq.max_installment || 1200))
+    setBPlan(buyReq.payment_plan || t.paymentPlans[0])
+    setBBudget(Number(buyReq.budget || 85000))
+    setBTypes(
+      Array.isArray(buyReq.unit_types) && buyReq.unit_types.length > 0
+        ? buyReq.unit_types
+        : [localizedUnitTypes[0] || '']
+    )
+    setBRooms(Number(buyReq.min_rooms || 1))
+    setBDelivery(buyReq.delivery_status || t.deliveryPreferences[0])
+    setBAreas(
+      extractCleanGeorgiaAreas(
+        buyReq.preferred_areas,
+        GEORGIA_CITIES_AND_DISTRICTS[0].id
+      )
+    )
+  }, [buyReq?.id])
 
   const [activePills, setActivePills] = useState<string[]>([])
   const [searchQuery, setSearchQuery] = useState('')
@@ -830,6 +891,7 @@ export function BuyerDashboard({
   }
 
   const executeSavePreferences = () => {
+    setSaveError(null)
     startTransition(async () => {
       const res = await updateBuyerPreferencesAction({
         buyRequestId: buyReq?.id,
@@ -848,14 +910,43 @@ export function BuyerDashboard({
       if (res.success) {
         setIsEditingBudget(false)
         setSavedToast(true)
+        router.refresh()
         setTimeout(() => setSavedToast(false), 4000)
+      } else {
+        setSaveError(res.error || accActionsDict.prefSaveFailed || '')
       }
     })
+  }
+
+  const executeDeleteBuyRequest = async () => {
+    setSaveError(null)
+    setIsDeletingReq(true)
+    try {
+      const res = await deleteBuyerRequestAction(buyReq?.id)
+      setDeleteReqModalOpen(false)
+      if (res.success) {
+        setReqDeletedLocally(true)
+        setActionToast(
+          res.message || accActionsDict.buyerReqCancelledSuccess || null
+        )
+        router.refresh()
+      } else {
+        setSaveError(res.error || accActionsDict.buyerReqDeleteFailed || '')
+      }
+    } finally {
+      setIsDeletingReq(false)
+    }
   }
 
   if (isBuyCycleClosed) {
     return (
       <div dir={dir} className="mx-auto max-w-[1020px] px-3 sm:px-6">
+        {actionToast && (
+          <div className="mb-4 rounded-xl border border-emerald-200 bg-[var(--brand-primary-light,#eaf8f2)] p-3 text-center text-xs font-bold text-[var(--brand-primary,#007a5a)]">
+            {actionToast}
+          </div>
+        )}
+
         <ScrollReveal>
           <PurchasedUnitsSection
             units={purchasedUnits}
@@ -907,37 +998,52 @@ export function BuyerDashboard({
 
   if (isEditingBudget) {
     return (
-      <BuyerEditPreferencesForm
-        t={t}
-        dir={dir}
-        isRtl={isRtl}
-        locale={locale}
-        currency={currency}
-        listSep={listSep}
-        bCash={bCash}
-        setBCash={setBCash}
-        bInstallment={bInstallment}
-        setBInstallment={setBInstallment}
-        bPlan={bPlan}
-        setBPlan={setBPlan}
-        bBudget={bBudget}
-        setBBudget={setBBudget}
-        bTypes={bTypes}
-        setBTypes={setBTypes}
-        bRooms={bRooms}
-        setBRooms={setBRooms}
-        bDelivery={bDelivery}
-        setBDelivery={setBDelivery}
-        bAreas={bAreas}
-        setBAreas={setBAreas}
-        localizedUnitTypes={localizedUnitTypes}
-        localizedPreferredAreasNames={localizedPreferredAreasNames}
-        confirmSaveOpen={confirmSaveOpen}
-        setConfirmSaveOpen={setConfirmSaveOpen}
-        isPending={isPending}
-        onClose={() => setIsEditingBudget(false)}
-        onExecuteSave={executeSavePreferences}
-      />
+      <>
+        {saveError && (
+          <div
+            dir={dir}
+            className="mx-auto mb-4 max-w-[1020px] px-3 sm:px-6"
+          >
+            <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-center text-xs font-bold text-red-700">
+              {saveError}
+            </div>
+          </div>
+        )}
+        <BuyerEditPreferencesForm
+          t={t}
+          dir={dir}
+          isRtl={isRtl}
+          locale={locale}
+          currency={currency}
+          listSep={listSep}
+          bCash={bCash}
+          setBCash={setBCash}
+          bInstallment={bInstallment}
+          setBInstallment={setBInstallment}
+          bPlan={bPlan}
+          setBPlan={setBPlan}
+          bBudget={bBudget}
+          setBBudget={setBBudget}
+          bTypes={bTypes}
+          setBTypes={setBTypes}
+          bRooms={bRooms}
+          setBRooms={setBRooms}
+          bDelivery={bDelivery}
+          setBDelivery={setBDelivery}
+          bAreas={bAreas}
+          setBAreas={setBAreas}
+          localizedUnitTypes={localizedUnitTypes}
+          localizedPreferredAreasNames={localizedPreferredAreasNames}
+          confirmSaveOpen={confirmSaveOpen}
+          setConfirmSaveOpen={setConfirmSaveOpen}
+          isPending={isPending}
+          onClose={() => {
+            setSaveError(null)
+            setIsEditingBudget(false)
+          }}
+          onExecuteSave={executeSavePreferences}
+        />
+      </>
     )
   }
 
@@ -946,6 +1052,12 @@ export function BuyerDashboard({
       {savedToast && (
         <div className="mb-4 rounded-xl bg-[var(--brand-primary-light,#eaf8f2)] p-3 text-center text-xs font-bold text-[var(--brand-primary,#007a5a)]">
           {t.savedToastMsg}
+        </div>
+      )}
+
+      {saveError && (
+        <div className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-center text-xs font-bold text-red-700">
+          {saveError}
         </div>
       )}
 
@@ -977,7 +1089,7 @@ export function BuyerDashboard({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
               <Link
                 href="/account/offers?role=buyer"
                 className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-emerald-200 bg-[var(--brand-primary-light,#eaf8f2)]/70 px-4 py-2 text-center shadow-2xs transition hover:border-[var(--brand-primary,#007a5a)] hover:bg-[var(--brand-primary-light,#eaf8f2)] sm:flex-none"
@@ -1002,6 +1114,18 @@ export function BuyerDashboard({
               >
                 <SlidersHorizontal className="size-3.5 text-[var(--brand-primary,#007a5a)]" />
                 <span>{t.editBudgetBtn}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSaveError(null)
+                  setDeleteReqModalOpen(true)
+                }}
+                className="inline-flex h-12 items-center justify-center gap-1.5 rounded-2xl border border-red-200/80 bg-white px-3.5 text-xs font-extrabold text-red-600 transition hover:border-red-300 hover:bg-red-50"
+              >
+                <Trash2 className="size-3.5 shrink-0" />
+                <span>{t.deleteBuyReqBtn}</span>
               </button>
             </div>
           </div>
@@ -1286,6 +1410,65 @@ export function BuyerDashboard({
           position="bottom"
         />
       </div>
+
+      <Dialog
+        open={deleteReqModalOpen}
+        onOpenChange={(open) => {
+          if (!open && !isDeletingReq) setDeleteReqModalOpen(false)
+        }}
+      >
+        <DialogContent
+          dir={dir}
+          className="w-[92vw] max-w-[400px] rounded-2xl p-5 text-start"
+        >
+          <DialogHeader className="text-start">
+            <div className="mb-2 flex items-center gap-2.5">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-600">
+                <Trash2 className="size-4" />
+              </span>
+              <DialogTitle className="text-sm font-black text-[#0a1122] sm:text-base">
+                {t.deleteBuyReqModalTitle}
+              </DialogTitle>
+            </div>
+            <DialogDescription className="text-start text-xs leading-relaxed text-slate-600">
+              {t.deleteBuyReqModalDesc}
+            </DialogDescription>
+          </DialogHeader>
+
+          {offersCount > 0 && t.deleteBuyReqActiveOffersWarn && (
+            <div className="mt-2 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11.5px] font-bold text-amber-900">
+              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
+              <span>{t.deleteBuyReqActiveOffersWarn}</span>
+            </div>
+          )}
+
+          <DialogFooter className="mt-4 flex flex-row items-center justify-end gap-2">
+            <button
+              type="button"
+              disabled={isDeletingReq}
+              onClick={() => setDeleteReqModalOpen(false)}
+              className="h-9 flex-1 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 sm:flex-none"
+            >
+              {t.cancelBtn}
+            </button>
+            <button
+              type="button"
+              disabled={isDeletingReq}
+              onClick={executeDeleteBuyRequest}
+              className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-red-600 px-4 text-xs font-extrabold text-white transition hover:bg-red-700 disabled:opacity-50 sm:flex-none"
+            >
+              {isDeletingReq ? (
+                <>
+                  <Loader2 className="size-3.5 animate-spin" />
+                  <span>{t.deletingBtn}</span>
+                </>
+              ) : (
+                <span>{t.deleteBuyReqConfirmBtn}</span>
+              )}
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

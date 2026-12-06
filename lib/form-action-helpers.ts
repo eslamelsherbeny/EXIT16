@@ -21,8 +21,9 @@ import enDict from '@/dictionaries/en.json'
 import ruDict from '@/dictionaries/ru.json'
 import kaDict from '@/dictionaries/ka.json'
 
-export const DEFAULT_SITE_URL =
+export const DEFAULT_SITE_URL = (
   process.env.NEXT_PUBLIC_SITE_URL || 'https://dualdealz.com'
+).replace(/\/+$/, '')
 export const ACTIVE_COUNTRY_CODE = 'GE'
 export const ACTIVE_CURRENCY_CODE = 'USD'
 
@@ -317,7 +318,6 @@ export async function upsertUserVerificationMeta(
     }
   } catch {}
 
-  // عدم مسح otp_code هنا للحفاظ على علامة PHONE_OK عند توثيق البريد
   if (updates.emailVerified !== undefined) {
     try {
       await supabase
@@ -445,9 +445,9 @@ export function formatPrimaryPhone(rawPhone: string) {
 export function generateOrderRef(id?: string) {
   if (id) {
     const clean = id.replace(/[^a-zA-Z0-9]/g, '').toUpperCase()
-    if (clean.length >= 6) return `AE-${clean.slice(0, 6)}`
+    if (clean.length >= 6) return `DD-${clean.slice(0, 6)}`
   }
-  return `AE-${randomBytes(3).toString('hex').toUpperCase()}`
+  return `DD-${randomBytes(3).toString('hex').toUpperCase()}`
 }
 
 export function createMagicToken(
@@ -493,7 +493,6 @@ export function verifyPassword(password: string, stored: string | null) {
       return false
     }
 
-    // دعم القيم المشفرة بـ SHA-256 القديمة فقط بدون مقارنة نصية مباشرة
     if (LEGACY_SHA256_REGEX.test(cleanStored)) {
       const expectedLower = cleanStored.toLowerCase()
       for (const candidate of candidates) {

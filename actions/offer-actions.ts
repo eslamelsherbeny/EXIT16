@@ -62,6 +62,15 @@ const UUID_REGEX =
 const SAFE_EMAIL_REGEX = /^[^\s@%*]+@[^\s@%*]+\.[^\s@%*]+$/
 const ALLOWED_READINESS = new Set(['48h', '1_week', '2_weeks'])
 const ALLOWED_PAYMENT_METHODS = new Set(['bank_check', 'bank_transfer'])
+const CLOSED_BUY_STATUSES = new Set([
+  'closed',
+  'archived',
+  'completed',
+  'sold',
+  'purchased',
+  'cancelled',
+  'deleted',
+])
 const UNAVAILABLE_UNIT_STATUSES = new Set([
   'sold',
   'deleted_by_seller',
@@ -97,6 +106,21 @@ function cleanPlainInput(val: unknown, maxLen = 180): string {
     .replace(/[<>]/g, '')
     .trim()
     .slice(0, maxLen)
+}
+
+function isLegacyPureUnitInquiry(lead: any): boolean {
+  const areasList = Array.isArray(lead?.preferred_areas)
+    ? lead.preferred_areas.filter(Boolean)
+    : lead?.preferred_areas
+      ? [String(lead.preferred_areas)]
+      : []
+  const areasRaw = areasList.join(', ')
+  const planRaw = String(lead?.payment_plan || '')
+  return (
+    areasRaw.includes('🎯') ||
+    areasRaw.includes('U-') ||
+    planRaw.includes('مهتم بوحدة')
+  )
 }
 
 function isAdvanceableToMatched(status?: string | null): boolean {
@@ -287,12 +311,9 @@ export async function getAccountOffersDataAction() {
 
   const activeBuyerReq =
     myBuys.find((b) => {
-      const st = String((b as any).status || '').toLowerCase()
-      if (st === 'closed' || st === 'archived') return false
-      const areasStr = Array.isArray(b.preferred_areas)
-        ? b.preferred_areas.join(' ')
-        : String(b.preferred_areas || '')
-      return !areasStr.includes('🎯')
+      const st = String((b as any).status || '').trim().toLowerCase()
+      if (CLOSED_BUY_STATUSES.has(st)) return false
+      return !isLegacyPureUnitInquiry(b)
     }) || null
 
   const smartRecommendations: Array<{
@@ -574,6 +595,7 @@ export async function submitBuyerOfferAction(payload: {
         .select('id, status, diff_reasons')
         .eq('property_id', unit.id)
         .eq('buyer_user_id', sessionId)
+        .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle()
       existingOfferRow = existingOffer
@@ -601,13 +623,26 @@ export async function submitBuyerOfferAction(payload: {
     }
 
     if (sessionId && !existingOfferRow && !isUnitCurrentlyInClosing) {
-      const { data: myActiveOffers } = await supabase
+      const { data: myRawActiveOffers } = await supabase
         .from('property_offers')
-        .select('id, status')
+        .select('id, status, diff_reasons')
         .eq('buyer_user_id', sessionId)
-        .in('status', ['pending_admin', 'pending_seller', 'counter_offered'])
+        .in('status', [
+          'pending_admin',
+          'pending_seller',
+          'counter_offered',
+          'recommended',
+        ])
 
-      if ((myActiveOffers || []).length >= MAX_ACTIVE_BUYER_OFFERS) {
+      const activeOfferCount = (myRawActiveOffers || [])
+        .map(normalizeOfferRecord)
+        .filter((o) =>
+          ['pending_admin', 'pending_seller', 'counter_offered'].includes(
+            o.status
+          )
+        ).length
+
+      if (activeOfferCount >= MAX_ACTIVE_BUYER_OFFERS) {
         return {
           success: false,
           error: oDict.errMaxActiveOffersReached,
@@ -735,11 +770,14 @@ export async function submitBuyerOfferAction(payload: {
         .from('buy_requests')
         .select('*')
         .eq('user_id', sessionId)
-        .neq('status', 'closed')
-        .neq('status', 'archived')
         .order('created_at', { ascending: false })
-        .limit(1)
-      activeLead = existingLeads?.[0] || null
+        .limit(10)
+
+      activeLead =
+        (existingLeads || []).find((l: any) => {
+          const st = String(l.status || 'new').trim().toLowerCase()
+          return !CLOSED_BUY_STATUSES.has(st) && !isLegacyPureUnitInquiry(l)
+        }) || null
     }
 
     if (!activeLead && buyerPhoneFinal) {
@@ -874,13 +912,14 @@ export async function submitBuyerOfferAction(payload: {
 
     const offerRef = makeOfferRefCode(savedOfferId)
     const projectTitle = sanitizeGeorgiaProjectTitle(unit.project_name)
+    const offerTypeLabel = isUnitCurrentlyInClosing
+      ? oDict.guestOfferTypeWaitlist
+      : oDict.guestOfferTypePurchase
+    const amountFormatted = `$${finalOfferedCash.toLocaleString('en-US')}`
+    const resolvedBuyerEmail = buyerUser?.email || cleanGuestEmail || ''
 
     if (accountCreatedNow && cleanGuestEmail && setupPasswordToken) {
       const setPassUrl = `${DEFAULT_SITE_URL}/set-password?token_hash=${encodeURIComponent(setupPasswordToken)}&next=${encodeURIComponent('/account/offers?role=buyer')}`
-      const offerTypeLabel = isUnitCurrentlyInClosing
-        ? oDict.guestOfferTypeWaitlist
-        : oDict.guestOfferTypePurchase
-      const amountFormatted = `$${finalOfferedCash.toLocaleString('en-US')}`
 
       sendOfferTransactionalEmail({
         to: cleanGuestEmail,
@@ -905,6 +944,29 @@ export async function submitBuyerOfferAction(payload: {
         ctaText: oDict.guestOfferEmailCta,
         ctaUrl: setPassUrl,
       }).catch(() => {})
+    } else if (resolvedBuyerEmail) {
+      sendOfferTransactionalEmail({
+        to: resolvedBuyerEmail,
+        dir,
+        subject: formatTpl(oDict.buyerOfferConfirmEmailSubject, {
+          ref: offerRef,
+          project: projectTitle,
+        }),
+        heading: formatTpl(oDict.buyerOfferConfirmEmailHeading, {
+          name: buyerNameFinal,
+        }),
+        bodyLines: [
+          formatTpl(oDict.buyerOfferConfirmEmailLine1, {
+            offerType: offerTypeLabel,
+            amount: amountFormatted,
+            project: projectTitle,
+            ref: offerRef,
+          }),
+          oDict.buyerOfferConfirmEmailLine2,
+        ],
+        ctaText: oDict.buyerOfferConfirmEmailCta,
+        ctaUrl: `${DEFAULT_SITE_URL}/account/offers?role=buyer&offerId=${savedOfferId}`,
+      }).catch(() => {})
     }
 
     const notifsToInsert: any[] = [
@@ -914,7 +976,7 @@ export async function submitBuyerOfferAction(payload: {
         title: isUnitCurrentlyInClosing
           ? `⏳ ${oDict.waitlistAdminNotifTitle} (${offerRef}): ${projectTitle}`
           : `🎯 ${oDict.adminNewOfferNotifTitle} (${offerRef}): ${projectTitle}`,
-        message: `${buyerNameFinal} (${buyerPhoneFinal}) — $${finalOfferedCash.toLocaleString('en-US')}`,
+        message: `${buyerNameFinal} (${buyerPhoneFinal}) — ${amountFormatted}`,
         type: 'lead',
         link: isUnitCurrentlyInClosing
           ? `/admin/deals?offerId=${savedOfferId}`
@@ -922,6 +984,20 @@ export async function submitBuyerOfferAction(payload: {
         is_read: false,
       },
     ]
+
+    if (sessionId) {
+      notifsToInsert.push({
+        user_id: sessionId,
+        role: 'client',
+        title: isUnitCurrentlyInClosing
+          ? `⏳ ${oDict.waitlistSubmittedSuccess}`
+          : `✅ ${oDict.offerSubmittedSuccess}`,
+        message: `${projectTitle} (${offerRef}) — ${amountFormatted}`,
+        type: 'new_offer',
+        link: `/account/offers?role=buyer&offerId=${savedOfferId}`,
+        is_read: false,
+      })
+    }
 
     if (initialOfferStatus === 'pending_seller' && unit.user_id) {
       if (cleanUnitStatus === 'active') {
@@ -948,7 +1024,7 @@ export async function submitBuyerOfferAction(payload: {
         user_id: unit.user_id,
         role: 'client',
         title: `💰 ${sellerI18n.oDict.sellerNewOfferNotifTitle} (${projectTitle})`,
-        message: `$${finalOfferedCash.toLocaleString('en-US')}`,
+        message: amountFormatted,
         type: 'new_offer',
         link: `/account/offers?role=seller&unitId=${unit.id}&offerId=${savedOfferId}`,
         is_read: false,
@@ -1185,7 +1261,7 @@ export async function manageBuyerOwnOfferAction(payload: {
         ])
       )
 
-      let { error } = await supabase
+      const { error } = await supabase
         .from('property_offers')
         .update({
           offered_cash: nextCash,
@@ -1260,7 +1336,6 @@ export async function respondToOfferBySellerAction(payload: {
 
     const normalizedCurrent = normalizeOfferRecord(offer)
 
-    // منع البائع من إلغاء صفقة مقبولة بالفعل بدون تدخل الإدارة
     if (normalizedCurrent.status === 'accepted') {
       return {
         success: false,
@@ -1531,7 +1606,11 @@ export async function respondToCounterOfferByBuyerAction(payload: {
       .maybeSingle()
 
     const unitSt = String(unit?.status || '').trim().toLowerCase()
-    if (!unit || unitSt === 'transferring' || UNAVAILABLE_UNIT_STATUSES.has(unitSt)) {
+    if (
+      !unit ||
+      unitSt === 'transferring' ||
+      UNAVAILABLE_UNIT_STATUSES.has(unitSt)
+    ) {
       return { success: false, error: oDict.errUnitAlreadyLocked }
     }
 
@@ -1909,7 +1988,6 @@ export async function adminManageOfferLifecycleAction(payload: {
         return { success: false, error: oDict.errUnitAlreadyLocked }
       }
 
-      // منع قبول عرضين لنفس الوحدة في وقت واحد
       const { data: otherAccepted } = await supabase
         .from('property_offers')
         .select('id')
@@ -2115,12 +2193,15 @@ export async function adminManageOfferLifecycleAction(payload: {
           .from('buy_requests')
           .update({ status: 'closed' })
           .eq('id', offer.lead_id)
-      } else if (offer.buyer_user_id) {
+      }
+
+      if (offer.buyer_user_id) {
         await supabase
           .from('buy_requests')
           .update({ status: 'closed' })
           .eq('user_id', offer.buyer_user_id)
           .neq('status', 'closed')
+          .neq('status', 'archived')
       }
 
       await purgeBuyerOtherOffersOnSale(supabase, offer)
@@ -2296,7 +2377,7 @@ export async function adminSendRecommendationAction(payload: {
     if (!unit || !lead) return { success: false, error: oDict.errUnitNotFound }
 
     const leadSt = String(lead.status || '').trim().toLowerCase()
-    if (leadSt === 'closed' || leadSt === 'archived') {
+    if (CLOSED_BUY_STATUSES.has(leadSt)) {
       return {
         success: false,
         error: oDict.errClosedLeadAction || oDict.errSubmitFailed,
@@ -2531,7 +2612,7 @@ export async function adminCreateOfficialOfferAction(payload: {
     if (!unit || !lead) return { success: false, error: oDict.errUnitNotFound }
 
     const leadSt = String(lead.status || '').trim().toLowerCase()
-    if (leadSt === 'closed' || leadSt === 'archived') {
+    if (CLOSED_BUY_STATUSES.has(leadSt)) {
       return {
         success: false,
         error: oDict.errClosedLeadAction || oDict.errSubmitFailed,

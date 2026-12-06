@@ -152,7 +152,7 @@ export default function SettingsClient({
   flittMode?: "live" | "sandbox" | "missing"
 }) {
   const router = useRouter()
-  const { t: dict, locale, dir } = useTranslation()
+  const { t: dict, dir } = useTranslation()
   const t = dict.admin.settings as Record<string, any>
 
   const [activeTab, setActiveTab] = useState<"general" | "system">(initialTab)
@@ -243,44 +243,7 @@ export default function SettingsClient({
     Math.round(previewTier100 / (parsedSuperVip * 0.7))
   )
 
-  // عناوين وأوصاف مستقلة لكل سيكشن لتوضيح الفصل بين التواصل والعمولات والأسعار
-  const contactSectionTitle =
-    locale === "ar"
-      ? "بيانات المنصة والتواصل"
-      : locale === "ru"
-        ? "Данные платформы и контакты"
-        : locale === "ka"
-          ? "პლატფორმის და საკონტაქტო მონაცემები"
-          : "Platform & Contact Info"
-
-  const contactSectionDesc =
-    locale === "ar"
-      ? "اسم المنصة وبيانات الدعم الظاهرة للعملاء في الفوتر وصفحة التواصل"
-      : locale === "ru"
-        ? "Название и контакты поддержки в футере и на странице контактов"
-        : locale === "ka"
-          ? "პლატფორმის სახელი და მხარდაჭერის კონტაქტები საიტზე"
-          : "Platform name and support contacts displayed in footer and contact page"
-
-  const financialSectionDesc =
-    locale === "ar"
-      ? "تُطبق هذه النسب تلقائياً في حاسبة الخروج وصفحات العروض والصفقات"
-      : locale === "ru"
-        ? "Автоматически применяются в калькуляторе, офферах и сделках"
-        : locale === "ka"
-          ? "ავტომატურად გამოიყენება კალკულატორსა და გარიგებებში"
-          : "Applied automatically across the exit calculator, offers, and deals"
-
   const promoCardTitle = String(t.promoPricesTitle || "").replace(/:\s*$/, "")
-
-  const saveBarHint =
-    locale === "ar"
-      ? "تُطبّق التعديلات فوراً على جميع صفحات المنصة بعد تأكيد الحفظ"
-      : locale === "ru"
-        ? "Изменения применяются ко всей платформе сразу после подтверждения"
-        : locale === "ka"
-          ? "ცვლილებები დადასტურებისთანავე აისახება მთელ პლატფორმაზე"
-          : "Changes apply across the entire platform immediately after confirmation"
 
   async function handleSyncGeorgiaMapPois() {
     setSyncingMap(true)
@@ -697,7 +660,6 @@ export default function SettingsClient({
 
   return (
     <div dir={dir} className="text-start">
-      {/* الهيدر الرئيسي */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs">
         <div>
           <p className="text-[11px] font-extrabold text-[#007a5a]">
@@ -767,19 +729,17 @@ export default function SettingsClient({
       {activeTab === "general" && (
         <form onSubmit={handleSettingsSubmit} className="space-y-4 pb-6">
           <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-            {/* العمود الأول: بيانات المنصة والتواصل + السوشيال ميديا + التتبع و SEO */}
             <div className="space-y-4">
-              {/* 1. بيانات المنصة والتواصل */}
               <Card className="rounded-2xl border-slate-200/90 bg-white shadow-2xs">
                 <CardHeader className="border-b border-slate-100 px-5 py-3.5">
                   <CardTitle className="flex items-center gap-2 text-sm font-extrabold text-[#0f1d40]">
                     <span className="flex size-7 items-center justify-center rounded-lg bg-[#eaf8f2] text-[#007a5a]">
                       <Smartphone className="size-4" />
                     </span>
-                    <span>{contactSectionTitle}</span>
+                    <span>{t.contactSectionTitle}</span>
                   </CardTitle>
                   <CardDescription className="text-[11px]">
-                    {contactSectionDesc}
+                    {t.contactSectionDesc}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3 p-5 text-xs">
@@ -823,7 +783,6 @@ export default function SettingsClient({
                 </CardContent>
               </Card>
 
-              {/* 2. روابط السوشيال ميديا */}
               <Card className="rounded-2xl border-slate-200/90 bg-white shadow-2xs">
                 <CardHeader className="border-b border-slate-100 px-5 py-3.5">
                   <CardTitle className="flex items-center gap-2 text-sm font-extrabold text-[#0f1d40]">
@@ -933,7 +892,6 @@ export default function SettingsClient({
                 </CardContent>
               </Card>
 
-              {/* 3. أدوات التتبع و SEO */}
               <Card className="rounded-2xl border-blue-200/80 bg-white shadow-2xs">
                 <CardHeader className="border-b border-slate-100 px-5 py-3.5">
                   <CardTitle className="flex items-center gap-2 text-sm font-extrabold text-[#0f1d40]">
@@ -1003,9 +961,7 @@ export default function SettingsClient({
               </Card>
             </div>
 
-            {/* العمود الثاني: النسب المالية + أسعار باقات الإعلانات + حالة تشغيل الموقع */}
             <div className="space-y-4">
-              {/* 4. سيكشن مستقل: نسب العمولة وخصم المطور */}
               <Card className="rounded-2xl border-emerald-200/80 bg-white shadow-2xs">
                 <CardHeader className="border-b border-emerald-100/80 bg-[#eaf8f2]/40 px-5 py-3.5">
                   <CardTitle className="flex items-center gap-2 text-sm font-extrabold text-[#0f1d40]">
@@ -1015,7 +971,7 @@ export default function SettingsClient({
                     <span>{t.financialRatesTitle}</span>
                   </CardTitle>
                   <CardDescription className="text-[11px]">
-                    {financialSectionDesc}
+                    {t.financialSectionDesc}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3 p-5 text-xs">
@@ -1076,7 +1032,6 @@ export default function SettingsClient({
                 </CardContent>
               </Card>
 
-              {/* 5. سيكشن مستقل: أسعار باقات تمييز الوحدات (VIP) */}
               <Card className="rounded-2xl border-amber-200/90 bg-white shadow-2xs">
                 <CardHeader className="border-b border-amber-100 bg-amber-50/55 px-5 py-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1188,7 +1143,6 @@ export default function SettingsClient({
                 </CardContent>
               </Card>
 
-              {/* 6. حالة تشغيل الموقع والتحكم */}
               <Card className="rounded-2xl border-slate-200/90 bg-white shadow-2xs">
                 <CardHeader className="border-b border-slate-100 px-5 py-3.5">
                   <CardTitle className="flex items-center gap-2 text-sm font-extrabold text-[#0f1d40]">
@@ -1284,10 +1238,9 @@ export default function SettingsClient({
             </div>
           </div>
 
-          {/* شريط حفظ ثابت في نهاية الصفحة (غير عائم فوق الحقول) */}
           <div className="flex flex-col items-stretch justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white px-5 py-4 shadow-2xs sm:flex-row sm:items-center">
             <p className="text-[11.5px] font-semibold text-slate-500">
-              {saveBarHint}
+              {t.saveBarHint}
             </p>
             <Button
               type="submit"

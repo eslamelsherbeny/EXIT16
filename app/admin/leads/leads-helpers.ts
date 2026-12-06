@@ -6,6 +6,16 @@ export const PENDING_ADMIN_TAG = "__PENDING_ADMIN_VERIFICATION__"
 export const PRIORITY_RETURNED_TAG = "__PRIORITY_FROM_BACKUP__"
 export const BUYER_PAUSED_FOR_DEAL_TAG = "__BUYER_PAUSED_FOR_DEAL__"
 
+const CLOSED_LEAD_STATUSES = new Set([
+  "closed",
+  "archived",
+  "completed",
+  "sold",
+  "purchased",
+  "cancelled",
+  "deleted",
+])
+
 export type BuyerLead = {
   id: string
   user_id?: string | null
@@ -25,6 +35,7 @@ export type BuyerLead = {
   currency_code?: string | null
   status?: string | null
   created_at: string
+  updated_at?: string | null
 }
 
 export type LinkedUnitSummary = {
@@ -114,9 +125,49 @@ export function normalizeOfferStatus(rawOffer: any): string {
   return rawOffer?.status || "pending_seller"
 }
 
+export function isLeadUpdated(
+  lead: BuyerLead,
+  leadUpdatedMap?: Record<string, string>
+): { updated: boolean; updatedAt: string | null } {
+  const mappedAt = leadUpdatedMap?.[lead.id] || null
+  if (mappedAt) {
+    return { updated: true, updatedAt: mappedAt }
+  }
+  if (lead.updated_at && lead.created_at) {
+    const updTs = new Date(lead.updated_at).getTime()
+    const crTs = new Date(lead.created_at).getTime()
+    if (Number.isFinite(updTs) && Number.isFinite(crTs) && updTs - crTs > 60_000) {
+      return { updated: true, updatedAt: lead.updated_at }
+    }
+  }
+  return { updated: false, updatedAt: null }
+}
+
 export function isOfferOwnedByLead(offer: any, lead: BuyerLead): boolean {
   if (!offer || !lead) return false
-  if (String(offer.lead_id || "") === String(lead.id)) return true
+
+  // 1. إذا كان العرض مربوطاً صراحةً بطلب شراء محدد (lead_id)، يطابق ذلك الطلب حصراً
+  //    لمنع تداخل صفقة قديمة مباعة في دورة سابقة مع طلب شراء جديد لنفس العميل
+  if (offer.lead_id) {
+    return String(offer.lead_id) === String(lead.id)
+  }
+
+  // 2. مسار احتياطي فقط للعروض القديمة التي ليس لها lead_id
+  const leadSt = String(lead.status || "new").trim().toLowerCase()
+  if (CLOSED_LEAD_STATUSES.has(leadSt) && offer.status !== "accepted") {
+    return false
+  }
+
+  const leadTs = new Date(lead.created_at || 0).getTime()
+  const offerTs = new Date(offer.created_at || 0).getTime()
+  if (
+    Number.isFinite(leadTs) &&
+    Number.isFinite(offerTs) &&
+    offerTs < leadTs - 10 * 60 * 1000
+  ) {
+    return false
+  }
+
   if (
     lead.user_id &&
     offer.buyer_user_id &&

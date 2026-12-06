@@ -133,13 +133,6 @@ export function isLeadUpdated(
   if (mappedAt) {
     return { updated: true, updatedAt: mappedAt }
   }
-  if (lead.updated_at && lead.created_at) {
-    const updTs = new Date(lead.updated_at).getTime()
-    const crTs = new Date(lead.created_at).getTime()
-    if (Number.isFinite(updTs) && Number.isFinite(crTs) && updTs - crTs > 60_000) {
-      return { updated: true, updatedAt: lead.updated_at }
-    }
-  }
   return { updated: false, updatedAt: null }
 }
 

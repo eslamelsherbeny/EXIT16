@@ -1782,11 +1782,11 @@ export async function deleteBuyerRequestAction(buyRequestId?: string) {
       return { success: true, message: msg.buyerReqCancelledSuccess }
     }
 
-    // منع الحذف إذا كان لدى المشتري صفقة مقبولة قيد التنازل على وحدة غير مباعة
+    // فحص الصفقات الجارية سواء مربوطة بـ buyer_user_id أو بـ lead_id (لتغطية الصفقات الهاتفية)
     const { data: acceptedOffers } = await supabase
       .from('property_offers')
       .select('id, property_id')
-      .eq('buyer_user_id', user.id)
+      .or(`buyer_user_id.eq.${user.id},lead_id.eq.${targetLead.id}`)
       .eq('status', 'accepted')
 
     if (acceptedOffers && acceptedOffers.length > 0) {
@@ -1812,11 +1812,11 @@ export async function deleteBuyerRequestAction(buyRequestId?: string) {
 
     const nowIso = new Date().toISOString()
 
-    // إغلاق وإخفاء أي عروض معلّقة غير مقبولة مرتبطة بالمشتري وإعادة الوحدات المتأثرة إلى active
+    // جلب كل العروض المفتوحة المرتبطة بالمشتري أو بهذا الطلب
     const { data: openBuyerOffers } = await supabase
       .from('property_offers')
-      .select('id, property_id, status, diff_reasons')
-      .eq('buyer_user_id', user.id)
+      .select('id, property_id, status, initiated_by, diff_reasons')
+      .or(`buyer_user_id.eq.${user.id},lead_id.eq.${targetLead.id}`)
       .in('status', [
         'pending_admin',
         'pending_seller',
@@ -1825,22 +1825,36 @@ export async function deleteBuyerRequestAction(buyRequestId?: string) {
         'recommended',
       ])
 
-    const offersToClose = (openBuyerOffers || []).filter((o: any) => {
-      if (o.status !== 'recommended') return true
-      return (
-        Array.isArray(o.diff_reasons) &&
-        o.diff_reasons.includes(PENDING_ADMIN_TAG)
-      )
-    })
-
     const affectedPropertyIds = new Set<string>()
-    for (const o of offersToClose) {
+    const cleanDeleteIds: string[] = []
+
+    for (const o of openBuyerOffers || []) {
+      const diffs = Array.isArray(o.diff_reasons) ? o.diff_reasons : []
+      const isCompatPendingAdmin =
+        o.status === 'recommended' &&
+        (o.initiated_by === 'buyer' || diffs.includes(PENDING_ADMIN_TAG))
+
+      // الترشيحات المحضة من الأدمن نحذفها مع إغلاق الطلب
+      if (o.status === 'recommended' && !isCompatPendingAdmin) {
+        cleanDeleteIds.push(String(o.id))
+        continue
+      }
+
+      // العروض التي لم تصل للمالك بعد (pending_admin / unit_locked) نحذفها نظيفاً حتى لا تمنع المشتري من إعادة التقديم مستقبلاً
+      if (
+        o.status === 'pending_admin' ||
+        o.status === 'unit_locked' ||
+        isCompatPendingAdmin
+      ) {
+        cleanDeleteIds.push(String(o.id))
+        continue
+      }
+
+      // العروض التي وصلت للمالك بالفعل (pending_seller / counter_offered) تُغلق وتُخفى وتعيد حالة الوحدة إلى active إن لم تتبقَ عروض أخرى
       if (o.property_id) affectedPropertyIds.add(String(o.property_id))
       const nextDiffs = Array.from(
         new Set([
-          ...(Array.isArray(o.diff_reasons)
-            ? o.diff_reasons.filter((d: string) => d !== PENDING_ADMIN_TAG)
-            : []),
+          ...diffs.filter((d: string) => d !== PENDING_ADMIN_TAG),
           BUYER_HIDDEN_TAG,
         ])
       )
@@ -1852,6 +1866,22 @@ export async function deleteBuyerRequestAction(buyRequestId?: string) {
           updated_at: nowIso,
         })
         .eq('id', o.id)
+    }
+
+    if (cleanDeleteIds.length > 0) {
+      await supabase
+        .from('property_offers')
+        .delete()
+        .in('id', cleanDeleteIds)
+
+      for (const oId of cleanDeleteIds) {
+        try {
+          await supabase
+            .from('notifications')
+            .delete()
+            .ilike('link', `%offerId=${oId}%`)
+        } catch {}
+      }
     }
 
     for (const propId of affectedPropertyIds) {
@@ -1871,7 +1901,6 @@ export async function deleteBuyerRequestAction(buyRequestId?: string) {
       }
     }
 
-    // أرشفة طلب الشراء (وأي نسخ نشطة مكررة لنفس المستخدم) للحفاظ على سجل الأدمن
     const { error: archErr } = await supabase
       .from('buy_requests')
       .update({ status: 'archived' })

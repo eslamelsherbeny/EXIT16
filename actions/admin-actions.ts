@@ -101,6 +101,86 @@ function resolveRawOfferStatus(offer: any): string {
   return String(offer?.status || "")
 }
 
+async function getCycleOffersForLead(
+  supabase: any,
+  lead: { id: string; user_id?: string | null; created_at?: string | null }
+) {
+  let offerQuery = supabase
+    .from("property_offers")
+    .select("id, property_id, lead_id, status, initiated_by, diff_reasons, created_at")
+
+  if (lead.user_id) {
+    offerQuery = offerQuery.or(
+      `lead_id.eq.${lead.id},buyer_user_id.eq.${lead.user_id}`
+    )
+  } else {
+    offerQuery = offerQuery.eq("lead_id", lead.id)
+  }
+
+  const { data: rawOffers } = await offerQuery
+  const leadTs = new Date(lead.created_at || 0).getTime()
+
+  const cycleOffers = (rawOffers || []).filter((o: any) => {
+    if (o.lead_id) {
+      return String(o.lead_id) === String(lead.id)
+    }
+    const offerTs = new Date(o.created_at || 0).getTime()
+    if (
+      Number.isFinite(leadTs) &&
+      Number.isFinite(offerTs) &&
+      offerTs < leadTs - 10 * 60 * 1000
+    ) {
+      return false
+    }
+    return true
+  })
+
+  const acceptedOffers = cycleOffers.filter(
+    (o: any) => resolveRawOfferStatus(o) === "accepted"
+  )
+
+  let openAcceptedOffers: any[] = []
+  let soldAcceptedOffers: any[] = []
+
+  if (acceptedOffers.length > 0) {
+    const propIds = Array.from(
+      new Set(acceptedOffers.map((o: any) => o.property_id).filter(Boolean))
+    )
+    const { data: propRows } = await supabase
+      .from("sell_requests")
+      .select("id, status")
+      .in("id", propIds)
+
+    const statusByProp = new Map(
+      (propRows || []).map((p: any) => [
+        String(p.id),
+        String(p.status || "").trim().toLowerCase(),
+      ])
+    )
+
+    for (const o of acceptedOffers) {
+      if (statusByProp.get(String(o.property_id)) === "sold") {
+        soldAcceptedOffers.push(o)
+      } else {
+        openAcceptedOffers.push(o)
+      }
+    }
+  }
+
+  const activePendingOffers = cycleOffers.filter((o: any) =>
+    ["pending_admin", "pending_seller", "counter_offered"].includes(
+      resolveRawOfferStatus(o)
+    )
+  )
+
+  return {
+    cycleOffers,
+    openAcceptedOffers,
+    soldAcceptedOffers,
+    activePendingOffers,
+  }
+}
+
 export async function getPublicSiteRuntimeConfigAction(): Promise<{
   siteSettings: GlobalSiteSettings
   isStaff: boolean
@@ -209,7 +289,7 @@ export async function updateBuyerLeadStatusAction(
 
     const { data: lead } = await supabase
       .from("buy_requests")
-      .select("id, user_id, email, name, status")
+      .select("id, user_id, email, name, status, created_at")
       .eq("id", leadId)
       .maybeSingle()
 
@@ -226,45 +306,30 @@ export async function updateBuyerLeadStatusAction(
       }
     }
 
-    if (
-      cleanStatus === "new" ||
-      cleanStatus === "contacted" ||
-      cleanStatus === "archived"
-    ) {
-      let offerQuery = supabase
-        .from("property_offers")
-        .select("id, status, initiated_by, diff_reasons")
+    const { openAcceptedOffers, soldAcceptedOffers, activePendingOffers } =
+      await getCycleOffersForLead(supabase, lead)
 
-      if (lead.user_id) {
-        offerQuery = offerQuery.or(
-          `lead_id.eq.${lead.id},buyer_user_id.eq.${lead.user_id}`
-        )
-      } else {
-        offerQuery = offerQuery.eq("lead_id", lead.id)
+    if (soldAcceptedOffers.length > 0) {
+      return {
+        success: false,
+        error: msg.leadClosedLocked,
       }
+    }
 
-      const { data: leadOffers } = await offerQuery
-      const normalizedStatuses = (leadOffers || []).map(resolveRawOfferStatus)
-
-      if (normalizedStatuses.includes("accepted")) {
-        return {
-          success: false,
-          error: msg.leadHasActiveDealBlocked,
-        }
+    if (openAcceptedOffers.length > 0) {
+      return {
+        success: false,
+        error: msg.leadHasActiveDealBlocked,
       }
+    }
 
-      const activeOffersCount = normalizedStatuses.filter((st) =>
-        ["pending_admin", "pending_seller", "counter_offered"].includes(st)
-      ).length
-
-      if (activeOffersCount > 0) {
-        return {
-          success: false,
-          error: String(msg.leadHasActiveOffersBlocked || "").replace(
-            "{count}",
-            String(activeOffersCount)
-          ),
-        }
+    if (activePendingOffers.length > 0) {
+      return {
+        success: false,
+        error: String(msg.leadHasActiveOffersBlocked || "").replace(
+          "{count}",
+          String(activePendingOffers.length)
+        ),
       }
     }
 
@@ -325,9 +390,80 @@ export async function deleteBuyerLeadAction(leadId: string) {
       return { success: false, error: msg.deleteLeadFailed }
     }
 
-    try {
-      await supabase.from("property_offers").delete().eq("lead_id", leadId)
-    } catch {}
+    const { data: lead } = await supabase
+      .from("buy_requests")
+      .select("id, user_id, created_at")
+      .eq("id", leadId)
+      .maybeSingle()
+
+    if (!lead) {
+      return { success: true }
+    }
+
+    const { openAcceptedOffers, soldAcceptedOffers } =
+      await getCycleOffersForLead(supabase, lead)
+
+    if (openAcceptedOffers.length > 0) {
+      return {
+        success: false,
+        error: msg.leadHasActiveDealBlocked,
+      }
+    }
+
+    // الحفاظ على سجل الصفقات المباعة التاريخية عبر فك ربط lead_id فقط
+    if (soldAcceptedOffers.length > 0) {
+      await supabase
+        .from("property_offers")
+        .update({ lead_id: null })
+        .in(
+          "id",
+          soldAcceptedOffers.map((o: any) => o.id)
+        )
+    }
+
+    const { data: linkedOffersToDelete } = await supabase
+      .from("property_offers")
+      .select("id, property_id")
+      .eq("lead_id", leadId)
+
+    const affectedPropIds = Array.from(
+      new Set(
+        (linkedOffersToDelete || [])
+          .map((o: any) => String(o.property_id || ""))
+          .filter(Boolean)
+      )
+    )
+
+    if (linkedOffersToDelete && linkedOffersToDelete.length > 0) {
+      const offerIds = linkedOffersToDelete.map((o: any) => String(o.id))
+      await supabase.from("property_offers").delete().in("id", offerIds)
+
+      for (const oId of offerIds) {
+        try {
+          await supabase
+            .from("notifications")
+            .delete()
+            .ilike("link", `%offerId=${oId}%`)
+        } catch {}
+      }
+
+      for (const propId of affectedPropIds) {
+        const { data: rem } = await supabase
+          .from("property_offers")
+          .select("id")
+          .eq("property_id", propId)
+          .in("status", ["pending_seller", "counter_offered", "accepted"])
+          .limit(1)
+
+        if (!rem || rem.length === 0) {
+          await supabase
+            .from("sell_requests")
+            .update({ status: "active" })
+            .eq("id", propId)
+            .eq("status", "offer_received")
+        }
+      }
+    }
 
     const { error } = await supabase
       .from("buy_requests")
@@ -919,7 +1055,6 @@ export async function saveSiteSettingsAction(formData: FormData) {
   }
 }
 
-// دوال الوحدات والإعلانات (مفصولة في lib/admin-property-service.ts)
 export async function updatePropertyStatusAction(
   propertyId: string,
   status: string,

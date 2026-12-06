@@ -143,7 +143,9 @@ function getOffersI18nForLocale(targetLocale?: string | null) {
   const { dict, locale, dir } = getI18nForLocale(targetLocale)
   const oDict = ((dict.accountPages as Record<string, any>)?.offers ||
     {}) as Record<string, string>
-  return { oDict, dict, locale, dir }
+  const aDict = ((dict.serverActions as Record<string, any>)?.admin ||
+    {}) as Record<string, string>
+  return { oDict, aDict, dict, locale, dir }
 }
 
 export async function getAccountOffersDataAction() {
@@ -348,8 +350,8 @@ export async function getAccountOffersDataAction() {
         o.status === 'recommended' &&
         !myUnitIds.has(String(o.property_id)) &&
         !lockedByAcceptedOfferUnitIds.has(String(o.property_id)) &&
-        (String(o.buyer_user_id || '') === String(profile.id) ||
-          (o.lead_id && myLeadIds.has(String(o.lead_id))))
+        (String(o.lead_id || '') === String(activeBuyerReq.id) ||
+          (!o.lead_id && String(o.buyer_user_id || '') === String(profile.id)))
     )
     const adminRecMap = new Map(
       adminRecOffers.map((o) => [String(o.property_id), String(o.id)])
@@ -625,7 +627,7 @@ export async function submitBuyerOfferAction(payload: {
     if (sessionId && !existingOfferRow && !isUnitCurrentlyInClosing) {
       const { data: myRawActiveOffers } = await supabase
         .from('property_offers')
-        .select('id, status, diff_reasons')
+        .select('id, status, initiated_by, diff_reasons')
         .eq('buyer_user_id', sessionId)
         .in('status', [
           'pending_admin',
@@ -1114,6 +1116,21 @@ export async function manageBuyerOwnOfferAction(payload: {
           error: oDict.errCannotCancelAcceptedDeal,
         }
       }
+
+      // إذا لم يصل العرض للمالك بعد (pending_admin / unit_locked)، نحذفه نظيفاً حتى لا يمنع المشتري من إعادة التقديم مستقبلاً
+      if (offer.status === 'pending_admin' || offer.status === 'unit_locked') {
+        await supabase.from('property_offers').delete().eq('id', offer.id)
+        try {
+          await supabase
+            .from('notifications')
+            .delete()
+            .ilike('link', `%offerId=${offer.id}%`)
+        } catch {}
+
+        revalidateAllOfferPaths()
+        return { success: true }
+      }
+
       const nextDiffs = Array.from(
         new Set([
           ...currentDiffs.filter(
@@ -1133,6 +1150,22 @@ export async function manageBuyerOwnOfferAction(payload: {
           updated_at: new Date().toISOString(),
         })
         .eq('id', offer.id)
+
+      if (offer.property_id) {
+        const { data: remainingOffers } = await supabase
+          .from('property_offers')
+          .select('id, status')
+          .eq('property_id', offer.property_id)
+          .in('status', ['pending_seller', 'counter_offered', 'accepted'])
+
+        if (!remainingOffers || remainingOffers.length === 0) {
+          await supabase
+            .from('sell_requests')
+            .update({ status: 'active' })
+            .eq('id', offer.property_id)
+            .eq('status', 'offer_received')
+        }
+      }
 
       revalidateAllOfferPaths()
       return { success: true }
@@ -2205,6 +2238,72 @@ export async function adminManageOfferLifecycleAction(payload: {
       }
 
       await purgeBuyerOtherOffersOnSale(supabase, offer)
+
+      // إشعار وإيميل تهنئة للبائع والمشتري الفائز بإتمام البيع ونقل التعاقد
+      const [sellerContact, winningBuyerContact] = await Promise.all([
+        resolveSellerEmail(supabase, unit),
+        resolveBuyerEmail(supabase, offer),
+      ])
+      const sellerI18n = getOffersI18nForLocale(sellerContact.locale)
+      const winnerI18n = getOffersI18nForLocale(winningBuyerContact.locale)
+      const soldAmountText = `$${agreedAmountText(Number(offer.offered_cash || unit.paid_amount || 0))}`
+
+      const soldPartiesNotifs: any[] = []
+      if (unit.user_id) {
+        soldPartiesNotifs.push({
+          user_id: unit.user_id,
+          role: 'client',
+          title: sellerI18n.aDict.notifSoldTitle,
+          message: `${sellerI18n.aDict.notifSoldMsg} (${projectTitle})`,
+          type: 'status_update',
+          link: `/account?view=seller&unitId=${unit.id}`,
+          is_read: false,
+        })
+      }
+      if (offer.buyer_user_id) {
+        soldPartiesNotifs.push({
+          user_id: offer.buyer_user_id,
+          role: 'client',
+          title: winnerI18n.aDict.leadUpdateNotifTitle,
+          message: `${winnerI18n.aDict.leadClosedNotifMsg} (${projectTitle})`,
+          type: 'status_update',
+          link: '/account?view=buyer',
+          is_read: false,
+        })
+      }
+      if (soldPartiesNotifs.length > 0) {
+        try {
+          await supabase.from('notifications').insert(soldPartiesNotifs)
+        } catch {}
+      }
+
+      if (sellerContact.email) {
+        sendOfferTransactionalEmail({
+          to: sellerContact.email,
+          dir: sellerI18n.dir,
+          subject: sellerI18n.aDict.emailSoldSubject,
+          heading: sellerI18n.aDict.notifSoldTitle,
+          bodyLines: [
+            `${sellerI18n.aDict.emailSoldBody} <strong>${projectTitle}</strong> (${soldAmountText}).`,
+          ],
+          ctaText: sellerI18n.aDict.emailTrackUnitBtn,
+          ctaUrl: `${DEFAULT_SITE_URL}/account?view=seller&unitId=${unit.id}`,
+        }).catch(() => {})
+      }
+
+      if (winningBuyerContact.email) {
+        sendOfferTransactionalEmail({
+          to: winningBuyerContact.email,
+          dir: winnerI18n.dir,
+          subject: `${winnerI18n.aDict.leadUpdateNotifTitle} — ${projectTitle}`,
+          heading: winnerI18n.aDict.leadUpdateNotifTitle,
+          bodyLines: [
+            `${winnerI18n.aDict.leadClosedNotifMsg} <strong>${projectTitle}</strong> (${soldAmountText}).`,
+          ],
+          ctaText: winnerI18n.oDict.buyerTitle,
+          ctaUrl: `${DEFAULT_SITE_URL}/account?view=buyer`,
+        }).catch(() => {})
+      }
 
       const { data: otherOffers } = await supabase
         .from('property_offers')

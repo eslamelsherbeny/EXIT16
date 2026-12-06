@@ -17,8 +17,14 @@ export const dynamic = "force-dynamic"
 export const revalidate = 0
 
 const UPDATED_BUY_TITLES = [arDict, enDict, ruDict, kaDict]
-  .map((d) => (d as Record<string, any>)?.serverActions?.forms?.updatedBuyRequestAdminTitle)
+  .map(
+    (d) =>
+      (d as Record<string, any>)?.serverActions?.forms
+        ?.updatedBuyRequestAdminTitle
+  )
   .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000
 
 function normalizeUnitStatusForMatcher(rawStatus?: string | null): string {
   const clean = String(rawStatus || "pending").trim().toLowerCase()
@@ -60,7 +66,7 @@ export default async function LeadsPage() {
       .order("updated_at", { ascending: false }),
     supabase
       .from("notifications")
-      .select("title, link, created_at")
+      .select("title, link, created_at, is_read")
       .is("user_id", null)
       .eq("type", "lead")
       .ilike("link", "%/admin/leads?leadId=%")
@@ -84,36 +90,39 @@ export default async function LeadsPage() {
   )
   const verificationMap = await getUsersVerificationMapAction(buyerUserIds)
 
+  // نعتمد حصراً على إشعارات تحديث المشتري (وليس updated_at) حتى لا تظهر الشارة بالخطأ عند تعديل الأدمن للحالة
   const leadUpdatedMap: Record<string, string> = {}
-
-  for (const lead of leadsList) {
-    if (lead.updated_at && lead.created_at) {
-      const updTs = new Date(lead.updated_at).getTime()
-      const crTs = new Date(lead.created_at).getTime()
-      if (Number.isFinite(updTs) && Number.isFinite(crTs) && updTs - crTs > 60_000) {
-        leadUpdatedMap[lead.id] = lead.updated_at
-      }
-    }
-  }
+  const nowMs = Date.now()
 
   for (const notif of (leadUpdateNotifs ?? []) as Array<{
     title?: string | null
     link?: string | null
     created_at?: string | null
+    is_read?: boolean | null
   }>) {
     const titleStr = String(notif.title || "")
-    const isUpdateNotif = UPDATED_BUY_TITLES.some((kw) => titleStr.includes(kw))
-    if (!isUpdateNotif) continue
+    const isUpdateNotif = UPDATED_BUY_TITLES.some((kw) =>
+      titleStr.includes(kw)
+    )
+    if (!isUpdateNotif || !notif.created_at) continue
+
+    const nextTs = new Date(notif.created_at).getTime()
+    if (!Number.isFinite(nextTs)) continue
+
+    const isRecentOrUnread =
+      !Boolean(notif.is_read) || nowMs - nextTs <= SEVEN_DAYS_MS
+    if (!isRecentOrUnread) continue
 
     const match = String(notif.link || "").match(
       /leadId=([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/
     )
-    if (!match?.[1] || !notif.created_at) continue
+    if (!match?.[1]) continue
 
     const lid = match[1]
-    const prevTs = leadUpdatedMap[lid] ? new Date(leadUpdatedMap[lid]).getTime() : 0
-    const nextTs = new Date(notif.created_at).getTime()
-    if (Number.isFinite(nextTs) && nextTs > prevTs) {
+    const prevTs = leadUpdatedMap[lid]
+      ? new Date(leadUpdatedMap[lid]).getTime()
+      : 0
+    if (nextTs > prevTs) {
       leadUpdatedMap[lid] = notif.created_at
     }
   }

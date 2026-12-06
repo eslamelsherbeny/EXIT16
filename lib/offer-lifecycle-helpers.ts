@@ -10,12 +10,24 @@ export const MAX_ACTIVE_BUYER_OFFERS = 3
 export const DEFAULT_SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL || 'https://dualdealz.com'
 
+const PENDING_ADMIN_COMPAT_TAG = '__PENDING_ADMIN_VERIFICATION__'
+
 export const REOPENED_PROMPT_TAG = '__REOPENED_PROMPT__'
 export const PRIORITY_RETURNED_TAG = '__PRIORITY_FROM_BACKUP__'
 export const ADMIN_SYNCED_PRICE_TAG = '__ADMIN_SYNCED_PRICE__'
 export const BUYER_HIDDEN_TAG = '__BUYER_HIDDEN__'
 export const SELLER_DELAYED_UNAVAILABLE_TAG = '__SELLER_UNAVAILABLE_NOW__'
 export const BUYER_PAUSED_FOR_DEAL_TAG = '__PAUSED_FOR_ACTIVE_DEAL__'
+
+const CLOSED_OR_UNAVAILABLE_UNIT_STATUSES = new Set([
+  'sold',
+  'deleted_by_seller',
+  'paused_by_seller',
+  'paused_by_admin',
+  'paused_deletion',
+  'rejected',
+  'draft_unverified',
+])
 
 function escapeEmailHtmlText(raw: string): string {
   return String(raw || '')
@@ -191,7 +203,7 @@ export async function resolveBuyerEmail(
 }
 
 /**
- * تجميد عروض المشتري الأخرى مؤقتاً بمجرد قبول صفقة له (حتى لا يوافق مالك آخر على نفس المشتري)
+ * تجميد عروض المشتري الأخرى مؤقتاً بمجرد قبول صفقة له (شامل عروض وضع التوافق PENDING_ADMIN_TAG)
  */
 export async function freezeBuyerOtherPendingOffers(
   supabase: any,
@@ -201,9 +213,14 @@ export async function freezeBuyerOtherPendingOffers(
   try {
     let query = supabase
       .from('property_offers')
-      .select('id, property_id, status, diff_reasons')
+      .select('id, property_id, status, initiated_by, diff_reasons')
       .neq('id', acceptedOffer.id)
-      .in('status', ['pending_admin', 'pending_seller', 'counter_offered'])
+      .in('status', [
+        'pending_admin',
+        'pending_seller',
+        'counter_offered',
+        'recommended',
+      ])
 
     if (acceptedOffer.buyer_user_id) {
       query = query.eq('buyer_user_id', acceptedOffer.buyer_user_id)
@@ -211,12 +228,22 @@ export async function freezeBuyerOtherPendingOffers(
       query = query.eq('lead_id', acceptedOffer.lead_id)
     }
 
-    const { data: otherOffers } = await query
-    if (!otherOffers || otherOffers.length === 0) return
+    const { data: rawOtherOffers } = await query
+    const otherOffers = (rawOtherOffers || []).filter((o: any) => {
+      if (o.status !== 'recommended') return true
+      const diffs = Array.isArray(o.diff_reasons) ? o.diff_reasons : []
+      return (
+        o.initiated_by === 'buyer' || diffs.includes(PENDING_ADMIN_COMPAT_TAG)
+      )
+    })
+
+    if (otherOffers.length === 0) return
 
     const affectedUnitIds = new Set<string>()
     for (const o of otherOffers) {
-      const diffs = Array.isArray(o.diff_reasons) ? o.diff_reasons : []
+      const diffs = Array.isArray(o.diff_reasons)
+        ? o.diff_reasons.filter((d: string) => d !== PENDING_ADMIN_COMPAT_TAG)
+        : []
       const nextDiffs = Array.from(
         new Set([...diffs, BUYER_PAUSED_FOR_DEAL_TAG])
       )
@@ -351,14 +378,15 @@ export async function unfreezeBuyerPausedOffers(
         .eq('id', o.property_id)
         .maybeSingle()
 
-      const uSt = String(targetUnit?.status || '').toLowerCase()
-      if (!targetUnit || uSt === 'sold' || uSt === 'deleted_by_seller') {
+      const uSt = String(targetUnit?.status || '').trim().toLowerCase()
+      if (!targetUnit || CLOSED_OR_UNAVAILABLE_UNIT_STATUSES.has(uSt)) {
         await supabase.from('property_offers').delete().eq('id', o.id)
         continue
       }
 
       const cleanedDiffs = diffs.filter(
-        (d: string) => d !== BUYER_PAUSED_FOR_DEAL_TAG
+        (d: string) =>
+          d !== BUYER_PAUSED_FOR_DEAL_TAG && d !== PENDING_ADMIN_COMPAT_TAG
       )
       const nextDiffs =
         uSt === 'transferring'

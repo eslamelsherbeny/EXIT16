@@ -28,6 +28,37 @@ export const revalidate = 0
 const PENDING_ADMIN_TAG = '__PENDING_ADMIN_VERIFICATION__'
 const BUYER_HIDDEN_TAG = '__BUYER_HIDDEN__'
 const AUTO_PUBLISH_MATCH_THRESHOLD = 80
+const CLOSED_BUY_STATUSES = new Set([
+  'closed',
+  'archived',
+  'completed',
+  'sold',
+  'purchased',
+  'cancelled',
+  'deleted',
+])
+
+function isLegacyPureUnitInquiry(lead: any): boolean {
+  const areasList = Array.isArray(lead?.preferred_areas)
+    ? lead.preferred_areas.filter(Boolean)
+    : lead?.preferred_areas
+      ? [String(lead.preferred_areas)]
+      : []
+  const areasRaw = areasList.join(', ')
+  const planRaw = String(lead?.payment_plan || '')
+  return (
+    areasRaw.includes('🎯') ||
+    areasRaw.includes('U-') ||
+    planRaw.includes('مهتم بوحدة')
+  )
+}
+
+function isActiveGeneralBuyReq(b: any): boolean {
+  if (!b) return false
+  const st = String(b.status || 'new').trim().toLowerCase()
+  if (CLOSED_BUY_STATUSES.has(st)) return false
+  return !isLegacyPureUnitInquiry(b)
+}
 
 function normalizeOfferStatus(raw: any): string {
   const rawDiffs = Array.isArray(raw?.diff_reasons) ? raw.diff_reasons : []
@@ -328,9 +359,17 @@ export default async function AccountPage({
 
       existingDocs.__unit_meta = existingMeta
 
-      // مزامنة المرحلة مع العروض الفعلية المعتمدة للبائع
       const unitLiveOffers = allOffers
-        .filter((o: any) => o && String(o.property_id) === unitIdStr)
+        .filter((o: any) => {
+          if (!o || String(o.property_id) !== unitIdStr) return false
+          if (
+            o.buyer_user_id &&
+            String(o.buyer_user_id) === String(profile.id)
+          ) {
+            return false
+          }
+          return true
+        })
         .map((o: any) => ({ ...o, status: normalizeOfferStatus(o) }))
         .filter(
           (o: any) => o.status !== 'recommended' && o.status !== 'rejected'
@@ -370,11 +409,17 @@ export default async function AccountPage({
       } as SellerUnitItem
     })
 
-  const buys = (myBuysData as BuyerRequestItem[]).filter(Boolean)
+  // ترتيب طلبات الشراء بحيث يكون الطلب النشط أولاً قبل أي طلب مغلق أو مؤرشف
+  const rawBuys = (myBuysData as BuyerRequestItem[]).filter(Boolean)
+  const buys = [...rawBuys].sort((a, b) => {
+    const aActive = isActiveGeneralBuyReq(a) ? 0 : 1
+    const bActive = isActiveGeneralBuyReq(b) ? 0 : 1
+    return aActive - bActive
+  })
+
   const myUnitIds = new Set(sells.map((s) => String(s.id)))
   const myLeadIds = new Set(buys.map((b) => String(b.id)))
 
-  // استبعاد الوحدات المباعة والمحجوزة ووحدات المستخدم نفسه + تنظيف الحقول الحساسة قبل الإرسال للمتصفح
   const georgiaMarketUnits: SellerUnitItem[] = (activeMarketUnits as any[])
     .filter(
       (u) =>
@@ -425,7 +470,6 @@ export default async function AccountPage({
     const unitIdStr = String(unit.id)
     const unitHasAccepted = lockedByAcceptedOfferUnitIds.has(unitIdStr)
 
-    // نفس منطق العرض الفعلي في /account/offers تماماً لتطابق العدادات 100%
     const unitApprovedOffers = allOffers.filter((o: any) => {
       if (!o || String(o.property_id) !== unitIdStr) return false
       if (o.buyer_user_id && String(o.buyer_user_id) === String(profile.id)) {
@@ -451,7 +495,7 @@ export default async function AccountPage({
     const unitPhoneDigits = String((unit as any).phone || '').replace(/\D/g, '')
 
     allBuyersForMatch.forEach((b: any) => {
-      if (!b || !b.id) return
+      if (!b || !b.id || !isActiveGeneralBuyReq(b)) return
       if (b.user_id && String(b.user_id) === String(profile.id)) return
       const bPhoneDigits = String(b.phone || '').replace(/\D/g, '')
       if (
@@ -471,46 +515,43 @@ export default async function AccountPage({
     matchedBuyersCountMap[unit.id] = totalMatchingBuyersCount
   })
 
+  const mainBuyerReq = buys.find((b) => isActiveGeneralBuyReq(b)) || null
+
   const directBuyerOffers = allOffers.filter((o: any) => {
     if (!o) return false
     if (myUnitIds.has(String(o.property_id))) return false
     const diffs = Array.isArray(o.diff_reasons) ? o.diff_reasons : []
     if (diffs.includes(BUYER_HIDDEN_TAG)) return false
     const st = normalizeOfferStatus(o)
+    if (st === 'recommended' || st === 'rejected') return false
+    if (st === 'accepted' && soldUnitsMap.has(String(o.property_id))) {
+      return false
+    }
     return (
-      st !== 'recommended' &&
-      st !== 'rejected' &&
-      (String(o.buyer_user_id || '') === String(profile.id) ||
-        (o.lead_id && myLeadIds.has(String(o.lead_id))))
+      String(o.buyer_user_id || '') === String(profile.id) ||
+      (o.lead_id && myLeadIds.has(String(o.lead_id)))
     )
   })
   const offeredUnitIds = new Set(
     directBuyerOffers.map((o: any) => String(o.property_id))
   )
 
-  const adminRecUnitIds = new Set(
-    allOffers
-      .filter(
-        (o: any) =>
-          o &&
-          normalizeOfferStatus(o) === 'recommended' &&
-          !myUnitIds.has(String(o.property_id)) &&
-          !lockedByAcceptedOfferUnitIds.has(String(o.property_id)) &&
-          (String(o.buyer_user_id || '') === String(profile.id) ||
-            (o.lead_id && myLeadIds.has(String(o.lead_id))))
+  const adminRecUnitIds = mainBuyerReq
+    ? new Set(
+        allOffers
+          .filter(
+            (o: any) =>
+              o &&
+              normalizeOfferStatus(o) === 'recommended' &&
+              !myUnitIds.has(String(o.property_id)) &&
+              !lockedByAcceptedOfferUnitIds.has(String(o.property_id)) &&
+              (String(o.lead_id || '') === String(mainBuyerReq.id) ||
+                (!o.lead_id &&
+                  String(o.buyer_user_id || '') === String(profile.id)))
+          )
+          .map((o: any) => String(o.property_id))
       )
-      .map((o: any) => String(o.property_id))
-  )
-
-  const mainBuyerReq =
-    buys.find((b) => {
-      const st = String(b.status || '').toLowerCase()
-      if (st === 'closed' || st === 'archived') return false
-      const areasStr = Array.isArray(b.preferred_areas)
-        ? b.preferred_areas.join(' ')
-        : String(b.preferred_areas || '')
-      return !areasStr.includes('🎯')
-    }) || null
+    : new Set<string>()
 
   let smartMatchesForBuyerCount = 0
   if (mainBuyerReq) {

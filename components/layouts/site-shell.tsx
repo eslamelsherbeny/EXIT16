@@ -48,6 +48,34 @@ const enDict = DICTIONARIES.en
 const kaDict = DICTIONARIES.ka
 const ruDict = DICTIONARIES.ru
 
+const CLIENT_BELL_SEEN_COOKIE = 'client_bell_seen'
+
+function readClientBellSeenMs(): number {
+  if (typeof document === 'undefined') return 0
+  const match = document.cookie
+    .split('; ')
+    .find((row) => row.startsWith(`${CLIENT_BELL_SEEN_COOKIE}=`))
+  if (!match) return 0
+  const n = Number(match.split('=').slice(1).join('=') || 0)
+  return Number.isFinite(n) && n > 0 ? n : 0
+}
+
+function saveClientBellSeenMs(ms: number) {
+  if (typeof document === 'undefined') return
+  const safeMs = Math.max(readClientBellSeenMs(), ms)
+  if (safeMs <= 0) return
+  document.cookie = `${CLIENT_BELL_SEEN_COOKIE}=${safeMs}; path=/; max-age=31536000; SameSite=Lax`
+}
+
+function getMaxNotifCreatedMs(list: any[]): number {
+  let maxMs = 0
+  for (const n of list || []) {
+    const ts = new Date(n?.created_at || 0).getTime()
+    if (Number.isFinite(ts) && ts > maxMs) maxMs = ts
+  }
+  return maxMs
+}
+
 export type LanguageCode = LocaleCode
 
 export type LanguageConfig = {
@@ -397,7 +425,6 @@ export function Logo({
           }`}
         />
 
-        {/* لمعة ناعمة وبطيئة مقصوصة على شكل اللوجو فقط */}
         <span
           aria-hidden="true"
           style={maskStyle}
@@ -444,13 +471,23 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
 
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [notifsList, setNotifsList] = useState<any[]>([])
-  const [unreadCount, setUnreadCount] = useState(0)
+  const [bellBadgeCount, setBellBadgeCount] = useState(0)
   const [, startNotifTransition] = useTransition()
 
   const notifRefDesktop = useRef<HTMLDivElement>(null)
   const notifRefMobile = useRef<HTMLDivElement>(null)
   const langRefDesktop = useRef<HTMLDivElement>(null)
   const langRefMobile = useRef<HTMLDivElement>(null)
+
+  const computeUnseenBellCount = (list: any[]) => {
+    const seenMs = readClientBellSeenMs()
+    return (list || []).filter((n) => {
+      if (n.is_read) return false
+      if (seenMs <= 0) return true
+      const ts = new Date(n.created_at || 0).getTime()
+      return Number.isFinite(ts) && ts > seenMs
+    }).length
+  }
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24)
@@ -483,13 +520,18 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
       const detail = (e as CustomEvent)?.detail || {}
       if (detail.context && detail.context !== 'client') return
 
-      if (typeof detail.unreadCount === 'number') {
-        setUnreadCount(Math.max(0, detail.unreadCount))
-        if (detail.unreadCount === 0) {
-          setNotifsList((prev) => prev.map((n) => ({ ...n, is_read: true })))
+      if (detail.bellSeen) {
+        setBellBadgeCount(0)
+        if (typeof detail.seenMs === 'number' && detail.seenMs > 0) {
+          saveClientBellSeenMs(detail.seenMs)
         }
-      } else if (typeof detail.delta === 'number') {
-        setUnreadCount((prev) => Math.max(0, prev + detail.delta))
+      }
+
+      if (detail.markAllRead || detail.unreadCount === 0) {
+        setBellBadgeCount(0)
+        setNotifsList((prev) => prev.map((n) => ({ ...n, is_read: true })))
+      } else if (typeof detail.unreadCount === 'number') {
+        setBellBadgeCount(Math.max(0, detail.unreadCount))
       }
 
       if (detail.id) {
@@ -577,12 +619,19 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
         if (verifiedLoggedIn) {
           const notifRes = await getUserNotificationsAction('client')
           if (isMounted && notifRes.success) {
-            setNotifsList(notifRes.notifications)
-            setUnreadCount(notifRes.unreadCount)
+            const list = notifRes.notifications || []
+            setNotifsList(list)
+            if (pathname?.startsWith('/notifications')) {
+              const maxMs = getMaxNotifCreatedMs(list)
+              if (maxMs > 0) saveClientBellSeenMs(maxMs + 1)
+              setBellBadgeCount(0)
+            } else {
+              setBellBadgeCount(computeUnseenBellCount(list))
+            }
           }
         } else if (isMounted) {
           setNotifsList([])
-          setUnreadCount(0)
+          setBellBadgeCount(0)
         }
       } catch (err) {
         console.error('Session/Notif check error:', err)
@@ -619,27 +668,44 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
+  // عند الضغط على الجرس: نشيل الرقم الأحمر فوق الجرس فوراً فقط (زي فيسبوك) ونسيب الإشعارات غير المفتوحة بلونها الأزرق الفاتح
   const handleToggleNotifications = () => {
     const nextOpen = !notificationsOpen
     setNotificationsOpen(nextOpen)
     setLangMenuOpen(false)
     if (nextOpen && hasSession) {
+      const currentMaxMs = getMaxNotifCreatedMs(notifsList)
+      if (currentMaxMs > 0) saveClientBellSeenMs(currentMaxMs + 1)
+      setBellBadgeCount(0)
+
       getUserNotificationsAction('client')
         .then((notifRes) => {
           if (notifRes.success) {
-            setNotifsList(notifRes.notifications)
-            setUnreadCount(notifRes.unreadCount)
+            const list = notifRes.notifications || []
+            setNotifsList(list)
+            const freshMaxMs = getMaxNotifCreatedMs(list)
+            if (freshMaxMs > 0) saveClientBellSeenMs(freshMaxMs + 1)
+            setBellBadgeCount(0)
           }
         })
         .catch(() => {})
     }
   }
 
+  const unreadItemsCount = notifsList.filter((n) => !n.is_read).length
+
   const handleMarkAllRead = (e: React.MouseEvent) => {
     e.stopPropagation()
-    if (unreadCount === 0) return
-    setUnreadCount(0)
+    if (unreadItemsCount === 0 && bellBadgeCount === 0) return
+    const maxMs = getMaxNotifCreatedMs(notifsList)
+    if (maxMs > 0) saveClientBellSeenMs(maxMs + 1)
+    setBellBadgeCount(0)
     setNotifsList((prev) => prev.map((n) => ({ ...n, is_read: true })))
+    window.dispatchEvent(
+      new CustomEvent('notifications-updated', {
+        detail: { context: 'client', markAllRead: true, unreadCount: 0 },
+      })
+    )
     startNotifTransition(async () => {
       await markAllNotificationsAsReadAction('client')
     })
@@ -653,8 +719,11 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
       setNotifsList((prev) =>
         prev.map((n) => (n.id === item.id ? { ...n, is_read: true } : n))
       )
-      setUnreadCount((prev) => Math.max(0, prev - 1))
-
+      window.dispatchEvent(
+        new CustomEvent('notifications-updated', {
+          detail: { context: 'client', id: item.id },
+        })
+      )
       try {
         await markNotificationAsReadAction(item.id)
       } catch {}
@@ -720,11 +789,13 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
       onKeyDown={(e) => {
         if (e.key === 'Enter') handleSingleNotifClick(item)
       }}
-      className={`group flex cursor-pointer items-start gap-3 p-3.5 transition hover:bg-gray-50 active:bg-gray-100 ${
-        !item.is_read ? 'bg-blue-50/45' : 'bg-white'
+      className={`group flex cursor-pointer items-start gap-3 p-3.5 transition ${
+        !item.is_read
+          ? 'bg-[#e7f3ff] hover:bg-[#dcebff]'
+          : 'bg-white hover:bg-gray-50 active:bg-gray-100'
       }`}
     >
-      <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#2563eb]">
+      <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-white/90 text-[#1877f2] ring-1 ring-blue-100">
         {item.type === 'property' || item.type === 'property_match' ? (
           <Building2 className="size-4" />
         ) : item.type === 'lead' ? (
@@ -738,21 +809,21 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-2">
           <p
-            className={`text-xs leading-snug text-[#1e3a8a] ${
+            className={`text-xs leading-snug text-[#0f1d40] ${
               !item.is_read ? 'font-extrabold' : 'font-semibold'
             }`}
           >
             {item.title}
           </p>
           {!item.is_read && (
-            <span className="mt-1 size-2 shrink-0 rounded-full bg-[#2563eb]" />
+            <span className="mt-1 size-2 shrink-0 rounded-full bg-[#1877f2]" />
           )}
         </div>
         <p className="mt-1 break-words text-[11.5px] leading-relaxed text-gray-600 line-clamp-2">
           {item.message}
         </p>
         <div className="mt-1.5 flex items-center justify-between">
-          <span className="inline-flex items-center gap-1 text-[10px] font-medium text-gray-400">
+          <span className="inline-flex items-center gap-1 text-[10px] font-medium text-gray-500">
             <Clock className="size-3" />
             <span dir="ltr">
               {item.created_at
@@ -760,7 +831,7 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
                 : labels.admin?.shell?.nowLabel}
             </span>
           </span>
-          <span className="text-[11px] font-bold text-[#2563eb] group-hover:underline">
+          <span className="text-[11px] font-bold text-[#1877f2] group-hover:underline">
             {labels.accountPages?.common?.viewDetails ||
               labels.admin?.shell?.view}
           </span>
@@ -812,20 +883,20 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
           <span className="text-xs font-extrabold text-[#1e3a8a]">
             {notifTitleLabel}
           </span>
-          {unreadCount > 0 && (
+          {unreadItemsCount > 0 && (
             <span
               dir="ltr"
-              className="rounded-full bg-[#2563eb]/10 px-2 py-0.5 text-[10px] font-extrabold text-[#2563eb]"
+              className="rounded-full bg-[#e7f3ff] px-2 py-0.5 text-[10px] font-extrabold text-[#1877f2]"
             >
-              {unreadCount}
+              {unreadItemsCount}
             </span>
           )}
         </div>
-        {unreadCount > 0 && (
+        {unreadItemsCount > 0 && (
           <button
             type="button"
             onClick={handleMarkAllRead}
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-extrabold text-[#007a5a] transition hover:bg-emerald-50"
+            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-extrabold text-[#1877f2] transition hover:bg-[#e7f3ff]"
           >
             <CheckCheck className="size-3.5" />
             <span>{nL.markAllReadBtn}</span>
@@ -845,10 +916,10 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
           <div>
             {unreadPreview.length > 0 && (
               <div>
-                <div className="bg-slate-50/90 px-4 py-1.5 text-[10.5px] font-black text-[#2563eb]">
+                <div className="bg-slate-50/90 px-4 py-1.5 text-[10.5px] font-black text-[#1877f2]">
                   {nL.newSectionHeader}
                 </div>
-                <div className="divide-y divide-gray-100">
+                <div className="divide-y divide-gray-100/80">
                   {unreadPreview.map(renderClientNotifRow)}
                 </div>
               </div>
@@ -872,7 +943,7 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
         <Link
           href="/notifications"
           onClick={() => setNotificationsOpen(false)}
-          className="block w-full rounded-xl py-2 text-xs font-extrabold text-[#2563eb] transition hover:bg-blue-50"
+          className="block w-full rounded-xl py-2 text-xs font-extrabold text-[#1877f2] transition hover:bg-[#e7f3ff]"
         >
           {nL.viewAllBtn}
         </Link>
@@ -911,7 +982,6 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
             : 'h-[62px] max-w-[1380px] px-3.5 sm:h-[76px] sm:px-6'
         }`}
       >
-        {/* اللوجو بمسافة مريحة عن التابات، والتابات ملمومة مع بعضها بخط واضح */}
         <div className="flex min-w-0 items-center gap-5 lg:gap-7 xl:gap-9">
           <Logo compact={scrolled} />
           <nav
@@ -941,7 +1011,6 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
           </nav>
         </div>
 
-        {/* الأيقونات والأزرار الشمال ملمومة مع بعض، مع فاصل واسع بينها وبين التابات */}
         <div className="hidden shrink-0 items-center gap-1.5 lg:flex xl:gap-2">
           {hasSession && (
             <Link
@@ -997,15 +1066,19 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
                 onClick={handleToggleNotifications}
                 aria-label={notifTitleLabel}
                 title={notifTitleLabel}
-                className="relative flex size-9 items-center justify-center rounded-full border border-slate-200/90 bg-slate-50/80 text-[#0f1d40] transition hover:border-[#2563eb] hover:bg-white"
+                className="relative flex size-9 items-center justify-center rounded-full border border-slate-200/90 bg-slate-50/80 text-[#0f1d40] transition hover:border-[#1877f2] hover:bg-white"
               >
-                <Bell className="size-[18px] stroke-[2.1]" />
-                {unreadCount > 0 && (
+                <Bell
+                  className={`size-[18px] stroke-[2.1] ${
+                    notificationsOpen ? 'fill-[#1877f2] text-[#1877f2]' : ''
+                  }`}
+                />
+                {bellBadgeCount > 0 && (
                   <span
                     dir="ltr"
                     className="absolute -right-0.5 -top-0.5 flex size-4 items-center justify-center rounded-full bg-red-500 text-[9px] font-bold text-white shadow-2xs"
                   >
-                    {unreadCount > 9 ? '+9' : unreadCount}
+                    {bellBadgeCount > 9 ? '+9' : bellBadgeCount}
                   </span>
                 )}
               </button>
@@ -1047,7 +1120,6 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
           )}
         </div>
 
-        {/* أزرار الموبايل */}
         <div className="flex shrink-0 items-center gap-1.5 lg:hidden">
           <div className="relative" ref={langRefMobile}>
             <button
@@ -1076,13 +1148,17 @@ export function Navbar({ dictionary: _unused }: { dictionary?: Dictionary }) {
                 aria-label={notifTitleLabel}
                 className="relative flex size-8 items-center justify-center rounded-full border border-gray-200/90 bg-gray-50 text-[#0f1d40]"
               >
-                <Bell className="size-4 stroke-[2.2]" />
-                {unreadCount > 0 && (
+                <Bell
+                  className={`size-4 stroke-[2.2] ${
+                    notificationsOpen ? 'fill-[#1877f2] text-[#1877f2]' : ''
+                  }`}
+                />
+                {bellBadgeCount > 0 && (
                   <span
                     dir="ltr"
                     className="absolute -right-0.5 -top-0.5 flex size-3.5 items-center justify-center rounded-full bg-red-500 text-[8.5px] font-bold text-white"
                   >
-                    {unreadCount > 9 ? '+9' : unreadCount}
+                    {bellBadgeCount > 9 ? '+9' : bellBadgeCount}
                   </span>
                 )}
               </button>
@@ -1267,7 +1343,8 @@ export function Footer({ dictionary: _unused }: { dictionary?: Dictionary }) {
       visible:
         Boolean(siteSettings?.showFacebook) &&
         Boolean(String(siteSettings?.facebookUrl || '').trim()),
-      brandCls: 'border-[#1877F2] bg-[#1877F2] text-white',
+      brandCls:
+        'border-[#1877F2] bg-[#1877F2] text-white hover:shadow-[0_6px_18px_rgba(24,119,242,0.5)]',
     },
     {
       key: 'instagram',
@@ -1277,7 +1354,7 @@ export function Footer({ dictionary: _unused }: { dictionary?: Dictionary }) {
         Boolean(siteSettings?.showInstagram) &&
         Boolean(String(siteSettings?.instagramUrl || '').trim()),
       brandCls:
-        'border-transparent bg-gradient-to-tr from-[#f09433] via-[#dc2743] to-[#bc1888] text-white',
+        'border-[#E4405F] bg-[#E4405F] text-white hover:shadow-[0_6px_18px_rgba(228,64,95,0.5)]',
     },
     {
       key: 'whatsapp',
@@ -1285,7 +1362,8 @@ export function Footer({ dictionary: _unused }: { dictionary?: Dictionary }) {
       href: `https://wa.me/${cleanWaDigits}`,
       visible:
         siteSettings?.showWhatsapp !== false && cleanWaDigits.length >= 6,
-      brandCls: 'border-[#25D366] bg-[#25D366] text-white',
+      brandCls:
+        'border-[#25D366] bg-[#25D366] text-white hover:shadow-[0_6px_18px_rgba(37,211,102,0.5)]',
     },
     {
       key: 'telegram',
@@ -1294,7 +1372,8 @@ export function Footer({ dictionary: _unused }: { dictionary?: Dictionary }) {
       visible:
         Boolean(siteSettings?.showTelegram) &&
         Boolean(String(siteSettings?.telegramUrl || '').trim()),
-      brandCls: 'border-[#26A5E4] bg-[#26A5E4] text-white',
+      brandCls:
+        'border-[#26A5E4] bg-[#26A5E4] text-white hover:shadow-[0_6px_18px_rgba(38,165,228,0.5)]',
     },
     {
       key: 'tiktok',
@@ -1303,7 +1382,8 @@ export function Footer({ dictionary: _unused }: { dictionary?: Dictionary }) {
       visible:
         Boolean(siteSettings?.showTiktok) &&
         Boolean(String(siteSettings?.tiktokUrl || '').trim()),
-      brandCls: 'border-white/25 bg-black text-white',
+      brandCls:
+        'border-white/30 bg-black text-white hover:border-white hover:shadow-[0_6px_18px_rgba(255,255,255,0.22)]',
     },
     {
       key: 'youtube',
@@ -1312,7 +1392,8 @@ export function Footer({ dictionary: _unused }: { dictionary?: Dictionary }) {
       visible:
         Boolean(siteSettings?.showYoutube) &&
         Boolean(String(siteSettings?.youtubeUrl || '').trim()),
-      brandCls: 'border-[#FF0000] bg-[#FF0000] text-white',
+      brandCls:
+        'border-[#FF0000] bg-[#FF0000] text-white hover:shadow-[0_6px_18px_rgba(255,0,0,0.5)]',
     },
   ]
 
@@ -1401,7 +1482,7 @@ export function Footer({ dictionary: _unused }: { dictionary?: Dictionary }) {
               </a>
             </div>
 
-         {visibleSocialLinks.length > 0 && (
+            {visibleSocialLinks.length > 0 && (
               <div className="mt-5 flex flex-wrap items-center gap-2">
                 {visibleSocialLinks.map((social) => (
                   <a
@@ -1411,9 +1492,12 @@ export function Footer({ dictionary: _unused }: { dictionary?: Dictionary }) {
                     rel="noreferrer"
                     aria-label={social.label}
                     title={social.label}
-                    className={`flex size-9 items-center justify-center rounded-xl border shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:brightness-110 ${social.brandCls}`}
+                    className={`group/social flex size-9 items-center justify-center rounded-xl border shadow-xs transition-all duration-300 ease-out hover:-translate-y-1 hover:scale-105 hover:brightness-110 active:scale-95 ${social.brandCls}`}
                   >
-                    <FooterSocialIcon name={social.key} className="size-4" />
+                    <FooterSocialIcon
+                      name={social.key}
+                      className="size-4 transition-transform duration-300 ease-out group-hover/social:scale-110 group-hover/social:-rotate-6"
+                    />
                   </a>
                 ))}
               </div>

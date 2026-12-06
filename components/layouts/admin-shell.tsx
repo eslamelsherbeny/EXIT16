@@ -47,42 +47,60 @@ export type AdminNotificationItem = {
   href: string
   type: "property" | "lead" | "investor"
   isRead?: boolean
+  createdAtMs?: number
   createdAt: string
 }
 
 const ADMIN_SEEN_COOKIE = "admin_tab_seen"
+const ADMIN_BELL_SEEN_COOKIE = "admin_bell_seen"
 
-// التابات التي يتصفر عدّادها بمجرد فتحها
 const CLEAR_ON_VIEW_TABS = new Set<string>([
   "/admin/leads",
   "/admin/properties",
   "/admin/deals",
   "/admin/promotions",
   "/admin/offers",
+  "/admin/users",
 ])
 
-function readSeenTabsCookie(): Record<string, number> {
-  if (typeof document === "undefined") return {}
+function readCookieValue(name: string): string | null {
+  if (typeof document === "undefined") return null
+  const match = document.cookie
+    .split("; ")
+    .find((row) => row.startsWith(`${name}=`))
+  if (!match) return null
+  return match.split("=").slice(1).join("=")
+}
+
+function readSeenTabsCookie(): Record<string, any> {
   try {
-    const match = document.cookie
-      .split("; ")
-      .find((row) => row.startsWith(`${ADMIN_SEEN_COOKIE}=`))
-    if (!match) return {}
-    const raw = decodeURIComponent(match.split("=").slice(1).join("="))
-    const parsed = JSON.parse(raw)
+    const raw = readCookieValue(ADMIN_SEEN_COOKIE)
+    if (!raw) return {}
+    const parsed = JSON.parse(decodeURIComponent(raw))
     return parsed && typeof parsed === "object" ? parsed : {}
   } catch {
     return {}
   }
 }
 
-function markAdminTabSeen(href: string) {
+function saveSeenTabsCookie(obj: Record<string, any>) {
   if (typeof document === "undefined") return
-  const current = readSeenTabsCookie()
-  current[href] = Date.now()
   document.cookie = `${ADMIN_SEEN_COOKIE}=${encodeURIComponent(
-    JSON.stringify(current)
+    JSON.stringify(obj)
   )}; path=/; max-age=31536000; SameSite=Lax`
+}
+
+function readAdminBellSeenMs(): number {
+  const raw = readCookieValue(ADMIN_BELL_SEEN_COOKIE)
+  const n = Number(raw || 0)
+  return Number.isFinite(n) && n > 0 ? n : 0
+}
+
+function saveAdminBellSeenMs(ms: number) {
+  if (typeof document === "undefined") return
+  const safeMs = Math.max(readAdminBellSeenMs(), ms)
+  if (safeMs <= 0) return
+  document.cookie = `${ADMIN_BELL_SEEN_COOKIE}=${safeMs}; path=/; max-age=31536000; SameSite=Lax`
 }
 
 function DualDealzSvgLogo({
@@ -164,14 +182,22 @@ export default function AdminShell({
   adminRole,
   notifications = [],
   initialUnreadCount = 0,
+  initialBellBadgeCount,
+  latestNotifMs = 0,
   navBadges = {},
+  navLatestTimestamps = {},
+  pendingDeletionUserIds = [],
   children,
 }: {
   adminName: string
   adminRole: StaffRole
   notifications?: AdminNotificationItem[]
   initialUnreadCount?: number
+  initialBellBadgeCount?: number
+  latestNotifMs?: number
   navBadges?: Record<string, number>
+  navLatestTimestamps?: Record<string, number>
+  pendingDeletionUserIds?: string[]
   children: React.ReactNode
 }) {
   const router = useRouter()
@@ -192,7 +218,11 @@ export default function AdminShell({
   const [langMenuOpen, setLangMenuOpen] = useState(false)
   const [localNotifs, setLocalNotifs] =
     useState<AdminNotificationItem[]>(notifications)
-  const [unreadCount, setUnreadCount] = useState<number>(initialUnreadCount)
+  const [bellBadgeCount, setBellBadgeCount] = useState<number>(
+    typeof initialBellBadgeCount === "number"
+      ? initialBellBadgeCount
+      : initialUnreadCount
+  )
   const [localBadges, setLocalBadges] =
     useState<Record<string, number>>(navBadges)
   const [isSwitchingLang, startLangTransition] = useTransition()
@@ -200,6 +230,7 @@ export default function AdminShell({
 
   const notifRef = useRef<HTMLDivElement>(null)
   const langMenuRef = useRef<HTMLDivElement>(null)
+  const clearedTabsRef = useRef<Set<string>>(new Set())
 
   const firstName =
     adminName.trim().split(/\s+/)[0] || t.defaultAdminName || ""
@@ -289,58 +320,144 @@ export default function AdminShell({
 
   const mobileBottomLinks = visibleNavLinks.slice(0, 5)
 
+  const computeEffectiveLatestNotifMs = (list: AdminNotificationItem[]) => {
+    let maxMs = latestNotifMs || 0
+    for (const n of list) {
+      if (n.createdAtMs && n.createdAtMs > maxMs) {
+        maxMs = n.createdAtMs
+      }
+    }
+    return maxMs
+  }
+
+  const markTabSeenNow = (href: string) => {
+    if (!CLEAR_ON_VIEW_TABS.has(href)) return
+    clearedTabsRef.current.add(href)
+    const current = readSeenTabsCookie()
+
+    if (href === "/admin/users") {
+      const existing = Array.isArray(current["/admin/users:ids"])
+        ? current["/admin/users:ids"].map(String)
+        : []
+      const merged = Array.from(
+        new Set([...existing, ...pendingDeletionUserIds])
+      ).slice(-40)
+      current["/admin/users:ids"] = merged
+    } else {
+      const itemMaxTs = Number(navLatestTimestamps[href] || 0)
+      const prevTs = Number(current[href] || 0)
+      // نضيف +1ms فوق آخر Timestamp فعلي من السيرفر لتجنب فرق ساعة الجهاز والميكروثانية
+      const targetTs =
+        itemMaxTs > 0 ? Math.max(prevTs, itemMaxTs + 1) : Math.max(prevTs, 1)
+      current[href] = targetTs
+    }
+
+    saveSeenTabsCookie(current)
+    setLocalBadges((prev) => (prev[href] ? { ...prev, [href]: 0 } : prev))
+  }
+
+  // مزامنة عدادات القائمة الجانبية مع الكوكي بحيث لا يرجع الرقم بعد التنقل بين التابات
   useEffect(() => {
-    setLocalBadges(() => {
-      const next = { ...navBadges }
-      for (const tabHref of CLEAR_ON_VIEW_TABS) {
-        if (pathname === tabHref || pathname?.startsWith(`${tabHref}/`)) {
+    const seenCookie = readSeenTabsCookie()
+    const seenUserIds = new Set(
+      Array.isArray(seenCookie["/admin/users:ids"])
+        ? seenCookie["/admin/users:ids"].map(String)
+        : []
+    )
+
+    const next: Record<string, number> = { ...navBadges }
+
+    for (const tabHref of CLEAR_ON_VIEW_TABS) {
+      const isCurrentlyOnTab =
+        pathname === tabHref || pathname?.startsWith(`${tabHref}/`)
+
+      if (isCurrentlyOnTab) {
+        next[tabHref] = 0
+        continue
+      }
+
+      if (tabHref === "/admin/users") {
+        if (
+          clearedTabsRef.current.has(tabHref) ||
+          pendingDeletionUserIds.every((id) => seenUserIds.has(id))
+        ) {
           next[tabHref] = 0
         }
+        continue
       }
-      return next
-    })
-  }, [navBadges, pathname])
 
+      const tabSeenTs = Number(seenCookie[tabHref] || 0)
+      const tabLatestTs = Number(navLatestTimestamps[tabHref] || 0)
+
+      if (
+        clearedTabsRef.current.has(tabHref) ||
+        (tabSeenTs > 0 && tabLatestTs > 0 && tabLatestTs <= tabSeenTs)
+      ) {
+        next[tabHref] = 0
+      }
+    }
+
+    setLocalBadges(next)
+  }, [navBadges, navLatestTimestamps, pendingDeletionUserIds, pathname])
+
+  // تصفير التاب تلقائياً بمجرد الدخول إليه (حتى لو وصلت له من كارت أو إشعار)
   useEffect(() => {
     if (!pathname) return
     for (const tabHref of CLEAR_ON_VIEW_TABS) {
       if (pathname === tabHref || pathname.startsWith(`${tabHref}/`)) {
-        markAdminTabSeen(tabHref)
-        setLocalBadges((prev) =>
-          prev[tabHref] ? { ...prev, [tabHref]: 0 } : prev
-        )
+        markTabSeenNow(tabHref)
       }
+    }
+    if (pathname.startsWith("/admin/notifications")) {
+      const maxMs = computeEffectiveLatestNotifMs(localNotifs)
+      if (maxMs > 0) saveAdminBellSeenMs(maxMs + 1)
+      setBellBadgeCount(0)
     }
   }, [pathname])
 
   const handleNavClick = (href: string) => {
-    if (CLEAR_ON_VIEW_TABS.has(href)) {
-      markAdminTabSeen(href)
-      setLocalBadges((prev) => (prev[href] ? { ...prev, [href]: 0 } : prev))
-    }
+    markTabSeenNow(href)
   }
 
+  // مزامنة الإشعارات وعداد الجرس مع الكوكي (حتى لا يعود الرقم بعد فتح الجرس)
   useEffect(() => {
     setLocalNotifs(notifications)
-    const computedUnread =
-      initialUnreadCount > 0
-        ? initialUnreadCount
-        : notifications.filter((n) => !n.isRead).length
-    setUnreadCount(computedUnread)
-  }, [notifications, initialUnreadCount])
+    const cookieSeenMs = readAdminBellSeenMs()
+    const maxMs = computeEffectiveLatestNotifMs(notifications)
+
+    if (cookieSeenMs > 0 && maxMs > 0 && maxMs <= cookieSeenMs) {
+      setBellBadgeCount(0)
+    } else if (cookieSeenMs > 0) {
+      const unseenByCookie = notifications.filter(
+        (n) => !n.isRead && (n.createdAtMs || 0) > cookieSeenMs
+      ).length
+      setBellBadgeCount(unseenByCookie)
+    } else {
+      setBellBadgeCount(
+        typeof initialBellBadgeCount === "number"
+          ? initialBellBadgeCount
+          : initialUnreadCount
+      )
+    }
+  }, [notifications, initialBellBadgeCount, initialUnreadCount, latestNotifMs])
 
   useEffect(() => {
     const handleNotificationsUpdated = (e: Event) => {
       const detail = (e as CustomEvent)?.detail || {}
       if (detail.context && detail.context !== "admin") return
 
-      if (typeof detail.unreadCount === "number") {
-        setUnreadCount(Math.max(0, detail.unreadCount))
-        if (detail.unreadCount === 0) {
-          setLocalNotifs((prev) => prev.map((n) => ({ ...n, isRead: true })))
+      if (detail.bellSeen) {
+        setBellBadgeCount(0)
+        if (typeof detail.seenMs === "number" && detail.seenMs > 0) {
+          saveAdminBellSeenMs(detail.seenMs)
         }
-      } else if (typeof detail.delta === "number") {
-        setUnreadCount((prev) => Math.max(0, prev + detail.delta))
+      }
+
+      if (detail.markAllRead || detail.unreadCount === 0) {
+        setBellBadgeCount(0)
+        setLocalNotifs((prev) => prev.map((n) => ({ ...n, isRead: true })))
+      } else if (typeof detail.unreadCount === "number") {
+        setBellBadgeCount(Math.max(0, detail.unreadCount))
       }
 
       if (detail.id) {
@@ -411,16 +528,34 @@ export default function AdminShell({
     window.location.replace("/")
   }
 
+  // عند الضغط على الجرس: نشيل الرقم الأحمر فوراً فقط (زي فيسبوك) ونسيب الإشعارات غير المفتوحة بلونها الأزرق الفاتح
   const handleToggleNotifications = () => {
-    setNotifOpen((prev) => !prev)
+    const nextOpen = !notifOpen
+    setNotifOpen(nextOpen)
     setLangMenuOpen(false)
+    if (nextOpen) {
+      const maxMs = computeEffectiveLatestNotifMs(localNotifs)
+      if (maxMs > 0) {
+        saveAdminBellSeenMs(maxMs + 1)
+      }
+      setBellBadgeCount(0)
+    }
   }
+
+  const unreadItemsCount = localNotifs.filter((n) => !n.isRead).length
 
   const handleMarkAllRead = (e: React.MouseEvent) => {
     e.stopPropagation()
-    if (unreadCount === 0) return
-    setUnreadCount(0)
+    if (unreadItemsCount === 0 && bellBadgeCount === 0) return
+    const maxMs = computeEffectiveLatestNotifMs(localNotifs)
+    if (maxMs > 0) saveAdminBellSeenMs(maxMs + 1)
+    setBellBadgeCount(0)
     setLocalNotifs((prev) => prev.map((n) => ({ ...n, isRead: true })))
+    window.dispatchEvent(
+      new CustomEvent("notifications-updated", {
+        detail: { context: "admin", markAllRead: true, unreadCount: 0 },
+      })
+    )
     startTransition(async () => {
       await markAllNotificationsAsReadAction("admin")
     })
@@ -432,7 +567,11 @@ export default function AdminShell({
       setLocalNotifs((prev) =>
         prev.map((n) => (n.id === item.id ? { ...n, isRead: true } : n))
       )
-      setUnreadCount((prev) => Math.max(0, prev - 1))
+      window.dispatchEvent(
+        new CustomEvent("notifications-updated", {
+          detail: { context: "admin", id: item.id },
+        })
+      )
       try {
         await markNotificationAsReadAction(item.id)
       } catch {}
@@ -451,7 +590,7 @@ export default function AdminShell({
     visibleNavLinks.find((item) => isActive(item.href))?.label || t.adminPanel
   const activeLangObj = SUPPORTED_LANGUAGES[locale] || SUPPORTED_LANGUAGES.ar
 
-  const previewNotifs = localNotifs.slice(0, 5)
+  const previewNotifs = localNotifs.slice(0, 6)
   const unreadPreview = previewNotifs.filter((n) => !n.isRead)
   const readPreview = previewNotifs.filter((n) => n.isRead)
 
@@ -464,8 +603,10 @@ export default function AdminShell({
       onKeyDown={(e) => {
         if (e.key === "Enter") handleNotificationClick(item)
       }}
-      className={`group flex cursor-pointer items-start gap-2.5 px-3.5 py-2.5 text-start transition hover:bg-slate-50 ${
-        !item.isRead ? "bg-[#eaf8f2]/45" : "bg-white"
+      className={`group flex cursor-pointer items-start gap-2.5 px-3.5 py-2.5 text-start transition ${
+        !item.isRead
+          ? "bg-[#e7f3ff] hover:bg-[#dcebff]"
+          : "bg-white hover:bg-slate-50"
       }`}
     >
       <span
@@ -490,26 +631,26 @@ export default function AdminShell({
         <div className="flex items-start justify-between gap-2">
           <p
             className={`text-[11.5px] leading-snug text-[#0f1d40] ${
-              !item.isRead ? "font-extrabold" : "font-bold"
+              !item.isRead ? "font-extrabold" : "font-semibold"
             }`}
           >
             {item.title}
           </p>
           {!item.isRead && (
-            <span className="mt-1 size-2 shrink-0 rounded-full bg-[#007a5a]" />
+            <span className="mt-1 size-2 shrink-0 rounded-full bg-[#1877f2]" />
           )}
         </div>
         {item.subtitle && (
-          <p className="mt-0.5 line-clamp-1 break-words text-[10.5px] leading-relaxed text-slate-500">
+          <p className="mt-0.5 line-clamp-1 break-words text-[10.5px] leading-relaxed text-slate-600">
             {item.subtitle}
           </p>
         )}
         <div className="mt-1 flex items-center justify-between">
-          <span className="flex items-center gap-1 text-[10px] text-slate-400">
+          <span className="flex items-center gap-1 text-[10px] text-slate-500">
             <Clock className="size-2.5" />
             <span dir="ltr">{item.createdAt}</span>
           </span>
-          <span className="text-[10px] font-bold text-[#007a5a] group-hover:underline">
+          <span className="text-[10px] font-bold text-[#1877f2] group-hover:underline">
             {t.view}
           </span>
         </div>
@@ -932,16 +1073,20 @@ export default function AdminShell({
               <button
                 type="button"
                 onClick={handleToggleNotifications}
-                className="relative flex size-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 shadow-2xs transition hover:border-[#007a5a] hover:bg-slate-50"
+                className="relative flex size-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 shadow-2xs transition hover:border-[#1877f2] hover:bg-slate-50"
                 aria-label={t.notifications}
               >
-                <Bell className="size-4" />
-                {unreadCount > 0 && (
+                <Bell
+                  className={`size-4 ${
+                    notifOpen ? "fill-[#1877f2] text-[#1877f2]" : ""
+                  }`}
+                />
+                {bellBadgeCount > 0 && (
                   <span
                     dir="ltr"
                     className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-red-600 text-[9px] font-black text-white ring-2 ring-white"
                   >
-                    {unreadCount > 9 ? "+9" : unreadCount}
+                    {bellBadgeCount > 9 ? "+9" : bellBadgeCount}
                   </span>
                 )}
               </button>
@@ -958,21 +1103,21 @@ export default function AdminShell({
                   <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-4 py-2.5">
                     <span className="flex items-center gap-1.5 text-xs font-extrabold text-[#0f1d40]">
                       <span>{nL.title || t.notifications}</span>
-                      {unreadCount > 0 && (
+                      {unreadItemsCount > 0 && (
                         <span
                           dir="ltr"
-                          className="rounded-full bg-[#eaf8f2] px-2 py-0.5 text-[10px] font-extrabold text-[#007a5a]"
+                          className="rounded-full bg-[#e7f3ff] px-2 py-0.5 text-[10px] font-extrabold text-[#1877f2]"
                         >
-                          {unreadCount}
+                          {unreadItemsCount}
                         </span>
                       )}
                     </span>
 
-                    {unreadCount > 0 && (
+                    {unreadItemsCount > 0 && (
                       <button
                         type="button"
                         onClick={handleMarkAllRead}
-                        className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-extrabold text-[#007a5a] transition hover:bg-[#eaf8f2]"
+                        className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-extrabold text-[#1877f2] transition hover:bg-[#e7f3ff]"
                       >
                         <CheckCheck className="size-3.5" />
                         <span>{nL.markAllReadBtn}</span>
@@ -980,7 +1125,7 @@ export default function AdminShell({
                     )}
                   </div>
 
-                  <div className="max-h-[300px] overflow-y-auto sm:max-h-80">
+                  <div className="max-h-[320px] overflow-y-auto sm:max-h-84">
                     {previewNotifs.length === 0 ? (
                       <div className="flex flex-col items-center justify-center px-4 py-8 text-center">
                         <CheckCircle2 className="mb-1.5 size-7 text-emerald-500" />
@@ -992,10 +1137,10 @@ export default function AdminShell({
                       <div>
                         {unreadPreview.length > 0 && (
                           <div>
-                            <div className="bg-slate-50/90 px-4 py-1 text-[10px] font-black text-[#007a5a]">
+                            <div className="bg-slate-50/90 px-4 py-1 text-[10px] font-black text-[#1877f2]">
                               {nL.newSectionHeader}
                             </div>
-                            <div className="divide-y divide-slate-100">
+                            <div className="divide-y divide-slate-100/80">
                               {unreadPreview.map(renderAdminNotifRow)}
                             </div>
                           </div>
@@ -1019,7 +1164,7 @@ export default function AdminShell({
                     <Link
                       href="/admin/notifications"
                       onClick={() => setNotifOpen(false)}
-                      className="block w-full rounded-xl py-2 text-xs font-extrabold text-[#007a5a] transition hover:bg-[#eaf8f2]"
+                      className="block w-full rounded-xl py-2 text-xs font-extrabold text-[#1877f2] transition hover:bg-[#e7f3ff]"
                     >
                       {nL.viewAllBtn}
                     </Link>

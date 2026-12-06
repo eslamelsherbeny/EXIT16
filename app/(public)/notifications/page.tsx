@@ -21,6 +21,25 @@ type NotifItem = {
 }
 
 const PAGE_BATCH = 20
+const CLIENT_BELL_SEEN_COOKIE = 'client_bell_seen'
+
+function saveClientBellSeenFromList(list: NotifItem[]) {
+  if (typeof document === 'undefined' || list.length === 0) return
+  let maxMs = 0
+  for (const item of list) {
+    const ts = new Date(item.created_at || 0).getTime()
+    if (Number.isFinite(ts) && ts > maxMs) maxMs = ts
+  }
+  if (maxMs > 0) {
+    const target = maxMs + 1
+    document.cookie = `${CLIENT_BELL_SEEN_COOKIE}=${target}; path=/; max-age=31536000; SameSite=Lax`
+    window.dispatchEvent(
+      new CustomEvent('notifications-updated', {
+        detail: { context: 'client', bellSeen: true, seenMs: target },
+      })
+    )
+  }
+}
 
 export default function ClientNotificationsPage() {
   const router = useRouter()
@@ -36,9 +55,12 @@ export default function ClientNotificationsPage() {
   async function loadNotifications() {
     setLoading(true)
     const res = await getUserNotificationsAction('client', 100)
-    setItems((res.notifications || []) as NotifItem[])
+    const fetched = (res.notifications || []) as NotifItem[]
+    setItems(fetched)
     setVisibleCount(PAGE_BATCH)
     setLoading(false)
+    // عند فتح الصفحة نشيل الرقم الأحمر فوق الجرس فقط ونسيب الإشعارات غير المفتوحة بلونها الأزرق الفاتح
+    saveClientBellSeenFromList(fetched)
   }
 
   useEffect(() => {
@@ -50,7 +72,6 @@ export default function ClientNotificationsPage() {
     [items]
   )
 
-  // غير المقروءة أولاً ثم المقروءة بترتيب زمني طبيعي زي فيسبوك
   const sortedItems = useMemo(() => {
     const unread = items.filter((item) => !item.is_read)
     const read = items.filter((item) => item.is_read)
@@ -92,7 +113,7 @@ export default function ClientNotificationsPage() {
       )
       window.dispatchEvent(
         new CustomEvent('notifications-updated', {
-          detail: { context: 'client', delta: -1, id: notif.id },
+          detail: { context: 'client', id: notif.id },
         })
       )
       try {
@@ -107,9 +128,10 @@ export default function ClientNotificationsPage() {
   const handleMarkAllRead = () => {
     if (unreadCount === 0) return
     setItems((prev) => prev.map((x) => ({ ...x, is_read: true })))
+    saveClientBellSeenFromList(items)
     window.dispatchEvent(
       new CustomEvent('notifications-updated', {
-        detail: { context: 'client', unreadCount: 0 },
+        detail: { context: 'client', markAllRead: true, unreadCount: 0 },
       })
     )
     startTransition(async () => {
@@ -123,7 +145,7 @@ export default function ClientNotificationsPage() {
         dir={dir}
         className="flex min-h-[70vh] items-center justify-center bg-[var(--brand-surface,#f5f6f8)]"
       >
-        <div className="flex items-center gap-2 font-bold text-[#007a5a]">
+        <div className="flex items-center gap-2 font-bold text-[#1877f2]">
           <Loader2 className="size-5 animate-spin" />
           <span>{nT.loading || tCommon.backShort}</span>
         </div>
@@ -140,7 +162,7 @@ export default function ClientNotificationsPage() {
         <div className="mb-5 flex items-center justify-between gap-3">
           <Link
             href="/account"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-extrabold text-[#0a1122] shadow-2xs transition hover:border-[#007a5a] hover:text-[#007a5a]"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-extrabold text-[#0a1122] shadow-2xs transition hover:border-[#1877f2] hover:text-[#1877f2]"
           >
             {isRtl ? (
               <ArrowRight className="size-4" />
@@ -155,7 +177,7 @@ export default function ClientNotificationsPage() {
               type="button"
               disabled={isPending}
               onClick={handleMarkAllRead}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#eaf8f2] px-3.5 py-2 text-xs font-extrabold text-[#007a5a] transition hover:bg-[#007a5a] hover:text-white"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#e7f3ff] px-3.5 py-2 text-xs font-extrabold text-[#1877f2] transition hover:bg-[#1877f2] hover:text-white"
             >
               <CheckCheck className="size-4" />
               <span>{nT.markAllReadBtn}</span>
@@ -174,7 +196,7 @@ export default function ClientNotificationsPage() {
 
         {items.length === 0 ? (
           <div className="rounded-3xl border border-gray-200/90 bg-white p-12 text-center shadow-2xs">
-            <div className="mx-auto mb-3 flex size-12 items-center justify-center rounded-2xl bg-emerald-50 text-[#007a5a]">
+            <div className="mx-auto mb-3 flex size-12 items-center justify-center rounded-2xl bg-[#e7f3ff] text-[#1877f2]">
               <Bell className="size-6" />
             </div>
             <p className="text-base font-extrabold text-[#0a1122]">
@@ -194,13 +216,13 @@ export default function ClientNotificationsPage() {
                   onClick={() => handleItemClick(item)}
                   className={`cursor-pointer p-4 text-start transition sm:p-5 ${
                     isUnread
-                      ? 'bg-[#eefaf4] hover:bg-[#e2f6ec]'
+                      ? 'bg-[#e7f3ff] hover:bg-[#dcebff]'
                       : 'bg-white hover:bg-gray-50/80'
                   }`}
                 >
                   <div className="flex items-start gap-2.5">
                     {isUnread && (
-                      <span className="mt-1.5 size-2.5 shrink-0 rounded-full bg-[#007a5a]" />
+                      <span className="mt-1.5 size-2.5 shrink-0 rounded-full bg-[#1877f2]" />
                     )}
                     <div className="min-w-0 flex-1">
                       <h3
@@ -219,7 +241,7 @@ export default function ClientNotificationsPage() {
                       >
                         {item.message}
                       </p>
-                      <span className="mt-2 block text-[11px] font-semibold text-gray-400">
+                      <span className="mt-2 block text-[11px] font-semibold text-gray-500">
                         {formatNotifDate(item.created_at)}
                       </span>
                     </div>
@@ -233,7 +255,7 @@ export default function ClientNotificationsPage() {
                 <button
                   type="button"
                   onClick={() => setVisibleCount((prev) => prev + PAGE_BATCH)}
-                  className="rounded-xl bg-white px-5 py-2 text-xs font-extrabold text-[#0a1122] shadow-2xs ring-1 ring-gray-200 transition hover:bg-[#eaf8f2] hover:text-[#007a5a]"
+                  className="rounded-xl bg-white px-5 py-2 text-xs font-extrabold text-[#0a1122] shadow-2xs ring-1 ring-gray-200 transition hover:bg-[#e7f3ff] hover:text-[#1877f2]"
                 >
                   {nT.loadMoreBtn || nT.viewAllBtn}
                 </button>

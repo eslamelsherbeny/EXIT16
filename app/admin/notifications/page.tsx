@@ -33,6 +33,25 @@ type AdminNotifItem = {
 }
 
 const PAGE_BATCH = 20
+const ADMIN_BELL_SEEN_COOKIE = 'admin_bell_seen'
+
+function saveAdminBellSeenFromList(list: AdminNotifItem[]) {
+  if (typeof document === 'undefined' || list.length === 0) return
+  let maxMs = 0
+  for (const item of list) {
+    const ts = new Date(item.created_at || 0).getTime()
+    if (Number.isFinite(ts) && ts > maxMs) maxMs = ts
+  }
+  if (maxMs > 0) {
+    const target = maxMs + 1
+    document.cookie = `${ADMIN_BELL_SEEN_COOKIE}=${target}; path=/; max-age=31536000; SameSite=Lax`
+    window.dispatchEvent(
+      new CustomEvent('notifications-updated', {
+        detail: { context: 'admin', bellSeen: true, seenMs: target },
+      })
+    )
+  }
+}
 
 function parseContactNotification(message: string) {
   const parts = String(message || '').split(/\n\s*\n/)
@@ -70,9 +89,12 @@ export default function AdminNotificationsPage() {
   async function loadAdminNotifs() {
     setLoading(true)
     const res = await getUserNotificationsAction('admin', 120)
-    setItems((res.notifications || []) as AdminNotifItem[])
+    const fetched = (res.notifications || []) as AdminNotifItem[]
+    setItems(fetched)
     setVisibleCount(PAGE_BATCH)
     setLoading(false)
+    // بمجرد فتح صفحة الإشعارات يتشال الرقم الأحمر من فوق الجرس فقط
+    saveAdminBellSeenFromList(fetched)
   }
 
   useEffect(() => {
@@ -135,7 +157,7 @@ export default function AdminNotificationsPage() {
       )
       window.dispatchEvent(
         new CustomEvent('notifications-updated', {
-          detail: { context: 'admin', delta: -1, id: notif.id },
+          detail: { context: 'admin', id: notif.id },
         })
       )
     }
@@ -177,9 +199,10 @@ export default function AdminNotificationsPage() {
   const handleMarkAllRead = () => {
     if (unreadCount === 0) return
     setItems((prev) => prev.map((x) => ({ ...x, is_read: true })))
+    saveAdminBellSeenFromList(items)
     window.dispatchEvent(
       new CustomEvent('notifications-updated', {
-        detail: { context: 'admin', unreadCount: 0 },
+        detail: { context: 'admin', markAllRead: true, unreadCount: 0 },
       })
     )
     startTransition(async () => {
@@ -205,7 +228,7 @@ export default function AdminNotificationsPage() {
               type="button"
               disabled={isPending}
               onClick={handleMarkAllRead}
-              className="inline-flex h-8.5 items-center gap-1.5 rounded-xl bg-[#eaf8f2] px-3 text-xs font-extrabold text-[#007a5a] transition hover:bg-[#007a5a] hover:text-white"
+              className="inline-flex h-8.5 items-center gap-1.5 rounded-xl bg-[#e7f3ff] px-3 text-xs font-extrabold text-[#1877f2] transition hover:bg-[#1877f2] hover:text-white"
             >
               <CheckCheck className="size-4" />
               <span>{nT.markAllReadBtn}</span>
@@ -232,7 +255,7 @@ export default function AdminNotificationsPage() {
           onClick={() => setFilterTab('all')}
           className={`rounded-xl px-4 py-1.5 text-xs font-extrabold transition ${
             filterTab === 'all'
-              ? 'bg-[#007a5a] text-white'
+              ? 'bg-[#1877f2] text-white'
               : 'bg-white text-slate-600 hover:bg-slate-100'
           }`}
         >
@@ -243,7 +266,7 @@ export default function AdminNotificationsPage() {
           onClick={() => setFilterTab('unread')}
           className={`rounded-xl px-4 py-1.5 text-xs font-extrabold transition ${
             filterTab === 'unread'
-              ? 'bg-[#007a5a] text-white'
+              ? 'bg-[#1877f2] text-white'
               : 'bg-white text-slate-600 hover:bg-slate-100'
           }`}
         >
@@ -253,7 +276,7 @@ export default function AdminNotificationsPage() {
 
       {loading ? (
         <div className="flex min-h-[35vh] items-center justify-center rounded-2xl border border-slate-200 bg-white p-10">
-          <Loader2 className="size-5 animate-spin text-[#007a5a]" />
+          <Loader2 className="size-5 animate-spin text-[#1877f2]" />
         </div>
       ) : displayedItems.length === 0 ? (
         <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center">
@@ -277,13 +300,13 @@ export default function AdminNotificationsPage() {
                 onClick={() => handleItemClick(item)}
                 className={`cursor-pointer p-3.5 text-start transition sm:p-4 ${
                   isUnread
-                    ? 'bg-[#eefaf4] hover:bg-[#e2f6ec]'
+                    ? 'bg-[#e7f3ff] hover:bg-[#dcebff]'
                     : 'bg-white hover:bg-slate-50'
                 }`}
               >
                 <div className="flex items-start gap-2.5">
                   {isUnread && (
-                    <span className="mt-1.5 size-2.5 shrink-0 rounded-full bg-[#007a5a]" />
+                    <span className="mt-1.5 size-2.5 shrink-0 rounded-full bg-[#1877f2]" />
                   )}
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
@@ -297,7 +320,7 @@ export default function AdminNotificationsPage() {
                         {item.title}
                       </h3>
                       {inline && (
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-slate-100 px-2 py-0.5 text-[10.5px] font-bold text-slate-600">
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white/80 px-2 py-0.5 text-[10.5px] font-bold text-slate-600 ring-1 ring-slate-200/70">
                           <span>
                             {isExpanded ? nT.hideDetails : nT.viewDetails}
                           </span>
@@ -321,7 +344,7 @@ export default function AdminNotificationsPage() {
                     </p>
 
                     {!isExpanded && inline && parsed?.bodyText && (
-                      <p className="mt-1 line-clamp-1 text-[11px] text-slate-400">
+                      <p className="mt-1 line-clamp-1 text-[11px] text-slate-500">
                         {parsed.bodyText}
                       </p>
                     )}
@@ -391,7 +414,7 @@ export default function AdminNotificationsPage() {
                       </div>
                     )}
 
-                    <span className="mt-1.5 block text-[10.5px] font-semibold text-slate-400">
+                    <span className="mt-1.5 block text-[10.5px] font-semibold text-slate-500">
                       {formatNotifDate(item.created_at)}
                     </span>
                   </div>
@@ -405,7 +428,7 @@ export default function AdminNotificationsPage() {
               <button
                 type="button"
                 onClick={() => setVisibleCount((prev) => prev + PAGE_BATCH)}
-                className="rounded-xl bg-white px-5 py-2 text-xs font-extrabold text-[#0f1d40] shadow-2xs ring-1 ring-slate-200 transition hover:bg-[#eaf8f2] hover:text-[#007a5a]"
+                className="rounded-xl bg-white px-5 py-2 text-xs font-extrabold text-[#0f1d40] shadow-2xs ring-1 ring-slate-200 transition hover:bg-[#e7f3ff] hover:text-[#1877f2]"
               >
                 {nT.loadMoreBtn || nT.viewAllBtn}
               </button>

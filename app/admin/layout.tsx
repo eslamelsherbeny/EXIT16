@@ -18,6 +18,7 @@ export const revalidate = 0
 
 const PENDING_ADMIN_TAG = "__PENDING_ADMIN_VERIFICATION__"
 const ADMIN_SEEN_COOKIE = "admin_tab_seen"
+const ADMIN_BELL_SEEN_COOKIE = "admin_bell_seen"
 
 function sanitizeAdminHref(rawLink: unknown): string {
   const clean = String(rawLink || "").trim()
@@ -86,18 +87,36 @@ function isOfferLinkedToLead(offer: any, lead: any): boolean {
   return false
 }
 
-function readSeenTabTimestamp(
-  rawCookieValue: string | undefined,
-  href: string
-): number {
-  if (!rawCookieValue) return 0
+function parseSeenCookieObject(
+  rawCookieValue: string | undefined
+): Record<string, any> {
+  if (!rawCookieValue) return {}
   try {
     const parsed = JSON.parse(decodeURIComponent(rawCookieValue))
-    const ts = Number(parsed?.[href] || 0)
-    return Number.isFinite(ts) && ts > 0 ? ts : 0
+    return parsed && typeof parsed === "object" ? parsed : {}
   } catch {
-    return 0
+    return {}
   }
+}
+
+function readSeenTabTimestamp(
+  seenObj: Record<string, any>,
+  href: string
+): number {
+  const ts = Number(seenObj?.[href] || 0)
+  return Number.isFinite(ts) && ts > 0 ? ts : 0
+}
+
+function readSeenIds(seenObj: Record<string, any>, key: string): Set<string> {
+  const arr = seenObj?.[key]
+  if (!Array.isArray(arr)) return new Set()
+  return new Set(arr.map((v) => String(v)))
+}
+
+function readBellSeenMs(rawValue: string | undefined): number {
+  if (!rawValue) return 0
+  const n = Number(rawValue)
+  return Number.isFinite(n) && n > 0 ? n : 0
 }
 
 function AdminAuthRequiredScreen({
@@ -284,21 +303,32 @@ export default async function AdminLayout({
           ? "MODERATOR"
           : "SALES"
 
-  const rawSeenCookie = cookieStore.get(ADMIN_SEEN_COOKIE)?.value
-  const leadsLastSeenMs = readSeenTabTimestamp(rawSeenCookie, "/admin/leads")
+  const seenTabsObj = parseSeenCookieObject(
+    cookieStore.get(ADMIN_SEEN_COOKIE)?.value
+  )
+  const bellSeenMs = readBellSeenMs(
+    cookieStore.get(ADMIN_BELL_SEEN_COOKIE)?.value
+  )
+
+  const leadsLastSeenMs = readSeenTabTimestamp(seenTabsObj, "/admin/leads")
   const propertiesLastSeenMs = readSeenTabTimestamp(
-    rawSeenCookie,
+    seenTabsObj,
     "/admin/properties"
   )
-  const dealsLastSeenMs = readSeenTabTimestamp(rawSeenCookie, "/admin/deals")
+  const dealsLastSeenMs = readSeenTabTimestamp(seenTabsObj, "/admin/deals")
   const promotionsLastSeenMs = readSeenTabTimestamp(
-    rawSeenCookie,
+    seenTabsObj,
     "/admin/promotions"
   )
-  const offersLastSeenMs = readSeenTabTimestamp(rawSeenCookie, "/admin/offers")
+  const offersLastSeenMs = readSeenTabTimestamp(seenTabsObj, "/admin/offers")
+  const seenDeletionUserIds = readSeenIds(seenTabsObj, "/admin/users:ids")
 
   let notifications: AdminNotificationItem[] = []
   let unreadCount = 0
+  let bellBadgeCount = 0
+  let latestNotifMs = 0
+  let pendingDeletionUserIds: string[] = []
+
   const navBadges: Record<string, number> = {
     "/admin/offers": 0,
     "/admin/deals": 0,
@@ -308,10 +338,34 @@ export default async function AdminLayout({
     "/admin/users": 0,
   }
 
+  const navLatestTimestamps: Record<string, number> = {
+    "/admin/offers": 0,
+    "/admin/deals": 0,
+    "/admin/properties": 0,
+    "/admin/promotions": 0,
+    "/admin/leads": 0,
+  }
+
   try {
+    let bellCountQuery = supabase
+      .from("notifications")
+      .select("id", { count: "exact", head: true })
+      .is("user_id", null)
+      .neq("title", "__GLOBAL_SITE_CONFIG__")
+      .neq("title", "__USER_VERIFICATION_META__")
+      .eq("is_read", false)
+
+    if (bellSeenMs > 0) {
+      bellCountQuery = bellCountQuery.gt(
+        "created_at",
+        new Date(bellSeenMs).toISOString()
+      )
+    }
+
     const [
       notifsRes,
       unreadCountRes,
+      bellCountRes,
       propsRes,
       offersRes,
       leadsRes,
@@ -333,6 +387,7 @@ export default async function AdminLayout({
         .neq("title", "__GLOBAL_SITE_CONFIG__")
         .neq("title", "__USER_VERIFICATION_META__")
         .eq("is_read", false),
+      bellCountQuery,
       supabase
         .from("sell_requests")
         .select("*")
@@ -353,8 +408,9 @@ export default async function AdminLayout({
         .in("status", ["paid_pending_approval", "pending_admin_approval"]),
       supabase
         .from("users")
-        .select("id", { count: "exact", head: true })
-        .or("deletion_requested.eq.true,status.eq.deletion_pending"),
+        .select("id")
+        .or("deletion_requested.eq.true,status.eq.deletion_pending")
+        .limit(50),
     ])
 
     const dbNotifs = notifsRes.data || []
@@ -368,6 +424,11 @@ export default async function AdminLayout({
               ? "investor"
               : "property"
 
+        const ts = n.created_at ? new Date(n.created_at).getTime() : 0
+        if (Number.isFinite(ts) && ts > latestNotifMs) {
+          latestNotifMs = ts
+        }
+
         return {
           id: String(n.id),
           title: String(n.title || ""),
@@ -375,6 +436,7 @@ export default async function AdminLayout({
           href: sanitizeAdminHref(n.link),
           type: mappedType,
           isRead: Boolean(n.is_read),
+          createdAtMs: Number.isFinite(ts) ? ts : 0,
           createdAt: n.created_at
             ? new Date(n.created_at).toLocaleDateString("en-GB")
             : shellDict.nowLabel,
@@ -386,6 +448,13 @@ export default async function AdminLayout({
       typeof unreadCountRes.count === "number"
         ? unreadCountRes.count
         : notifications.filter((n) => !n.isRead).length
+
+    bellBadgeCount =
+      typeof bellCountRes.count === "number"
+        ? bellCountRes.count
+        : notifications.filter(
+            (n) => !n.isRead && (bellSeenMs === 0 || (n.createdAtMs || 0) > bellSeenMs)
+          ).length
 
     const props = (propsRes.data || [])
       .filter(
@@ -411,25 +480,28 @@ export default async function AdminLayout({
       props.map((p: any) => [String(p.id), p])
     )
 
-    // 1. طلبات البيع: الوحدات المكتملة بانتظار المراجعة غير المشاهَدة منذ آخر فتح للتاب
-    navBadges["/admin/properties"] = props.filter((p: any) => {
+    // 1. طلبات البيع
+    let propsUnseen = 0
+    for (const p of props) {
       const st = normalizeStatus(p.status)
       const isPendingReview =
         st === "under_review" || (st === "pending" && isUnitCompleteForReview(p))
-      if (!isPendingReview) return false
-      if (propertiesLastSeenMs > 0) {
-        const createdMs = new Date(p.created_at || 0).getTime()
-        const editedMs = new Date(p.last_seller_edit_at || 0).getTime()
-        const latestActivityMs = Math.max(
-          Number.isFinite(createdMs) ? createdMs : 0,
-          Number.isFinite(editedMs) ? editedMs : 0
-        )
-        if (latestActivityMs > 0 && latestActivityMs <= propertiesLastSeenMs) {
-          return false
-        }
+      if (!isPendingReview) continue
+      const createdMs = new Date(p.created_at || 0).getTime()
+      const editedMs = new Date(p.last_seller_edit_at || 0).getTime()
+      const latestActivityMs = Math.max(
+        Number.isFinite(createdMs) ? createdMs : 0,
+        Number.isFinite(editedMs) ? editedMs : 0
+      )
+      if (latestActivityMs > navLatestTimestamps["/admin/properties"]) {
+        navLatestTimestamps["/admin/properties"] = latestActivityMs
       }
-      return true
-    }).length
+      if (propertiesLastSeenMs > 0 && latestActivityMs <= propertiesLastSeenMs) {
+        continue
+      }
+      propsUnseen += 1
+    }
+    navBadges["/admin/properties"] = propsUnseen
 
     // 2. العروض والصفقات
     const validOffers = (offersRes.data || [])
@@ -456,46 +528,40 @@ export default async function AdminLayout({
         .map((o: any) => String(o.property_id))
     )
 
-    // الصفقات الجارية غير المشاهَدة منذ آخر فتح لتاب الصفقات
-    navBadges["/admin/deals"] = validOffers.filter((o: any) => {
-      if (o.status !== "accepted") return false
+    let dealsUnseen = 0
+    for (const o of validOffers) {
+      if (o.status !== "accepted") continue
       const unit = propsMap.get(String(o.property_id))
-      if (!unit || normalizeStatus(unit.status) === "sold") return false
-      if (dealsLastSeenMs > 0) {
-        const updatedMs = new Date(o.updated_at || o.created_at || 0).getTime()
-        if (
-          Number.isFinite(updatedMs) &&
-          updatedMs > 0 &&
-          updatedMs <= dealsLastSeenMs
-        ) {
-          return false
-        }
+      if (!unit || normalizeStatus(unit.status) === "sold") continue
+      const updatedMs = new Date(o.updated_at || o.created_at || 0).getTime()
+      const safeMs = Number.isFinite(updatedMs) ? updatedMs : 0
+      if (safeMs > navLatestTimestamps["/admin/deals"]) {
+        navLatestTimestamps["/admin/deals"] = safeMs
       }
-      return true
-    }).length
+      if (dealsLastSeenMs > 0 && safeMs <= dealsLastSeenMs) continue
+      dealsUnseen += 1
+    }
+    navBadges["/admin/deals"] = dealsUnseen
 
-    // العروض والتفاوض غير المشاهَدة منذ آخر فتح لتاب العروض
-    navBadges["/admin/offers"] = validOffers.filter((o: any) => {
+    let offersUnseen = 0
+    for (const o of validOffers) {
       if (o.status !== "pending_admin" && o.status !== "counter_offered") {
-        return false
+        continue
       }
-      if (unitsWithAccepted.has(String(o.property_id))) return false
+      if (unitsWithAccepted.has(String(o.property_id))) continue
       const unit = propsMap.get(String(o.property_id))
-      if (!unit || normalizeStatus(unit.status) === "sold") return false
-      if (offersLastSeenMs > 0) {
-        const updatedMs = new Date(o.updated_at || o.created_at || 0).getTime()
-        if (
-          Number.isFinite(updatedMs) &&
-          updatedMs > 0 &&
-          updatedMs <= offersLastSeenMs
-        ) {
-          return false
-        }
+      if (!unit || normalizeStatus(unit.status) === "sold") continue
+      const updatedMs = new Date(o.updated_at || o.created_at || 0).getTime()
+      const safeMs = Number.isFinite(updatedMs) ? updatedMs : 0
+      if (safeMs > navLatestTimestamps["/admin/offers"]) {
+        navLatestTimestamps["/admin/offers"] = safeMs
       }
-      return true
-    }).length
+      if (offersLastSeenMs > 0 && safeMs <= offersLastSeenMs) continue
+      offersUnseen += 1
+    }
+    navBadges["/admin/offers"] = offersUnseen
 
-    // 3. طلبات الشراء الجديدة غير المشاهَدة منذ آخر فتح للتاب
+    // 3. طلبات الشراء
     const statusOverridingOffers = validOffers.filter(
       (o: any) =>
         o.status === "pending_admin" ||
@@ -504,24 +570,26 @@ export default async function AdminLayout({
         o.status === "accepted"
     )
 
-    navBadges["/admin/leads"] = (leadsRes.data || []).filter((l: any) => {
-      if (isLegacyPureUnitInquiry(l)) return false
+    let leadsUnseen = 0
+    for (const l of leadsRes.data || []) {
+      if (isLegacyPureUnitInquiry(l)) continue
       const st = String(l.status || "new").trim().toLowerCase()
-      if (st !== "new" && st !== "" && st !== "pending") return false
+      if (st !== "new" && st !== "" && st !== "pending") continue
       const hasOverridingOffer = statusOverridingOffers.some((o: any) =>
         isOfferLinkedToLead(o, l)
       )
-      if (hasOverridingOffer) return false
-      if (leadsLastSeenMs > 0) {
-        const createdMs = new Date(l.created_at || 0).getTime()
-        if (Number.isFinite(createdMs) && createdMs <= leadsLastSeenMs) {
-          return false
-        }
+      if (hasOverridingOffer) continue
+      const createdMs = new Date(l.created_at || 0).getTime()
+      const safeMs = Number.isFinite(createdMs) ? createdMs : 0
+      if (safeMs > navLatestTimestamps["/admin/leads"]) {
+        navLatestTimestamps["/admin/leads"] = safeMs
       }
-      return true
-    }).length
+      if (leadsLastSeenMs > 0 && safeMs <= leadsLastSeenMs) continue
+      leadsUnseen += 1
+    }
+    navBadges["/admin/leads"] = leadsUnseen
 
-    // 4. طلبات الإعلان بانتظار التفعيل غير المشاهَدة منذ آخر فتح للتاب
+    // 4. طلبات الإعلان
     const pendingBoostUnitIds = new Set<string>()
     const unseenBoostUnitIds = new Set<string>()
     for (const b of boostsRes.data || []) {
@@ -529,42 +597,49 @@ export default async function AdminLayout({
         const uid = String(b.unit_id)
         pendingBoostUnitIds.add(uid)
         const createdMs = new Date(b.created_at || 0).getTime()
-        const isSeen =
-          promotionsLastSeenMs > 0 &&
-          Number.isFinite(createdMs) &&
-          createdMs > 0 &&
-          createdMs <= promotionsLastSeenMs
+        const safeMs = Number.isFinite(createdMs) ? createdMs : 0
+        if (safeMs > navLatestTimestamps["/admin/promotions"]) {
+          navLatestTimestamps["/admin/promotions"] = safeMs
+        }
+        const isSeen = promotionsLastSeenMs > 0 && safeMs <= promotionsLastSeenMs
         if (!isSeen) {
           unseenBoostUnitIds.add(uid)
         }
       }
     }
-    const legacyUnseenPromos = props.filter((p: any) => {
+    let legacyUnseenPromos = 0
+    for (const p of props) {
       if (
         p.is_featured ||
         p.featured_status !== "pending_payment" ||
         pendingBoostUnitIds.has(String(p.id))
       ) {
-        return false
+        continue
       }
-      if (promotionsLastSeenMs > 0) {
-        const createdMs = new Date(p.created_at || 0).getTime()
-        const editedMs = new Date(p.last_seller_edit_at || 0).getTime()
-        const latestMs = Math.max(
-          Number.isFinite(createdMs) ? createdMs : 0,
-          Number.isFinite(editedMs) ? editedMs : 0
-        )
-        if (latestMs > 0 && latestMs <= promotionsLastSeenMs) {
-          return false
-        }
+      const createdMs = new Date(p.created_at || 0).getTime()
+      const editedMs = new Date(p.last_seller_edit_at || 0).getTime()
+      const latestMs = Math.max(
+        Number.isFinite(createdMs) ? createdMs : 0,
+        Number.isFinite(editedMs) ? editedMs : 0
+      )
+      if (latestMs > navLatestTimestamps["/admin/promotions"]) {
+        navLatestTimestamps["/admin/promotions"] = latestMs
       }
-      return true
-    }).length
+      if (promotionsLastSeenMs > 0 && latestMs <= promotionsLastSeenMs) {
+        continue
+      }
+      legacyUnseenPromos += 1
+    }
     navBadges["/admin/promotions"] =
       unseenBoostUnitIds.size + legacyUnseenPromos
 
-    // 5. طلبات حذف الحسابات في المستخدمين
-    navBadges["/admin/users"] = Number(deletionUsersRes.count) || 0
+    // 5. المستخدمين (طلبات حذف الحسابات غير المشاهَدة)
+    pendingDeletionUserIds = (deletionUsersRes.data || []).map((u: any) =>
+      String(u.id)
+    )
+    navBadges["/admin/users"] = pendingDeletionUserIds.filter(
+      (uid) => !seenDeletionUserIds.has(uid)
+    ).length
   } catch (error) {
     console.error("Supabase Error in AdminLayout:", error)
   }
@@ -575,7 +650,11 @@ export default async function AdminLayout({
       adminRole={staffRole}
       notifications={notifications}
       initialUnreadCount={unreadCount}
+      initialBellBadgeCount={bellBadgeCount}
+      latestNotifMs={latestNotifMs}
       navBadges={navBadges}
+      navLatestTimestamps={navLatestTimestamps}
+      pendingDeletionUserIds={pendingDeletionUserIds}
     >
       {children}
     </AdminShell>

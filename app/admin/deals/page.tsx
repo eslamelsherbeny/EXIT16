@@ -29,7 +29,7 @@ import {
 import {
   adminGetDealsRoomDataAction,
   adminManageOfferLifecycleAction,
-} from "@/actions/offer-actions"
+} from "@/actions/admin-offer-actions"
 import {
   downloadExcelCsv,
   downloadOfficialPdfReport,

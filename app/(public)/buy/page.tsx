@@ -323,7 +323,7 @@ function BuyersPageContent() {
     setStep(3)
   }
 
-  const showWhatsAppSuccessScreen = (info?: {
+  const showSuccessScreen = (info?: {
     reqId?: string
     orderRef?: string
   }) => {
@@ -460,14 +460,13 @@ function BuyersPageContent() {
       } as any)
 
       if (res.status === 'ok') {
-        showWhatsAppSuccessScreen({
+        showSuccessScreen({
           reqId: res.unitId,
           orderRef: res.orderRef,
         })
         return
       }
 
-      // تجديد توكن Cloudflare تلقائياً بعد أي محاولة لم تكتمل
       setTurnstileResetKey((k) => k + 1)
 
       if (res.status === 'email_exists_need_password') {
@@ -501,15 +500,8 @@ function BuyersPageContent() {
   const missingPrefix =
     sellVal.missingBannerPrefix || bVal.missingBannerPrefix || ''
 
-  const siteOrigin =
-    typeof window !== 'undefined'
-      ? window.location.origin
-      : 'https://dualdealz.com'
-
   if (submittedOrder) {
     const areasText = submittedOrder.areas.join(dir === 'rtl' ? '، ' : ', ')
-    const cleanVerifyLink = `${siteOrigin}/api/verify${submittedOrder.reqId ? `?leadId=${encodeURIComponent(submittedOrder.reqId)}` : ''}`
-    const waConfirmMessage = `${bSuccess.waMsgPrefix} (${submittedOrder.orderRef}) — ${b.stepOne.availableCashLabel}: ($${submittedOrder.availableCash.toLocaleString('en-US')}) — ${b.stepOne.budgetLabel}: ($${submittedOrder.budget.toLocaleString('en-US')}) — ${b.stepTwo.areasLabelPrefix}: (${areasText}).\n${cleanVerifyLink}`
 
     return (
       <main
@@ -570,21 +562,18 @@ function BuyersPageContent() {
             </div>
 
             <div className="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
-              <a
-                href={`https://wa.me/${waPhone}?text=${encodeURIComponent(waConfirmMessage)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#25D366] px-6 text-xs font-extrabold text-white shadow-md transition hover:opacity-95 sm:w-auto sm:text-sm"
-              >
-                <MessageCircle className="size-4 shrink-0" />
-                <span>{bSuccess.confirmWaBtn}</span>
-              </a>
-
               <Link
                 href="/account?view=buyer"
-                className="inline-flex h-12 w-full items-center justify-center rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-6 text-xs font-extrabold text-white shadow-[0_8px_20px_rgba(242,140,22,0.3)] transition hover:brightness-105 sm:w-auto sm:text-sm"
+                className="inline-flex h-12 w-full items-center justify-center rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-7 text-xs font-extrabold text-white shadow-[0_8px_20px_rgba(242,140,22,0.3)] transition hover:brightness-105 sm:w-auto sm:text-sm"
               >
                 {bSuccess.goToAccountBtn}
+              </Link>
+
+              <Link
+                href="/opportunities"
+                className="inline-flex h-12 w-full items-center justify-center rounded-full border border-slate-200 bg-white px-6 text-xs font-extrabold text-[#0f1d40] transition hover:bg-slate-50 sm:w-auto sm:text-sm"
+              >
+                {dict.navbar?.opportunities}
               </Link>
             </div>
           </section>
@@ -716,7 +705,7 @@ function BuyersPageContent() {
                 turnstileResetKey={turnstileResetKey}
                 onTurnstileTokenChange={setTurnstileToken}
                 onSuccessRedirect={(info) => {
-                  showWhatsAppSuccessScreen(info)
+                  showSuccessScreen(info)
                 }}
               />
             )}

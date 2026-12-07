@@ -51,11 +51,13 @@ import {
 } from "./properties-helpers"
 import {
   PropertyConfirmDialog,
+  PropertyEditDataDialog,
+} from "./properties-action-modals"
+import {
   PropertyDealQuickSummaryDialog,
   PropertyDetailsDialog,
-  PropertyEditDataDialog,
   PropertyOffersLogDialog,
-} from "./properties-modals"
+} from "./properties-details-modals"
 import {
   PropertyActivityBadges,
   PropertyDesktopRow,
@@ -350,17 +352,10 @@ export default function PropertiesTable({
     const unitIdParam = searchParams.get("unitId")
     const actionParam = searchParams.get("action")
     const qParam = searchParams.get("q")
-    const verifyPhoneUserIdParam = searchParams.get("verifyPhoneUserId")
 
     if (qParam) setSearch(qParam)
     if (!isPromotionsPage && tabParam && tabParam !== "featured") {
       setStatusFilter(tabParam)
-    }
-
-    if (verifyPhoneUserIdParam) {
-      const alreadyVerified =
-        verificationMap?.[verifyPhoneUserIdParam]?.phoneVerified
-      if (!alreadyVerified) handleVerifySellerContact(verifyPhoneUserIdParam)
     }
 
     if (unitIdParam) {
@@ -427,7 +422,10 @@ export default function PropertiesTable({
   function handleVerifySellerContact(userId: string) {
     setNotice(null)
     startTransition(async () => {
-      const res = await verifyUserContactByAdminAction({ userId, type: "both" })
+      const res = await verifyUserContactByAdminAction({
+        userId,
+        type: "phone",
+      })
       if (res.success) {
         setNotice({ text: propNotices.sellerVerifiedSuccess })
         router.refresh()
@@ -436,7 +434,6 @@ export default function PropertiesTable({
       }
     })
   }
-
   function executeConfirmedAction() {
     if (!confirmAction) return
     setNotice(null)

@@ -55,7 +55,6 @@ import { useTranslation } from '@/lib/i18n/provider'
 export type { SellerUnitItem } from './seller-unit-helpers'
 
 const INITIAL_VISIBLE_UNITS = 3
-const SELLER_WA_SENT_STORAGE_KEY = 'aqar_seller_wa_fasttrack_sent'
 
 const DEFAULT_GEORGIA_PROMO_PACKAGES = {
   days7: 20,
@@ -108,12 +107,7 @@ export function SellerDashboard({
   const [actionMessage, setActionMessage] = useState('')
   const [isPending, startTransition] = useTransition()
 
-  const [currentUserId, setCurrentUserId] = useState('')
   const [userEmailVerified, setUserEmailVerified] = useState(true)
-  const [userPhoneVerified, setUserPhoneVerified] = useState(false)
-  const [hiddenWaUnitIds, setHiddenWaUnitIds] = useState<
-    Record<string, boolean>
-  >({})
 
   const activeUnit =
     localSells.find((s) => s.id === selectedId) || localSells[0]
@@ -161,26 +155,10 @@ export function SellerDashboard({
   useEffect(() => {
     getCurrentSellerProfileAction().then((res) => {
       if (res.isLoggedIn && res.user) {
-        setCurrentUserId(res.user.id)
         setUserEmailVerified(Boolean(res.user.emailVerified))
-        if (res.user.phoneVerified) {
-          setUserPhoneVerified(true)
-        }
       }
     })
   }, [])
-
-  useEffect(() => {
-    if (!activeUnit?.id) return
-    try {
-      const sentFlag = localStorage.getItem(
-        `${SELLER_WA_SENT_STORAGE_KEY}_${activeUnit.id}`
-      )
-      if (sentFlag === '1') {
-        setHiddenWaUnitIds((prev) => ({ ...prev, [activeUnit.id]: true }))
-      }
-    } catch {}
-  }, [activeUnit?.id])
 
   const orderedUnits = useMemo(() => {
     if (!activeUnit) return localSells
@@ -298,37 +276,9 @@ export function SellerDashboard({
       ? editPhotosHref
       : editDocsHref
 
-  const siteOrigin =
-    typeof window !== 'undefined'
-      ? window.location.origin
-      : 'https://dualdealz.com'
-  const targetSellerUserId = activeUnit.user_id || currentUserId
-  const adminVerifyUnitLink = `${siteOrigin}/api/verify?u=${encodeURIComponent(targetSellerUserId)}&unitId=${encodeURIComponent(activeUnit.id)}`
-
-  const sellerFastTrackWaMsg = `${t.waFastTrackSellerMsgPrefix} (${activeUnitCode}) — ${activeUnitHeadline} (${activeUnitLocalizedArea}) — ${t.paidAmountLabel}: ${money(activeUnit.paid_amount)}.\n${adminVerifyUnitLink}`
-
   const adminNoteReplyWaMsg = visibleAdminNote
     ? `${t.adminNoteWaMsgPrefix} (${activeUnitCode}) ${t.adminNoteWaMsgMiddle} (${activeUnitHeadline}):\n"${visibleAdminNote}"`
     : `${t.adminNoteWaMsgPrefix} (${activeUnitCode}) ${t.adminNoteWaMsgMiddle} (${activeUnitHeadline})`
-
-  const isWaFastTrackHidden =
-    needsEmailVerificationToSubmit ||
-    userPhoneVerified ||
-    comp.isUnitPhoneVerified ||
-    Boolean(hiddenWaUnitIds[activeUnit.id]) ||
-    meta.code === 'active' ||
-    meta.code === 'sold' ||
-    meta.code === 'transferring'
-
-  const handleSellerFastTrackWaClick = () => {
-    setHiddenWaUnitIds((prev) => ({ ...prev, [activeUnit.id]: true }))
-    try {
-      localStorage.setItem(
-        `${SELLER_WA_SENT_STORAGE_KEY}_${activeUnit.id}`,
-        '1'
-      )
-    } catch {}
-  }
 
   const handleNavigateWithLoading = (href: string) => {
     setNavigatingToHref(href)
@@ -1181,24 +1131,6 @@ export function SellerDashboard({
             />
           )}
       </ScrollReveal>
-
-      {!isWaFastTrackHidden && (
-        <div className="mt-6 flex flex-col justify-between gap-3 rounded-2xl border border-[#25D366]/40 bg-[#f0fdf4] p-4 text-start shadow-2xs sm:flex-row sm:items-center">
-          <p className="text-xs leading-relaxed font-extrabold text-[#0a1122]">
-            {t.fastTrackSellerWaTitle}
-          </p>
-          <a
-            href={`https://wa.me/${supportWhatsApp}?text=${encodeURIComponent(sellerFastTrackWaMsg)}`}
-            target="_blank"
-            rel="noreferrer"
-            onClick={handleSellerFastTrackWaClick}
-            className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#25D366] px-4 py-2 text-xs font-extrabold text-white shadow-2xs transition hover:opacity-95"
-          >
-            <MessageCircle className="size-4 shrink-0" />
-            <span>{t.fastTrackSellerWaBtn}</span>
-          </a>
-        </div>
-      )}
 
       <div className="mt-6 flex justify-center border-t border-gray-200/80 pt-6 [&>*]:justify-center [&_div]:justify-center [&_form]:hidden">
         <AccountActionLinks

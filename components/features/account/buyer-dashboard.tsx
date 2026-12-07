@@ -11,7 +11,6 @@ import {
   Compass,
   Loader2,
   MapPin,
-  MessageCircle,
   PlusCircle,
   Radar,
   SlidersHorizontal,
@@ -24,7 +23,6 @@ import {
   deleteBuyerRequestAction,
   updateBuyerPreferencesAction,
 } from '@/actions/account-actions'
-import { getCurrentSellerProfileAction } from '@/actions/submit-forms'
 import {
   getLocalizedUnitTypes,
   toEnglishDigits,
@@ -47,7 +45,11 @@ import { AccountActionLinks } from './delete-account-modal'
 import type { SellerUnitItem } from './seller-dashboard'
 import { BuyerEditPreferencesForm, BuyerUnitCard } from './buyer-unit-card'
 import { BuyerFiltersBar } from './buyer-filters-bar'
-import { getCurrencySymbol, useTranslation, type LocaleCode } from '@/lib/i18n/provider'
+import {
+  getCurrencySymbol,
+  useTranslation,
+  type LocaleCode,
+} from '@/lib/i18n/provider'
 import {
   calculateSmartMatch,
   evaluateGeorgiaAreaProximity,
@@ -90,7 +92,6 @@ export type PurchasedUnitSummary = {
 }
 
 const FAVORITES_STORAGE_KEY = 'darak_favorites'
-const BUYER_WA_SENT_STORAGE_KEY = 'aqar_buyer_wa_fasttrack_sent'
 const PREFERRED_PAGE_SIZE = 18
 const NEARBY_AREAS_PREVIEW_SIZE = 9
 
@@ -346,9 +347,6 @@ export function BuyerDashboard({
   )
   const currency = getCurrencySymbol('GE', locale)
   const listSep = dir === 'rtl' ? '، ' : ', '
-  const supportWhatsApp = String(
-    siteSettings?.whatsappNumber || dict.footer?.phone || '+201018595959'
-  ).replace(/\D/g, '')
 
   const rawCommPct = Number(siteSettings?.buyerCommission)
   const commissionRate =
@@ -387,29 +385,6 @@ export function BuyerDashboard({
   const [visibleCount, setVisibleCount] = useState(PREFERRED_PAGE_SIZE)
   const [showAllNearbyAreas, setShowAllNearbyAreas] = useState(false)
   const [favoriteIds, setFavoriteIds] = useState<string[]>([])
-
-  const [currentUserId, setCurrentUserId] = useState('')
-  const [waBoxHidden, setWaBoxHidden] = useState(false)
-
-  useEffect(() => {
-    try {
-      const sentFlag = localStorage.getItem(
-        `${BUYER_WA_SENT_STORAGE_KEY}_${buyReq?.id || 'default'}`
-      )
-      if (sentFlag === '1') {
-        setWaBoxHidden(true)
-      }
-    } catch {}
-
-    getCurrentSellerProfileAction().then((res) => {
-      if (res.isLoggedIn && res.user) {
-        setCurrentUserId(res.user.id)
-        if (res.user.phoneVerified) {
-          setWaBoxHidden(true)
-        }
-      }
-    })
-  }, [buyReq?.id])
 
   useEffect(() => {
     try {
@@ -871,25 +846,6 @@ export function BuyerDashboard({
     getLocalizedGeorgiaAreaName(a, locale)
   )
 
-  const siteOrigin =
-    typeof window !== 'undefined'
-      ? window.location.origin
-      : 'https://dualdealz.com'
-  const targetBuyerUserId = buyReq?.user_id || currentUserId
-  const adminVerifyLeadLink = `${siteOrigin}/api/verify?u=${encodeURIComponent(targetBuyerUserId)}&leadId=${encodeURIComponent(buyReq?.id || '')}`
-
-  const buyerFastTrackWaMsg = `${t.waFastTrackMsgPrefix} (${bCash.toLocaleString('en-US')} ${currency}) — ${t.preferredAreasLabel}: (${localizedPreferredAreasNames.join(listSep)}).\n${adminVerifyLeadLink}`
-
-  const handleWhatsAppFastTrackClick = () => {
-    setWaBoxHidden(true)
-    try {
-      localStorage.setItem(
-        `${BUYER_WA_SENT_STORAGE_KEY}_${buyReq?.id || 'default'}`,
-        '1'
-      )
-    } catch {}
-  }
-
   const executeSavePreferences = () => {
     setSaveError(null)
     startTransition(async () => {
@@ -1173,24 +1129,6 @@ export function BuyerDashboard({
               </strong>
             </div>
           </div>
-
-          {!waBoxHidden && (
-            <div className="mt-4 flex flex-col justify-between gap-3 rounded-2xl border border-[#25D366]/40 bg-[#f0fdf4] p-3.5 sm:flex-row sm:items-center">
-              <p className="text-xs leading-relaxed font-extrabold text-[#0a1122]">
-                {t.fastTrackWaTitle}
-              </p>
-              <a
-                href={`https://wa.me/${supportWhatsApp}?text=${encodeURIComponent(buyerFastTrackWaMsg)}`}
-                target="_blank"
-                rel="noreferrer"
-                onClick={handleWhatsAppFastTrackClick}
-                className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#25D366] px-4 py-2 text-xs font-extrabold text-white shadow-2xs transition hover:opacity-95"
-              >
-                <MessageCircle className="size-4 shrink-0" />
-                <span>{t.fastTrackWaBtn}</span>
-              </a>
-            </div>
-          )}
         </section>
 
         {advisorPickedUnits.length > 0 && (

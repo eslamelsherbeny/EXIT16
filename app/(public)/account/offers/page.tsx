@@ -53,7 +53,6 @@ import {
 } from '@/lib/properties/unit-display-helpers'
 
 const INITIAL_SUBMITTED_OFFERS_VISIBLE = 3
-const BUYER_WA_OFFER_SENT_STORAGE_KEY = 'aqar_buyer_wa_offer_sent'
 
 const REOPENED_PROMPT_TAG = '__REOPENED_PROMPT__'
 const ADMIN_SYNCED_PRICE_TAG = '__ADMIN_SYNCED_PRICE__'
@@ -111,9 +110,6 @@ function OffersContent() {
   >([])
 
   const [showAllSubmittedOffers, setShowAllSubmittedOffers] = useState(false)
-  const [hiddenWaOfferIds, setHiddenWaOfferIds] = useState<
-    Record<string, boolean>
-  >({})
 
   const [editingBuyerOfferId, setEditingBuyerOfferId] = useState<string | null>(
     null
@@ -140,13 +136,6 @@ function OffersContent() {
   const [feedback, setFeedback] = useState<{
     text: string
     isError?: boolean
-    justSubmittedOffer?: {
-      offerId: string
-      unitId: string
-      unitCode: string
-      projectName: string
-      offeredCash: number
-    }
   } | null>(null)
   const [isPending, startTransition] = useTransition()
 
@@ -161,7 +150,6 @@ function OffersContent() {
     setSellerOffers(res.sellerOffers)
     setBuyerOffers(res.buyerOffers)
 
-    // الحفاظ على الوحدة المحددة من الرابط إذا كانت ضمن وحدات البائع
     if (
       filterUnitId &&
       res.sells.some((s) => String(s.id) === String(filterUnitId))
@@ -240,21 +228,6 @@ function OffersContent() {
     loadAllData()
   }, [requestedRole, filterUnitId, applyUnitId])
 
-  useEffect(() => {
-    try {
-      const hiddenMap: Record<string, boolean> = {}
-      buyerOffers.forEach((o) => {
-        const flag = localStorage.getItem(
-          `${BUYER_WA_OFFER_SENT_STORAGE_KEY}_${o.id}`
-        )
-        if (flag === '1') {
-          hiddenMap[o.id] = true
-        }
-      })
-      setHiddenWaOfferIds((prev) => ({ ...prev, ...hiddenMap }))
-    } catch {}
-  }, [buyerOffers])
-
   function openBuyerOfferModal(unit: MatchableUnit) {
     const guard = getUnitPricingGuardrails(unit)
     setOfferModalUnit(unit)
@@ -286,18 +259,6 @@ function OffersContent() {
           text: res.isBackupWaitlist
             ? t.waitlistSubmittedSuccess
             : t.offerSubmittedSuccess,
-          justSubmittedOffer: res.isBackupWaitlist
-            ? undefined
-            : {
-                offerId: String(res.offerId || targetUnit.id),
-                unitId: String(targetUnit.id),
-                unitCode: getUnifiedUnitCode(
-                  targetUnit.id,
-                  (targetUnit as any).code
-                ),
-                projectName: getUnifiedUnitHeadline(targetUnit, t.unitFallback),
-                offeredCash: finalAmount,
-              },
         })
       } else {
         setFeedback({ text: res.error || t.errSubmitFailed, isError: true })
@@ -420,16 +381,6 @@ function OffersContent() {
   function getPaymentMethodLabel(m: string) {
     if (m === 'bank_check') return t.methodBankCheck
     return t.methodBankTransfer
-  }
-
-  const markOfferWaClickedAndHide = (offerId: string) => {
-    setHiddenWaOfferIds((prev) => ({ ...prev, [offerId]: true }))
-    try {
-      localStorage.setItem(
-        `${BUYER_WA_OFFER_SENT_STORAGE_KEY}_${offerId}`,
-        '1'
-      )
-    } catch {}
   }
 
   const renderRecommendationCard = ({
@@ -600,11 +551,6 @@ function OffersContent() {
       ? `/account?view=seller${filterUnitId ? `&unitId=${filterUnitId}` : ''}`
       : '/account?view=buyer'
 
-  const siteOrigin =
-    typeof window !== 'undefined'
-      ? window.location.origin
-      : 'https://dualdealz.com'
-
   const visibleBuyerOffers = showAllSubmittedOffers
     ? buyerOffers
     : buyerOffers.slice(0, INITIAL_SUBMITTED_OFFERS_VISIBLE)
@@ -656,21 +602,13 @@ function OffersContent() {
                 ) : (
                   <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-[#007a5a]" />
                 )}
-                <div>
-                  <p
-                    className={
-                      feedback.isError ? 'text-red-700' : 'text-[#007a5a]'
-                    }
-                  >
-                    {feedback.text}
-                  </p>
-                  {feedback.justSubmittedOffer &&
-                    !hiddenWaOfferIds[feedback.justSubmittedOffer.offerId] && (
-                      <p className="mt-1 text-xs font-bold text-[#0a1122]">
-                        {t.fastTrackAfterOfferPrompt}
-                      </p>
-                    )}
-                </div>
+                <p
+                  className={
+                    feedback.isError ? 'text-red-700' : 'text-[#007a5a]'
+                  }
+                >
+                  {feedback.text}
+                </p>
               </div>
 
               <button
@@ -681,30 +619,6 @@ function OffersContent() {
                 <X className="size-4" />
               </button>
             </div>
-
-            {feedback.justSubmittedOffer &&
-              !hiddenWaOfferIds[feedback.justSubmittedOffer.offerId] && (
-                <div className="mt-3.5 border-t border-emerald-200/80 pt-3">
-                  <a
-                    href={`https://wa.me/${supportWhatsApp}?text=${encodeURIComponent(
-                      `${t.waFastTrackOfferMsgPrefix} (${feedback.justSubmittedOffer.unitCode}) ${t.waFastTrackOfferMsgMiddle} (${feedback.justSubmittedOffer.projectName}) — ${feedback.justSubmittedOffer.offeredCash.toLocaleString('en-US')} ${cur} ${t.waFastTrackOfferMsgSuffix}\n${siteOrigin}/admin/offers?offerId=${feedback.justSubmittedOffer.offerId}`
-                    )}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => {
-                      if (feedback.justSubmittedOffer) {
-                        markOfferWaClickedAndHide(
-                          feedback.justSubmittedOffer.offerId
-                        )
-                      }
-                    }}
-                    className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-[#25D366] px-4 py-2.5 text-center text-xs font-extrabold text-white shadow-2xs transition hover:opacity-95 sm:w-auto"
-                  >
-                    <MessageCircle className="size-4 shrink-0" />
-                    <span>{t.confirmOfferViaWaBtn}</span>
-                  </a>
-                </div>
-              )}
           </div>
         )}
 
@@ -806,13 +720,6 @@ function OffersContent() {
                     )
                     const didInstallmentIncrease =
                       currentUnitPaid > Number(offer.required_cash || 0)
-
-                    const waConfirmText = `${t.waFastTrackOfferMsgPrefix} (${unitCode}) ${t.waFastTrackOfferMsgMiddle} (${unitTitle}) — ${Number(offer.offered_cash).toLocaleString('en-US')} ${cur} ${t.waFastTrackOfferMsgSuffix}\n${siteOrigin}/admin/offers?offerId=${offer.id}`
-
-                    const isWaBtnHidden =
-                      Boolean(hiddenWaOfferIds[offer.id]) ||
-                      (offer.status !== 'pending_admin' &&
-                        offer.status !== 'pending_seller')
 
                     if (isUnitSoldToOther || isUnitWithdrawn) {
                       return (
@@ -1179,12 +1086,8 @@ function OffersContent() {
                             </div>
                           )}
 
-                        <div
-                          className={`mt-3.5 grid grid-cols-1 gap-2 ${
-                            !isWaBtnHidden ? 'sm:grid-cols-2' : ''
-                          }`}
-                        >
-                          {u && (
+                        {u && (
+                          <div className="mt-3.5">
                             <Link
                               href={`/opportunities/${u.id}`}
                               className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-center text-xs font-extrabold text-[#0a1122] transition hover:border-[#007a5a] hover:bg-gray-50"
@@ -1192,23 +1095,8 @@ function OffersContent() {
                               <ExternalLink className="size-4 shrink-0 text-[#007a5a]" />
                               <span>{t.viewUnitPageBtn}</span>
                             </Link>
-                          )}
-
-                          {!isWaBtnHidden && (
-                            <a
-                              href={`https://wa.me/${supportWhatsApp}?text=${encodeURIComponent(waConfirmText)}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              onClick={() =>
-                                markOfferWaClickedAndHide(offer.id)
-                              }
-                              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#25D366] px-4 py-2.5 text-center text-xs font-extrabold text-white shadow-2xs transition hover:opacity-95"
-                            >
-                              <MessageCircle className="size-4 shrink-0" />
-                              <span>{t.confirmOfferViaWaBtn}</span>
-                            </a>
-                          )}
-                        </div>
+                          </div>
+                        )}
 
                         {offer.status === 'accepted' && (
                           <div className="mt-3.5 space-y-2 rounded-xl border border-[#007a5a]/30 bg-[#eaf8f2] p-3.5 text-xs font-bold text-[#007a5a]">

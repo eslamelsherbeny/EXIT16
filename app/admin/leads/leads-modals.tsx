@@ -32,7 +32,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { adminWithdrawPendingOfferAction } from "@/actions/offer-actions"
+import { adminWithdrawPendingOfferAction } from "@/actions/admin-offer-actions"
 import type { LocaleCode } from "@/lib/i18n/provider"
 import {
   cleanAreaLabel,
@@ -928,13 +928,6 @@ export function LeadDetailsDialog({
     ? deriveShortUnitCode(activeUnit.id, activeUnit.code)
     : parsed?.unitCode || null
 
-  const verifyBtnLabel =
-    !phoneOk && !emailOk
-      ? t.verifyBuyerBothBtn || t.verifyBuyerBtn
-      : !phoneOk
-        ? t.verifyBuyerBtn
-        : t.verifyBuyerEmailBtn || t.verifyBuyerBtn
-
   return (
     <Dialog
       open={Boolean(detailsLead)}
@@ -984,30 +977,26 @@ export function LeadDetailsDialog({
                     <span>{propAdminDict.badges?.emailVerifiedBadge}</span>
                   </span>
                 )}
-                {detailsLead.user_id &&
-                  (!phoneOk || !emailOk) &&
-                  onVerifyBuyerContact && (
-                    <button
-                      type="button"
-                      disabled={pending}
-                      onClick={() =>
-                        onVerifyBuyerContact(String(detailsLead.user_id))
-                      }
-                      className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg bg-[#0f1d40] px-3 text-xs font-bold text-white transition hover:bg-[#1e293b] disabled:opacity-50"
-                    >
-                      <ShieldCheck className="size-3.5 text-emerald-400" />
-                      <span>{verifyBtnLabel}</span>
-                    </button>
-                  )}
+                {detailsLead.user_id && !phoneOk && onVerifyBuyerContact && (
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() =>
+                      onVerifyBuyerContact(String(detailsLead.user_id))
+                    }
+                    className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg bg-[#0f1d40] px-3 text-xs font-bold text-white transition hover:bg-[#1e293b] disabled:opacity-50"
+                  >
+                    <ShieldCheck className="size-3.5 text-emerald-400" />
+                    <span>{t.verifyBuyerBtn}</span>
+                  </button>
+                )}
               </div>
 
-              {detailsLead.user_id &&
-                (!phoneOk || !emailOk) &&
-                t.verifyBuyerHint && (
-                  <p className="text-[11px] font-medium text-slate-500">
-                    {t.verifyBuyerHint}
-                  </p>
-                )}
+              {detailsLead.user_id && !phoneOk && t.verifyBuyerHint && (
+                <p className="text-[11px] font-medium text-slate-500">
+                  {t.verifyBuyerHint}
+                </p>
+              )}
             </div>
 
             {isUnitContext ? (

@@ -21,7 +21,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { adminCreateOfficialOfferAction } from "@/actions/offer-actions"
+import { adminCreateOfficialOfferAction } from "@/actions/admin-offer-actions"
 import { getUnitPricingGuardrails } from "@/lib/properties/matcher"
 import { getLocalizedGeorgiaAreaName } from "@/components/shared/georgia-areas"
 import { toEnglishDigits } from "@/components/features/seller/seller-shared"

@@ -43,7 +43,7 @@ import {
   adminSendBulkRecommendationsAction,
   adminSendRecommendationAction,
   adminWithdrawPendingOfferAction,
-} from "@/actions/offer-actions"
+} from "@/actions/admin-offer-actions"
 
 const PENDING_ADMIN_TAG = "__PENDING_ADMIN_VERIFICATION__"
 const PRIORITY_RETURNED_TAG = "__PRIORITY_FROM_BACKUP__"

@@ -83,6 +83,22 @@ function getLeadRawAreas(
   return parsed.preferredAreasList || []
 }
 
+function stripFilterTabNumberPrefix(label?: string | null): string {
+  return String(label || "")
+    .replace(/^[0-9٠-٩]+\s*[.\-)]\s*/, "")
+    .trim()
+}
+
+function matchesStatusTab(statusKey: string, statusFilter: string): boolean {
+  if (statusFilter === "all") {
+    return statusKey !== "closed" && statusKey !== "archived"
+  }
+  if (statusFilter === "offers_group") {
+    return statusKey === "has_offer" || statusKey === "negotiating"
+  }
+  return statusKey === statusFilter
+}
+
 function isUnitCurrentlyOpenForNewDeals(
   unit: LinkedUnitSummary | undefined,
   lockedByAcceptedUnitIds: Set<string>
@@ -131,13 +147,30 @@ export default function LeadsClientTable({
   const commPct = Number(siteSettings?.buyerCommission) || 1.25
 
   const filterTabs = [
-    { value: "new", label: t.statuses?.new },
-    { value: "in_deal", label: t.filterInDealTab },
-    { value: "offers_group", label: t.filterOffersAndNegTab },
-    { value: "contacted", label: t.statuses?.contacted },
-    { value: "matched", label: t.statuses?.matched },
-    { value: "closed", label: t.statusPurchasedLocked || t.statuses?.closed },
-    { value: "archived", label: t.statuses?.archived },
+    { value: "new", label: stripFilterTabNumberPrefix(t.statuses?.new) },
+    { value: "in_deal", label: stripFilterTabNumberPrefix(t.filterInDealTab) },
+    {
+      value: "offers_group",
+      label: stripFilterTabNumberPrefix(t.filterOffersAndNegTab),
+    },
+    {
+      value: "contacted",
+      label: stripFilterTabNumberPrefix(t.statuses?.contacted),
+    },
+    {
+      value: "matched",
+      label: stripFilterTabNumberPrefix(t.statuses?.matched),
+    },
+    {
+      value: "closed",
+      label: stripFilterTabNumberPrefix(
+        t.statusPurchasedLocked || t.statuses?.closed
+      ),
+    },
+    {
+      value: "archived",
+      label: stripFilterTabNumberPrefix(t.statuses?.archived),
+    },
   ]
 
   function getDisplayStatusLabel(rawKey?: string | null): string {
@@ -287,25 +320,38 @@ export default function LeadsClientTable({
       .filter((entry) => !entry.parsed.isPureUnitInquiry)
   }, [leads, units, offers, locale, dir, leadsPrompts])
 
-  const leadSerialMap = useMemo(() => {
-    const chronological = [...generalSearchEntries].sort((a, b) => {
-      const timeDiff =
-        new Date(a.lead.created_at).getTime() -
-        new Date(b.lead.created_at).getTime()
-      if (timeDiff !== 0) return timeDiff
-      return String(a.lead.id).localeCompare(String(b.lead.id))
+  const entriesMatchingSearch = useMemo(() => {
+    if (!search.trim()) return generalSearchEntries
+    const q = search.trim().toLowerCase()
+    const qDigits = q.replace(/\D/g, "")
+    return generalSearchEntries.filter(({ lead, parsed }) => {
+      const leadPhoneDigits = String(lead.phone || "").replace(/\D/g, "")
+      const areas = parsed.preferredAreasList.join(" ")
+      return (
+        `${lead.name} ${lead.phone} ${lead.email || ""} ${areas} ${parsed.cleanTargetUnit} ${lead.payment_plan || ""}`
+          .toLowerCase()
+          .includes(q) ||
+        (qDigits.length >= 5 && leadPhoneDigits.includes(qDigits))
+      )
     })
-    const map = new Map<string, number>()
-    chronological.forEach((entry, idx) => {
-      map.set(entry.lead.id, idx + 1)
-    })
-    return map
-  }, [generalSearchEntries])
+  }, [generalSearchEntries, search])
+
+  const entriesMatchingAreaAndSearch = useMemo(() => {
+    return entriesMatchingSearch.filter(({ lead, parsed }) =>
+      matchesAdminAreaSelection(getLeadRawAreas(lead, parsed), areaFilter)
+    )
+  }, [entriesMatchingSearch, areaFilter])
+
+  const entriesMatchingStatusAndSearch = useMemo(() => {
+    return entriesMatchingSearch.filter(({ statusInfo }) =>
+      matchesStatusTab(statusInfo.key, statusFilter)
+    )
+  }, [entriesMatchingSearch, statusFilter])
 
   const { statusCounts, activeAllCount } = useMemo(() => {
     const counts: Record<string, number> = {}
     let activeTotal = 0
-    for (const { statusInfo } of generalSearchEntries) {
+    for (const { statusInfo } of entriesMatchingAreaAndSearch) {
       const k = statusInfo.key
       counts[k] = (counts[k] || 0) + 1
       if (k === "has_offer" || k === "negotiating") {
@@ -316,7 +362,7 @@ export default function LeadsClientTable({
       }
     }
     return { statusCounts: counts, activeAllCount: activeTotal }
-  }, [generalSearchEntries])
+  }, [entriesMatchingAreaAndSearch])
 
   useEffect(() => {
     const closeAllMenus = () => {
@@ -327,17 +373,8 @@ export default function LeadsClientTable({
     return () => window.removeEventListener("click", closeAllMenus)
   }, [])
 
-  useEffect(() => {
+ useEffect(() => {
     const leadIdParam = searchParams.get("leadId")
-    const verifyPhoneUserIdParam = searchParams.get("verifyPhoneUserId")
-
-    if (verifyPhoneUserIdParam) {
-      const alreadyVerified =
-        verificationMap?.[verifyPhoneUserIdParam]?.phoneVerified
-      if (!alreadyVerified) {
-        handleVerifyBuyerContact(verifyPhoneUserIdParam)
-      }
-    }
 
     if (leadIdParam) {
       setHighlightedLeadId(leadIdParam)
@@ -386,7 +423,7 @@ export default function LeadsClientTable({
     startTransition(async () => {
       const res = await verifyUserContactByAdminAction({
         userId,
-        type: "both",
+        type: "phone",
       })
       if (res.success) {
         setNotice({
@@ -441,44 +478,19 @@ export default function LeadsClientTable({
     })
   }
 
-  const filteredGeneral = generalSearchEntries
-    .filter(({ lead, parsed, statusInfo }) => {
-      if (
-        !matchesAdminAreaSelection(getLeadRawAreas(lead, parsed), areaFilter)
-      ) {
-        return false
-      }
-
-      const st = statusInfo.key
-      if (statusFilter === "all") {
-        if (st === "closed" || st === "archived") return false
-      } else if (statusFilter === "offers_group") {
-        if (st !== "has_offer" && st !== "negotiating") return false
-      } else if (st !== statusFilter) {
-        return false
-      }
-
-      if (search.trim()) {
-        const q = search.trim().toLowerCase()
-        const qDigits = q.replace(/\D/g, "")
-        const leadPhoneDigits = String(lead.phone || "").replace(/\D/g, "")
-        const areas = parsed.preferredAreasList.join(" ")
-        const match =
-          `${lead.name} ${lead.phone} ${lead.email || ""} ${areas} ${parsed.cleanTargetUnit} ${lead.payment_plan || ""}`
-            .toLowerCase()
-            .includes(q) ||
-          (qDigits.length >= 5 && leadPhoneDigits.includes(qDigits))
-        if (!match) return false
-      }
-      return true
-    })
-    .sort((a, b) => {
-      const timeDiff =
-        new Date(b.lead.created_at).getTime() -
-        new Date(a.lead.created_at).getTime()
-      if (timeDiff !== 0) return timeDiff
-      return String(b.lead.id).localeCompare(String(a.lead.id))
-    })
+  const filteredGeneral = useMemo(() => {
+    return entriesMatchingAreaAndSearch
+      .filter(({ statusInfo }) =>
+        matchesStatusTab(statusInfo.key, statusFilter)
+      )
+      .sort((a, b) => {
+        const timeDiff =
+          new Date(b.lead.created_at).getTime() -
+          new Date(a.lead.created_at).getTime()
+        if (timeDiff !== 0) return timeDiff
+        return String(b.lead.id).localeCompare(String(a.lead.id))
+      })
+  }, [entriesMatchingAreaAndSearch, statusFilter])
 
   function exportLeadsReport(
     rowsToExport: BuyerLead[],
@@ -496,8 +508,7 @@ export default function LeadsClientTable({
     const columns = [
       {
         header: c.index,
-        accessor: (l: BuyerLead, idx: number) =>
-          leadSerialMap.get(l.id) ?? rowsToExport.length - idx,
+        accessor: (_l: BuyerLead, idx: number) => rowsToExport.length - idx,
       },
       { header: c.buyerName, accessor: (l: BuyerLead) => l.name },
       {
@@ -717,7 +728,7 @@ export default function LeadsClientTable({
         </div>
       )}
 
-      {/* شريط البحث وفلاتر المدن والأحياء والتصدير */}
+      {/* شريط البحث وفلاتر المدن والتصدير */}
       <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-2xs">
         <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
           <div className="relative min-w-[220px] flex-1">
@@ -735,8 +746,9 @@ export default function LeadsClientTable({
             <AdminAreaFilter
               value={areaFilter}
               onChange={setAreaFilter}
-              itemsAreas={generalSearchEntries.map(({ lead, parsed }) =>
-                getLeadRawAreas(lead, parsed)
+              citiesOnly
+              itemsAreas={entriesMatchingStatusAndSearch.map(
+                ({ lead, parsed }) => getLeadRawAreas(lead, parsed)
               )}
             />
           </div>
@@ -815,8 +827,7 @@ export default function LeadsClientTable({
           </div>
         ) : (
           filteredGeneral.map(({ lead, parsed, statusInfo }, index) => {
-            const serialNumber =
-              leadSerialMap.get(lead.id) ?? filteredGeneral.length - index
+            const rowNumber = filteredGeneral.length - index
             const isClosedDeal = statusInfo.key === "closed"
             const updateInfo = isLeadUpdated(lead, leadUpdatedMap)
             const showUpdatedBadge =
@@ -884,7 +895,7 @@ export default function LeadsClientTable({
                           dir="ltr"
                           className="flex h-5.5 min-w-5.5 shrink-0 items-center justify-center rounded-full bg-slate-100 px-1.5 text-[10.5px] font-black text-slate-600 tabular-nums"
                         >
-                          {serialNumber}
+                          {rowNumber}
                         </span>
                         <h3 className="truncate text-sm font-black text-[#0f1d40]">
                           {lead.name}
@@ -1156,8 +1167,7 @@ export default function LeadsClientTable({
         ) : (
           <div className="space-y-3">
             {filteredGeneral.map(({ lead, parsed, statusInfo }, index) => {
-              const serialNumber =
-                leadSerialMap.get(lead.id) ?? filteredGeneral.length - index
+              const rowNumber = filteredGeneral.length - index
               const isClosedDeal = statusInfo.key === "closed"
               const updateInfo = isLeadUpdated(lead, leadUpdatedMap)
               const showUpdatedBadge =
@@ -1224,7 +1234,7 @@ export default function LeadsClientTable({
                           dir="ltr"
                           className="flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-slate-100 px-1.5 text-[11px] font-black text-slate-600 tabular-nums"
                         >
-                          {serialNumber}
+                          {rowNumber}
                         </span>
                         <span className="flex items-center gap-1.5 truncate text-sm font-black text-[#0f1d40]">
                           <User className="size-3.5 shrink-0 text-slate-400" />

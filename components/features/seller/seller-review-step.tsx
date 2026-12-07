@@ -2,15 +2,8 @@
 
 import { useState, useTransition } from 'react'
 import Link from 'next/link'
-import {
-  CheckCircle2,
-  CreditCard,
-  Crown,
-  Loader2,
-  MessageCircle,
-} from 'lucide-react'
+import { CheckCircle2, CreditCard, Crown, Loader2 } from 'lucide-react'
 import { createBoostRequestAction } from '@/actions/account-actions'
-import { getLocalizedGeorgiaAreaName } from '@/components/shared/georgia-areas'
 import { useTranslation } from '@/lib/i18n/provider'
 import {
   getSellerFormTranslations,
@@ -18,11 +11,8 @@ import {
 } from './seller-i18n'
 
 export function ReviewStep({
-  form,
   orderRef,
   unitId,
-  userId,
-  supportWhatsApp,
   extraT,
 }: {
   form: Record<string, string>
@@ -88,32 +78,29 @@ export function ReviewStep({
   const activePkg =
     boostPackages.find((p) => p.amount === selectedPkgAmt) || boostPackages[1]
 
-  const siteOrigin =
-    typeof window !== 'undefined'
-      ? window.location.origin
-      : 'https://exit-16.vercel.app'
-  const waVerifyLink = `${siteOrigin}/api/verify-contact?u=${encodeURIComponent(userId || '')}&unitId=${encodeURIComponent(unitId || '')}`
-
-  const resolvedAreaLabel =
-    form.locationDisplay || getLocalizedGeorgiaAreaName(form.location, locale)
-  const streetPart = form.exactStreet
-    ? ` - ${form.exactStreet}${form.houseNumber ? ' ' + form.houseNumber : ''}`
-    : ''
-  const waConfirmMessage = `${form.name || ''} — (${orderRef}) — (${resolvedAreaLabel}${streetPart})\n${waVerifyLink}`
-
   const handleRequestBoost = () => {
     startPromoTransition(async () => {
-      const res = await createBoostRequestAction({
+      const res = (await createBoostRequestAction({
         amountGel: activePkg.amount,
         packageTier: activePkg.tier,
         durationDays: activePkg.days,
         paymentMethod: 'card',
         unitId: unitId || undefined,
         unitCode: orderRef,
-      })
+      })) as {
+        success?: boolean
+        error?: string
+        paymentUrl?: string
+        message?: string
+      } | null
+
+      if (res && res.success === false && res.error) {
+        setBoostSubmittedNotice(String(res.error))
+        return
+      }
 
       const paymentUrl =
-        res?.paymentUrl ||
+        (typeof res?.paymentUrl === 'string' ? res.paymentUrl : '') ||
         siteSettings?.boostPaymentUrl ||
         process.env.NEXT_PUBLIC_BOOST_PAYMENT_URL ||
         ''
@@ -130,7 +117,8 @@ export function ReviewStep({
         activePkg.days === 1 ? rT.daySingular : rT.daysPlural
 
       setBoostSubmittedNotice(
-        `${rT.boostRecordedPrefix} (${activePkg.tier} — ${activePkg.amount} ${GEL} / ${activePkg.days} ${dayWord}) — (${orderRef}). ${rT.boostRecordedSuffix}`
+        res?.message ||
+          `${rT.boostRecordedPrefix} (${activePkg.tier} — ${activePkg.amount} ${GEL} / ${activePkg.days} ${dayWord}) — (${orderRef}). ${rT.boostRecordedSuffix}`
       )
     })
   }
@@ -158,21 +146,6 @@ export function ReviewStep({
           <div className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/80 px-4 py-2.5 text-xs font-bold text-[#007a5a]">
             <CheckCircle2 className="size-4 shrink-0" />
             <span>{extraT.emailVerifiedBadge}</span>
-          </div>
-
-          <div className="mt-4 w-full rounded-2xl border-2 border-[#25D366]/40 bg-[#f0fdf4] p-4">
-            <p className="text-xs font-bold text-[#0a1122] sm:text-sm">
-              {rT.fastTrackPhoneTitle}
-            </p>
-            <a
-              href={`https://wa.me/${supportWhatsApp}?text=${encodeURIComponent(waConfirmMessage)}`}
-              target="_blank"
-              rel="noreferrer"
-              className="mt-3 inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#25D366] px-6 text-xs font-bold text-white shadow-sm hover:opacity-95 sm:text-sm"
-            >
-              <MessageCircle className="size-4" />
-              <span>{extraT.waVerifyBtn}</span>
-            </a>
           </div>
 
           <div className="mt-6 w-full rounded-2xl border border-blue-200/80 bg-[#f5f8ff] p-5 text-start">

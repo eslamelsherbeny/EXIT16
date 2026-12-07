@@ -34,7 +34,7 @@ import {
 import {
   adminGetDealsRoomDataAction,
   adminManageOfferLifecycleAction,
-} from "@/actions/offer-actions"
+} from "@/actions/admin-offer-actions"
 import { getUnitPricingGuardrails } from "@/lib/properties/matcher"
 import { toEnglishDigits } from "@/components/features/seller/seller-shared"
 import {

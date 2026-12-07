@@ -1,59 +1,13 @@
 'use client'
 
 import { useEffect, useState, useTransition } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useRouter } from 'next/navigation'
 import { CheckCircle2, Loader2, ShieldCheck } from 'lucide-react'
 import { verifyUserContactByAdminAction } from '@/actions/admin-actions'
 import { useTranslation } from '@/lib/i18n/provider'
 
 export function AdminAutoVerifyFromWhatsAppLink() {
-  const searchParams = useSearchParams()
-  const router = useRouter()
-  const { t: dict } = useTranslation()
-  const cv = (dict.admin as Record<string, any>)?.contactVerification || {}
-  const [bannerMsg, setBannerMsg] = useState('')
-
-  useEffect(() => {
-    const verifyPhoneUserId = searchParams.get('verifyPhoneUserId')
-    const verifyEmailUserId = searchParams.get('verifyEmailUserId')
-
-    if (!verifyPhoneUserId && !verifyEmailUserId) return
-
-    const targetUserId = verifyPhoneUserId || verifyEmailUserId || ''
-    const type =
-      verifyPhoneUserId && verifyEmailUserId
-        ? 'both'
-        : verifyPhoneUserId
-          ? 'phone'
-          : 'email'
-
-    verifyUserContactByAdminAction({ userId: targetUserId, type }).then(
-      (res) => {
-        if (res.success) {
-          setBannerMsg(cv.waLinkVerifiedBanner || '')
-          router.refresh()
-        }
-      }
-    )
-  }, [searchParams, router, cv.waLinkVerifiedBanner])
-
-  if (!bannerMsg) return null
-
-  return (
-    <div className="mb-4 flex items-center justify-between gap-2 rounded-2xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-xs font-extrabold text-[#007a5a] shadow-2xs">
-      <div className="flex items-center gap-2">
-        <CheckCircle2 className="size-4 shrink-0" />
-        <span>{bannerMsg}</span>
-      </div>
-      <button
-        type="button"
-        onClick={() => setBannerMsg('')}
-        className="text-xs font-bold underline"
-      >
-        {cv.closeBtn || '✕'}
-      </button>
-    </div>
-  )
+  return null
 }
 
 export function AdminContactVerificationBadge({

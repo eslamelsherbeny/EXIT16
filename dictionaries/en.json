@@ -2074,7 +2074,7 @@
     },
     "successScreen": {
       "title": "Your Buy Request & Smart Radar Are Active ✓",
-      "subtitle": "To fast-track verified unit recommendations matching your budget, confirm your request via WhatsApp below:",
+      "subtitle": "Your Smart Radar is now active to match your budget and preferred cities with verified units. Check your email to confirm your account, or head to your dashboard to browse matches.",
       "confirmWaBtn": "Confirm Request via WhatsApp",
       "goToAccountBtn": "Go to My Account & View Matches",
       "waMsgPrefix": "Hello DualDealz, I confirm my buy request",
@@ -2813,7 +2813,7 @@
       "namePlaceholder": "Enter your full name",
       "phoneLabel": "Mobile / WhatsApp Number",
       "phonePlaceholder": "5xx xx xx xx",
-      "emailLabel": "Email Address (Optional)",
+      "emailLabel": "Email Address",
       "subjectLabel": "Subject",
       "subjects": [
         "General Inquiry",
@@ -2841,7 +2841,9 @@
       "howItWorksLinkLabel": "How We Work",
       "sentSuccessTitle": "Message Received Successfully",
       "sendAnotherBtn": "Send Another Message",
-      "browseOppsBtn": "Browse Opportunities"
+      "browseOppsBtn": "Browse Opportunities",
+      "contactMethodGroupTitle": "How should we reach you? (At least one)",
+      "contactMethodRequiredError": "Please provide at least a phone number or an email address so we can reply."
     },
     "privacy": {
       "backHome": "Home",
@@ -3694,7 +3696,8 @@
       "reviewPaidAmountLabel": "Amount Paid So Far",
       "reviewMonthsPaidLabel": "Paid Duration",
       "reviewMonthsUnit": "months",
-      "reviewSuccessMsg": "Your contract review request was received. Our team will reach out shortly."
+      "reviewSuccessMsg": "Your contract review request was received. Our team will reach out shortly.",
+      "contactMethodRequired": "Please provide at least a phone number or an email address so we can reply."
     },
     "storage": {
       "invalidFileSize": "File size must be between 1 byte and 10 MB.",
@@ -3792,8 +3795,8 @@
       "tabRejectedClosed": "Declined / Cancelled",
       "tabDealsClosing": "Deals in Transfer",
       "tabDealsSold": "Completed Sales",
-      "sourceSalesPhoneBadge": "📞 Recorded by Sales",
-      "sourceWebsiteBadge": "🌐 From Website",
+      "sourceSalesPhoneBadge": "📞 Recorded by Sales Team",
+      "sourceWebsiteBadge": "👤 Submitted by Buyer (Site)",
       "recordPhoneOfferBtn": "+ Record Phone Offer",
       "openDealFileBtn": "Open Deal File",
       "expectedCommissionsLabel": "Expected Fees (In Transfer)",
@@ -3951,7 +3954,7 @@
       "dealsReadyToCloseNote": "deals ready to close",
       "pendingOffersAlertPrefix": "You have",
       "pendingOffersAlertSuffix": "new purchase offers awaiting your verification to forward to sellers",
-      "pendingOffersAlertSub": "Click here to open the Deal Room and approve WhatsApp-confirmed offers",
+      "pendingOffersAlertSub": "Click here to review incoming purchase offers and verify buyer readiness before forwarding to sellers",
       "openDealsRoomBtn": "Open Deal Room",
       "manageAndCloseDealsBtn": "Manage & Close Deals",
       "openInDealsRoomBtn": "Open in Deal Room",
@@ -4278,7 +4281,7 @@
       "cashLabel": "Cash:",
       "installmentLabel": "Installment:",
       "verifyBuyerBtn": "Verify Buyer Phone Manually ✓",
-      "buyerVerifiedSuccess": "Buyer contact details verified successfully ✓",
+      "buyerVerifiedSuccess": "Buyer phone number verified successfully ✓",
       "areasLabel": "Areas:",
       "typeDetailsLabel": "Type & Details:",
       "customerNotesLabel": "Client Questions Before Call:",
@@ -4626,7 +4629,7 @@
         "restoreBtn": "Restore",
         "publishMarketBtn": "Publish to Market",
         "publishShortBtn": "Publish",
-        "verifySellerBtn": "Verify Seller ✓",
+        "verifySellerBtn": "Verify Phone ✓",
         "unpublishBtn": "Unpublish",
         "detailsBtn": "Details",
         "cancelPromoBtn": "Cancel Promo",
@@ -4734,7 +4737,7 @@
         "purgedSuccess": "All deleted units have been permanently purged ✓",
         "statusUpdated": "Unit status updated successfully.",
         "deletedSuccess": "Unit deleted permanently.",
-        "sellerVerifiedSuccess": "Seller contact details verified successfully ✓",
+        "sellerVerifiedSuccess": "Seller phone number verified successfully ✓",
         "promoActivated": "⭐ Unit promotion activated successfully.",
         "promoCancelled": "Unit promotion cancelled."
       },
@@ -4840,10 +4843,10 @@
     "contactVerification": {
       "waLinkVerifiedBanner": "Client phone number verified via WhatsApp link ✓",
       "emailVerifiedTitle": "Email verified",
-      "phoneVerifiedTitle": "Phone number verified via WhatsApp",
+      "phoneVerifiedTitle": "Phone number verified by staff",
       "verifiedBadge": "Verified ✓",
       "unverifiedBadge": "Unverified",
-      "clickToVerifyTitle": "Click to mark as verified",
+      "clickToVerifyTitle": "Click to verify phone manually",
       "verifyNowBtn": "Verify",
       "closeBtn": "✕"
     },
@@ -4924,7 +4927,24 @@
       "wholeCitySuffix": "All",
       "citiesGroupLabel": "Main Cities",
       "districtsGroupLabel": "Districts & Areas",
-      "ariaLabel": "Filter by city or district"
+      "ariaLabel": "Filter by city or district",
+      "allCitiesOption": "All Cities",
+      "cities": {
+        "tbilisi": "Tbilisi",
+        "batumi": "Batumi",
+        "kutaisi": "Kutaisi",
+        "rustavi": "Rustavi",
+        "gudauri": "Gudauri",
+        "bakuriani": "Bakuriani",
+        "borjomi": "Borjomi",
+        "kobuleti": "Kobuleti",
+        "telavi": "Telavi",
+        "mtskheta": "Mtskheta",
+        "gori": "Gori",
+        "poti": "Poti",
+        "zugdidi": "Zugdidi",
+        "sighnaghi": "Sighnaghi"
+      }
     },
     "promotionsManager": {
       "eyebrow": "Featured Listings & Payments",

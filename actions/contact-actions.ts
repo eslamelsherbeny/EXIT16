@@ -247,22 +247,35 @@ export async function submitContactFormAction(
       }
     }
 
-    const combinedPhone = rawPhone.startsWith('+')
-      ? rawPhone
-      : `+${rawCountryCode || '995'}${rawPhone.replace(/^0+/, '')}`
-    const formattedPhone = formatPrimaryPhone(combinedPhone)
-    const phoneCheck = validateInternationalE164Phone(
-      formattedPhone,
-      undefined,
-      locale,
-      phoneMessages
-    )
+    const hasPhoneInput = rawPhone.replace(/\D/g, '').length > 0
 
-    if (!phoneCheck.valid) {
+    if (!hasPhoneInput && !email) {
       return {
         success: false,
-        error: phoneCheck.error || cDict.invalidPhone,
+        error: cDict.contactMethodRequired,
       }
+    }
+
+    let validatedPhone = ''
+    if (hasPhoneInput) {
+      const combinedPhone = rawPhone.startsWith('+')
+        ? rawPhone
+        : `+${rawCountryCode || '995'}${rawPhone.replace(/^0+/, '')}`
+      const formattedPhone = formatPrimaryPhone(combinedPhone)
+      const phoneCheck = validateInternationalE164Phone(
+        formattedPhone,
+        undefined,
+        locale,
+        phoneMessages
+      )
+
+      if (!phoneCheck.valid) {
+        return {
+          success: false,
+          error: phoneCheck.error || cDict.invalidPhone,
+        }
+      }
+      validatedPhone = phoneCheck.e164
     }
 
     if (email && !SAFE_EMAIL_REGEX.test(email)) {
@@ -289,7 +302,7 @@ export async function submitContactFormAction(
       siteSettings?.whatsappNumber || dict.footer?.phone || ''
     ).trim()
     const siteWaDigits = siteWhatsapp.replace(/\D/g, '')
-    const senderWaDigits = phoneCheck.e164.replace(/\D/g, '')
+    const senderWaDigits = validatedPhone.replace(/\D/g, '')
 
     const align = dir === 'rtl' ? 'right' : 'left'
     const fontFamily =
@@ -312,11 +325,15 @@ export async function submitContactFormAction(
 
           <div style="padding: 16px 18px; text-align: ${align}; box-sizing: border-box;">
             ${buildStackedField(nameLbl, escapeHtml(name), align)}
-            ${buildStackedField(
-              phoneLbl,
-              `<a href="https://wa.me/${senderWaDigits}" style="color: #007a5a; text-decoration: none; direction: ltr; unicode-bidi: embed;">${escapeHtml(phoneCheck.e164)}</a>`,
-              align
-            )}
+            ${
+              validatedPhone
+                ? buildStackedField(
+                    phoneLbl,
+                    `<a href="https://wa.me/${senderWaDigits}" style="color: #007a5a; text-decoration: none; direction: ltr; unicode-bidi: embed;">${escapeHtml(validatedPhone)}</a>`,
+                    align
+                  )
+                : ''
+            }
             ${
               email
                 ? buildStackedField(
@@ -362,7 +379,9 @@ export async function submitContactFormAction(
 
     try {
       const supabase = await getSupabase()
-      const headerLine = `${name} · ${phoneCheck.e164}${email ? ` · ${email}` : ''}`
+      const headerLine = [name, validatedPhone, email]
+        .filter(Boolean)
+        .join(' · ')
       const storedMsg = `${headerLine}\n\n${message.slice(0, 1500)}`
 
       await supabase.from('notifications').insert({

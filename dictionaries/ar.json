@@ -2074,7 +2074,7 @@
     },
     "successScreen": {
       "title": "تم تسجيل طلب الشراء وتفعيل الرادار الذكي بنجاح ✓",
-      "subtitle": "لتسريع ترشيح الوحدات الموثقة المتوافقة مع ميزانيتك، اضغط الزر الأخضر بالأسفل لتأكيد طلبك مباشرة عبر واتساب المنصة:",
+      "subtitle": "تم تفعيل الرادار الذكي لمطابقة ميزانيتك ومناطقك مع أحدث الفرص. راجع بريدك الإلكتروني لتأكيد حسابك، أو ادخل الآن لحسابك لمتابعة الوحدات المطابقة.",
       "confirmWaBtn": "تأكيد طلب الشراء فوراً عبر واتساب",
       "goToAccountBtn": "الدخول لحسابي وتصفح الفرص المطابقة",
       "waMsgPrefix": "أهلاً إدارة DualDealz، أؤكد تسجيل طلب الشراء رقم",
@@ -2813,7 +2813,7 @@
       "namePlaceholder": "أدخل اسمك الكامل",
       "phoneLabel": "رقم الهاتف / واتساب",
       "phonePlaceholder": "5xx xx xx xx",
-      "emailLabel": "البريد الإلكتروني (اختياري)",
+      "emailLabel": "البريد الإلكتروني",
       "subjectLabel": "موضوع الرسالة",
       "subjects": [
         "استفسار عام",
@@ -2841,7 +2841,9 @@
       "howItWorksLinkLabel": "كيف نعمل",
       "sentSuccessTitle": "تم استلام رسالتك بنجاح",
       "sendAnotherBtn": "إرسال رسالة أخرى",
-      "browseOppsBtn": "تصفح الفرص المتاحة"
+      "browseOppsBtn": "تصفح الفرص المتاحة",
+      "contactMethodGroupTitle": "كيف نرد عليك؟ (أحدهما على الأقل)",
+      "contactMethodRequiredError": "يرجى إدخال رقم الهاتف أو البريد الإلكتروني على الأقل لنتمكن من الرد عليك."
     },
     "privacy": {
       "backHome": "الرئيسية",
@@ -3505,7 +3507,8 @@
       "reviewPaidAmountLabel": "المبلغ المدفوع",
       "reviewMonthsPaidLabel": "مدة السداد",
       "reviewMonthsUnit": "شهر",
-      "reviewSuccessMsg": "تم استلام طلب المراجعة بنجاح وسنتواصل معك في أقرب وقت."
+      "reviewSuccessMsg": "تم استلام طلب المراجعة بنجاح وسنتواصل معك في أقرب وقت.",
+      "contactMethodRequired": "يرجى إدخال رقم الهاتف أو البريد الإلكتروني على الأقل لنتمكن من الرد عليك."
     },
     "storage": {
       "invalidFileSize": "حجم الملف يجب أن يكون بين 1 بايت و10 ميجابايت.",
@@ -3603,8 +3606,8 @@
       "tabRejectedClosed": "مرفوضة / ملغاة",
       "tabDealsClosing": "صفقات قيد التنازل",
       "tabDealsSold": "صفقات مكتملة ومباعة",
-      "sourceSalesPhoneBadge": "📞 مسجل عبر المبيعات",
-      "sourceWebsiteBadge": "🌐 مقدم من الموقع",
+      "sourceSalesPhoneBadge": "📞 مسجّل من فريق المبيعات",
+      "sourceWebsiteBadge": "👤 عرض من المشتري (الموقع)",
       "recordPhoneOfferBtn": "+ تسجيل عرض هاتفي جديد",
       "openDealFileBtn": "فتح ملف الصفقة",
       "expectedCommissionsLabel": "عمولات متوقعة (قيد التنازل)",
@@ -3765,7 +3768,7 @@
       "dealsReadyToCloseNote": "صفقة جاهزة للتنفيذ",
       "pendingOffersAlertPrefix": "لديك",
       "pendingOffersAlertSuffix": "عروض شراء جديدة بانتظار تأكيدك وإرسالها للبائعين",
-      "pendingOffersAlertSub": "اضغط هنا لفتح غرفة الصفقات واعتماد العروض المؤكدة عبر واتساب",
+      "pendingOffersAlertSub": "اضغط هنا لفتح العروض ومراجعة جدية المشترين قبل إرسالها للبائعين",
       "openDealsRoomBtn": "فتح غرفة الصفقات",
       "manageAndCloseDealsBtn": "إدارة وإغلاق الصفقات",
       "openInDealsRoomBtn": "فتح في غرفة الصفقات",
@@ -4086,7 +4089,7 @@
       "emptyText": "لا توجد طلبات شراء مطابقة.",
       "updatingText": "جاري تحديث الطلب...",
       "verifyBuyerBtn": "تأكيد رقم هاتف المشتري يدوياً ✓",
-      "buyerVerifiedSuccess": "تم توثيق بيانات اتصال المشتري بنجاح ✓",
+      "buyerVerifiedSuccess": "تم توثيق رقم هاتف المشتري بنجاح ✓",
       "unitBadge": "حجز وحدة",
       "cashLabel": "كاش:",
       "installmentLabel": "القسط:",
@@ -4441,7 +4444,7 @@
         "detailsBtn": "التفاصيل",
         "cancelPromoBtn": "إلغاء التمييز",
         "promoteStarBtn": "تمييز ⭐",
-        "verifySellerBtn": "توثيق الحساب ✓",
+        "verifySellerBtn": "توثيق رقم الهاتف ✓",
         "deleteBtn": "حذف",
         "closeBtn": "إغلاق",
         "confirmBtn": "تأكيد",
@@ -4546,7 +4549,7 @@
         "statusUpdated": "تم تحديث حالة الوحدة بنجاح.",
         "deletedSuccess": "تم حذف الوحدة نهائياً.",
         "promoActivated": "⭐ تم تفعيل تمييز الوحدة بنجاح.",
-        "sellerVerifiedSuccess": "تم توثيق بيانات اتصال البائع بنجاح ✓",
+        "sellerVerifiedSuccess": "تم توثيق رقم هاتف البائع بنجاح ✓",
         "promoCancelled": "تم إلغاء تمييز الوحدة."
       },
       "analytics": {
@@ -4651,10 +4654,10 @@
     "contactVerification": {
       "waLinkVerifiedBanner": "تم توثيق رقم هاتف العميل بنجاح من رابط الواتساب ✓",
       "emailVerifiedTitle": "البريد الإلكتروني موثق",
-      "phoneVerifiedTitle": "رقم الهاتف موثق عبر واتساب",
+      "phoneVerifiedTitle": "رقم الهاتف موثّق من قِبل الفريق",
       "verifiedBadge": "موثق ✓",
       "unverifiedBadge": "غير موثق",
-      "clickToVerifyTitle": "اضغط لتوثيق هذا الحساب يدوياً",
+      "clickToVerifyTitle": "اضغط لتوثيق رقم الهاتف يدوياً",
       "verifyNowBtn": "توثيق الآن",
       "closeBtn": "✕"
     },
@@ -4735,7 +4738,24 @@
       "wholeCitySuffix": "بالكامل",
       "citiesGroupLabel": "المدن الرئيسية",
       "districtsGroupLabel": "الأحياء والمناطق",
-      "ariaLabel": "تصفية حسب المدينة أو الحي"
+      "ariaLabel": "تصفية حسب المدينة أو الحي",
+      "allCitiesOption": "كل المدن",
+      "cities": {
+        "tbilisi": "تبليسي",
+        "batumi": "باتومي",
+        "kutaisi": "كوتايسي",
+        "rustavi": "روستافي",
+        "gudauri": "غودوري",
+        "bakuriani": "باكورياني",
+        "borjomi": "بورجومي",
+        "kobuleti": "كوبوليتي",
+        "telavi": "تيلافي",
+        "mtskheta": "متسخيتا",
+        "gori": "غوري",
+        "poti": "بوتي",
+        "zugdidi": "زوغديدي",
+        "sighnaghi": "سيغناغي"
+      }
     },
     "promotionsManager": {
       "eyebrow": "إدارة الإعلانات المميزة والمدفوعات",

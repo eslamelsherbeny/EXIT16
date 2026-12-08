@@ -20,6 +20,7 @@ import {
   Sparkles,
   Star,
   Trash2,
+  Trophy,
   Wallet,
   X,
 } from 'lucide-react'
@@ -57,6 +58,7 @@ const INITIAL_SUBMITTED_OFFERS_VISIBLE = 3
 const REOPENED_PROMPT_TAG = '__REOPENED_PROMPT__'
 const ADMIN_SYNCED_PRICE_TAG = '__ADMIN_SYNCED_PRICE__'
 const SELLER_DELAYED_UNAVAILABLE_TAG = '__SELLER_UNAVAILABLE_NOW__'
+const BUYER_PAUSED_FOR_DEAL_TAG = '__PAUSED_FOR_ACTIVE_DEAL__'
 
 function OffersContent() {
   const router = useRouter()
@@ -163,6 +165,11 @@ function OffersContent() {
     const alreadyOfferedUnitIds = new Set(
       res.buyerOffers.map((o) => String(o.property_id))
     )
+    const buyerHasActiveDealNow = res.buyerOffers.some((o) => {
+      if (o.status !== 'accepted') return false
+      const uSt = String(o.unit?.status || '').trim().toLowerCase()
+      return Boolean(o.unit) && uSt !== 'sold' && uSt !== 'deleted_by_seller'
+    })
 
     const seenKeys = new Set<string>()
     const uniqueRecs = res.smartRecommendations.filter((item) => {
@@ -184,6 +191,7 @@ function OffersContent() {
       setRoleView('buyer')
       if (
         applyUnitId &&
+        !buyerHasActiveDealNow &&
         !myOwnUnitIds.has(String(applyUnitId)) &&
         !alreadyOfferedUnitIds.has(String(applyUnitId))
       ) {
@@ -409,7 +417,7 @@ function OffersContent() {
         className={`flex flex-col justify-between rounded-[22px] border bg-white p-4 text-start shadow-xs transition hover:shadow-md sm:p-5 ${
           recommendedByAdmin
             ? 'border-2 border-amber-400'
-            : match.score >= 85
+            : match.score >= 80
               ? 'border-2 border-[#007a5a]/50'
               : 'border-gray-200/90'
         }`}
@@ -425,7 +433,7 @@ function OffersContent() {
               </span>
               <span
                 className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-black ${
-                  match.score >= 85
+                  match.score >= 80
                     ? 'bg-[#007a5a] text-white'
                     : 'bg-emerald-100 text-[#007a5a]'
                 }`}
@@ -439,7 +447,7 @@ function OffersContent() {
                 🌟 {t.adminRecommendedBadge}
               </span>
             ) : (
-              match.score >= 85 && (
+              match.score >= 80 && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[10.5px] font-bold text-[#007a5a]">
                   🤖 {t.autoPilotMatchBadge}
                 </span>
@@ -693,6 +701,8 @@ function OffersContent() {
                     const unitStatusClean = String(
                       u?.status || ''
                     ).toLowerCase()
+                    const isUnitPurchasedByMe =
+                      unitStatusClean === 'sold' && offer.status === 'accepted'
                     const isUnitSoldToOther =
                       unitStatusClean === 'sold' && offer.status !== 'accepted'
                     const isUnitWithdrawn =
@@ -702,8 +712,13 @@ function OffersContent() {
                       unitStatusClean === 'paused_by_admin' ||
                       unitStatusClean === 'paused_deletion'
 
+                    const isPausedForMyOtherDeal =
+                      offer.status === 'unit_locked' &&
+                      diffs.includes(BUYER_PAUSED_FOR_DEAL_TAG)
+
                     const isReopenedPromptActive =
                       offer.status === 'unit_locked' &&
+                      !isPausedForMyOtherDeal &&
                       diffs.includes(REOPENED_PROMPT_TAG) &&
                       unitStatusClean !== 'transferring' &&
                       unitStatusClean !== 'sold'
@@ -799,7 +814,15 @@ function OffersContent() {
                               />
                             )}
 
-                            {offer.status === 'pending_admin' ? (
+                            {isUnitPurchasedByMe ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-[#0a1122] px-3 py-1 text-[11px] font-extrabold text-emerald-300">
+                                <Trophy className="size-3.5" />
+                                <span>
+                                  {dict.accountComponents?.buyer
+                                    ?.purchasedBadge || t.unitSoldFinalBadge}
+                                </span>
+                              </span>
+                            ) : offer.status === 'pending_admin' ? (
                               <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-3 py-1 text-[11px] font-extrabold text-sky-900">
                                 📋 {t.statusPendingAdminReviewBadge}
                               </span>
@@ -1056,7 +1079,7 @@ function OffersContent() {
                                   onClick={() =>
                                     handleManageBuyerOwnOffer(
                                       offer.id,
-                                      'dismiss_from_list'
+                                      'cancel_offer'
                                     )
                                   }
                                   className="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-red-200 bg-white px-3.5 py-2 text-xs font-bold text-red-600"
@@ -1071,22 +1094,42 @@ function OffersContent() {
                         {offer.status === 'unit_locked' &&
                           !isReopenedPromptActive && (
                             <div className="mt-3.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs font-semibold text-slate-700">
-                              <p>{t.waitlistBuyerCardNote}</p>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  smartRecsRef.current?.scrollIntoView({
-                                    behavior: 'smooth',
-                                  })
-                                }
-                                className="mt-2 inline-flex items-center gap-1 font-extrabold text-[#007a5a] underline"
-                              >
-                                <span>{t.exploreAlternativeUnitsLink}</span>
-                              </button>
+                              <p>
+                                {isPausedForMyOtherDeal
+                                  ? t.errBuyerDoubleAcceptance
+                                  : t.waitlistBuyerCardNote}
+                              </p>
+                              <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    smartRecsRef.current?.scrollIntoView({
+                                      behavior: 'smooth',
+                                    })
+                                  }
+                                  className="inline-flex items-center gap-1 font-extrabold text-[#007a5a] underline"
+                                >
+                                  <span>{t.exploreAlternativeUnitsLink}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isPending}
+                                  onClick={() =>
+                                    handleManageBuyerOwnOffer(
+                                      offer.id,
+                                      'cancel_offer'
+                                    )
+                                  }
+                                  className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 py-1 text-[11px] font-bold text-red-600 hover:bg-red-50"
+                                >
+                                  <Trash2 className="size-3" />
+                                  <span>{t.withdrawOfferBtn}</span>
+                                </button>
+                              </div>
                             </div>
                           )}
 
-                        {u && (
+                        {u && !isUnitPurchasedByMe && (
                           <div className="mt-3.5">
                             <Link
                               href={`/opportunities/${u.id}`}
@@ -1098,7 +1141,7 @@ function OffersContent() {
                           </div>
                         )}
 
-                        {offer.status === 'accepted' && (
+                        {offer.status === 'accepted' && !isUnitPurchasedByMe && (
                           <div className="mt-3.5 space-y-2 rounded-xl border border-[#007a5a]/30 bg-[#eaf8f2] p-3.5 text-xs font-bold text-[#007a5a]">
                             <p>🎉 {t.dealLockedBannerForBuyer}</p>
                             <a
@@ -1112,6 +1155,23 @@ function OffersContent() {
                               <MessageCircle className="size-3.5 text-[#25D366]" />
                               <span>{t.contactDealManagerWaLink}</span>
                             </a>
+                          </div>
+                        )}
+
+                        {isUnitPurchasedByMe && (
+                          <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-300 bg-[#eaf8f2] p-3.5 text-xs font-bold text-[#007a5a]">
+                            <span>
+                              🏆{' '}
+                              {dict.accountComponents?.buyer
+                                ?.purchasedSectionSub ||
+                                t.dealLockedBannerForBuyer}
+                            </span>
+                            <Link
+                              href="/account?view=buyer"
+                              className="inline-flex items-center gap-1 rounded-lg bg-[#007a5a] px-3 py-1.5 text-[11px] font-extrabold text-white hover:bg-[#006248]"
+                            >
+                              <span>{tCommon.backToAccount}</span>
+                            </Link>
                           </div>
                         )}
 

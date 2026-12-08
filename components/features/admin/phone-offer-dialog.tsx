@@ -1,10 +1,12 @@
 "use client"
 
-import { useMemo, useState, useTransition } from "react"
+import { useEffect, useMemo, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import {
   AlertTriangle,
+  Building2,
   Check,
+  Flame,
   Handshake,
   Loader2,
   Lock,
@@ -12,7 +14,6 @@ import {
   Search,
   Send,
   User,
-  Building2,
 } from "lucide-react"
 import {
   Dialog,
@@ -27,6 +28,18 @@ import { getLocalizedGeorgiaAreaName } from "@/components/shared/georgia-areas"
 import { toEnglishDigits } from "@/components/features/seller/seller-shared"
 import { getCurrencySymbol, useTranslation } from "@/lib/i18n/provider"
 
+const PENDING_ADMIN_TAG = "__PENDING_ADMIN_VERIFICATION__"
+
+const CLOSED_LEAD_STATUSES = new Set([
+  "closed",
+  "archived",
+  "completed",
+  "sold",
+  "purchased",
+  "cancelled",
+  "deleted",
+])
+
 function deriveShortCode(id: string, dbCode?: string | null) {
   if (dbCode && String(dbCode).trim()) return String(dbCode).trim()
   const num = String(id || "")
@@ -35,11 +48,56 @@ function deriveShortCode(id: string, dbCode?: string | null) {
   return `U-${num.length >= 4 ? num : String(id || "").slice(0, 5).toUpperCase()}`
 }
 
+function resolveOfferStatus(offer: any): string {
+  const diffs = Array.isArray(offer?.diff_reasons) ? offer.diff_reasons : []
+  if (
+    offer?.status === "pending_admin" ||
+    (offer?.status === "recommended" &&
+      (offer?.initiated_by === "buyer" || diffs.includes(PENDING_ADMIN_TAG)))
+  ) {
+    return "pending_admin"
+  }
+  return String(offer?.status || "")
+}
+
+function isSamePersonLeadAndUnit(lead: any, unit: any): boolean {
+  if (!lead || !unit) return false
+  if (lead.user_id && unit.user_id && String(lead.user_id) === String(unit.user_id)) {
+    return true
+  }
+  const lPhone = String(lead.phone || "").replace(/\D/g, "")
+  const uPhone = String(unit.phone || "").replace(/\D/g, "")
+  if (lPhone.length >= 8 && uPhone.length >= 8 && lPhone.slice(-8) === uPhone.slice(-8)) {
+    return true
+  }
+  return false
+}
+
+function getNegotiationHint(
+  locale: string,
+  count: number,
+  maxCash: number,
+  cur: string
+): string {
+  const formatted = `${cur}${maxCash.toLocaleString("en-US")}`
+  if (locale === "ar") {
+    return `تنبيه: الوحدة عليها تفاوض حالياً (${count}) — أعلى عرض ${formatted}`
+  }
+  if (locale === "ru") {
+    return `Внимание: по объекту идут переговоры (${count}) — макс. ${formatted}`
+  }
+  if (locale === "ka") {
+    return `ყურადღება: ობიექტზე მიმდინარეობს მოლაპარაკება (${count}) — მაქს. ${formatted}`
+  }
+  return `Note: Active negotiation on this unit (${count}) — top offer ${formatted}`
+}
+
 export function PhoneOfferDialog({
   open,
   onClose,
   leads,
   units,
+  offers = [],
   preselectedLeadId,
   preselectedUnitId,
   onSuccess,
@@ -48,6 +106,7 @@ export function PhoneOfferDialog({
   onClose: () => void
   leads: any[]
   units: any[]
+  offers?: any[]
   preselectedLeadId?: string | null
   preselectedUnitId?: string | null
   onSuccess?: (info: { offerId?: string; isDirectDeal: boolean }) => void
@@ -80,22 +139,80 @@ export function PhoneOfferDialog({
   const [errorText, setErrorText] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
 
+  const {
+    activeDealUnitIds,
+    activeDealBuyerUserIds,
+    activeDealLeadIds,
+    unitNegotiationsMap,
+  } = useMemo(() => {
+    const unitStMap = new Map<string, string>()
+    for (const u of units || []) {
+      unitStMap.set(String(u.id), String(u.status || "").trim().toLowerCase())
+    }
+
+    const dealUnits = new Set<string>()
+    const dealBuyerUsers = new Set<string>()
+    const dealLeads = new Set<string>()
+    const negMap = new Map<string, { count: number; maxCash: number }>()
+
+    for (const o of offers || []) {
+      const st = resolveOfferStatus(o)
+      const pid = String(o.property_id || "")
+      const uSt = unitStMap.get(pid)
+
+      if (st === "accepted" && uSt !== "sold" && uSt !== "deleted_by_seller") {
+        if (pid) dealUnits.add(pid)
+        if (o.buyer_user_id) dealBuyerUsers.add(String(o.buyer_user_id))
+        if (o.lead_id) dealLeads.add(String(o.lead_id))
+      }
+
+      if (
+        st === "pending_admin" ||
+        st === "pending_seller" ||
+        st === "counter_offered"
+      ) {
+        const prev = negMap.get(pid) || { count: 0, maxCash: 0 }
+        negMap.set(pid, {
+          count: prev.count + 1,
+          maxCash: Math.max(prev.maxCash, Number(o.offered_cash || 0)),
+        })
+      }
+    }
+
+    return {
+      activeDealUnitIds: dealUnits,
+      activeDealBuyerUserIds: dealBuyerUsers,
+      activeDealLeadIds: dealLeads,
+      unitNegotiationsMap: negMap,
+    }
+  }, [units, offers])
+
   const eligibleUnits = useMemo(
     () =>
       (units || []).filter((u) => {
         const st = String(u.status || "").trim().toLowerCase()
-        return st === "active" || st === "approved" || st === "published" || st === "offer_received"
+        const isLive =
+          st === "active" ||
+          st === "approved" ||
+          st === "published" ||
+          st === "offer_received"
+        return isLive && !activeDealUnitIds.has(String(u.id))
       }),
-    [units]
+    [units, activeDealUnitIds]
   )
 
   const eligibleLeads = useMemo(
     () =>
       (leads || []).filter((l) => {
         const st = String(l.status || "new").trim().toLowerCase()
-        return st !== "closed" && st !== "archived"
+        if (CLOSED_LEAD_STATUSES.has(st)) return false
+        if (activeDealLeadIds.has(String(l.id))) return false
+        if (l.user_id && activeDealBuyerUserIds.has(String(l.user_id))) {
+          return false
+        }
+        return true
       }),
-    [leads]
+    [leads, activeDealLeadIds, activeDealBuyerUserIds]
   )
 
   const resolvedLeadId = preselectedLeadId || selectedLeadId
@@ -112,22 +229,39 @@ export function PhoneOfferDialog({
     ? getUnitPricingGuardrails(selectedUnit)
     : null
 
+  const selectedUnitNeg = selectedUnit
+    ? unitNegotiationsMap.get(String(selectedUnit.id)) || null
+    : null
+
+  useEffect(() => {
+    if (selectedUnit && !cashStr) {
+      const g = getUnitPricingGuardrails(selectedUnit)
+      setCashStr(g.requiredCash.toLocaleString("en-US"))
+    }
+  }, [selectedUnit, cashStr])
+
   const filteredLeads = useMemo(() => {
     const q = buyerQuery.trim().toLowerCase()
-    if (!q) return eligibleLeads.slice(0, 12)
-    return eligibleLeads
+    const base = selectedUnit
+      ? eligibleLeads.filter((l) => !isSamePersonLeadAndUnit(l, selectedUnit))
+      : eligibleLeads
+    if (!q) return base.slice(0, 12)
+    return base
       .filter((l) =>
         `${l.name || ""} ${l.phone || ""} ${l.email || ""}`
           .toLowerCase()
           .includes(q)
       )
       .slice(0, 12)
-  }, [eligibleLeads, buyerQuery])
+  }, [eligibleLeads, buyerQuery, selectedUnit])
 
   const filteredUnits = useMemo(() => {
     const q = unitQuery.trim().toLowerCase()
-    if (!q) return eligibleUnits.slice(0, 12)
-    return eligibleUnits
+    const base = selectedLead
+      ? eligibleUnits.filter((u) => !isSamePersonLeadAndUnit(selectedLead, u))
+      : eligibleUnits
+    if (!q) return base.slice(0, 12)
+    return base
       .filter((u) => {
         const code = deriveShortCode(u.id, u.code).toLowerCase()
         return `${code} ${u.project_name || ""} ${u.area || ""} ${u.name || ""}`
@@ -135,7 +269,7 @@ export function PhoneOfferDialog({
           .includes(q)
       })
       .slice(0, 12)
-  }, [eligibleUnits, unitQuery])
+  }, [eligibleUnits, unitQuery, selectedLead])
 
   const handleSelectUnit = (u: any) => {
     setSelectedUnitId(String(u.id))
@@ -146,6 +280,12 @@ export function PhoneOfferDialog({
 
   const handleSubmit = () => {
     if (!selectedLead || !selectedUnit || !guardrails) return
+
+    if (isSamePersonLeadAndUnit(selectedLead, selectedUnit)) {
+      setErrorText(d.actionErrorFallback)
+      return
+    }
+
     const parsedCash =
       Number(toEnglishDigits(cashStr).replace(/,/g, "")) ||
       guardrails.requiredCash
@@ -202,7 +342,6 @@ export function PhoneOfferDialog({
         </DialogHeader>
 
         <div className="mt-3 space-y-4 text-xs">
-          {/* 1. اختيار المشتري */}
           {!preselectedLeadId && (
             <div className="space-y-2">
               <label className="flex items-center gap-1.5 font-extrabold text-[#0f1d40]">
@@ -267,7 +406,6 @@ export function PhoneOfferDialog({
             </div>
           )}
 
-          {/* 2. اختيار الوحدة من جميع الوحدات المتاحة */}
           {!preselectedUnitId && (
             <div className="space-y-2">
               <label className="flex items-center gap-1.5 font-extrabold text-[#0f1d40]">
@@ -293,6 +431,7 @@ export function PhoneOfferDialog({
                   filteredUnits.map((u) => {
                     const isPicked = String(u.id) === String(resolvedUnitId)
                     const code = deriveShortCode(u.id, u.code)
+                    const neg = unitNegotiationsMap.get(String(u.id))
                     return (
                       <button
                         key={u.id}
@@ -305,13 +444,22 @@ export function PhoneOfferDialog({
                         }`}
                       >
                         <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span className="rounded bg-[#0f1d40] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
                               {code}
                             </span>
                             <span className="truncate font-extrabold">
                               {u.project_name || d.unitFallback}
                             </span>
+                            {neg && neg.count > 0 && (
+                              <span className="inline-flex items-center gap-0.5 rounded bg-purple-100 px-1.5 py-0.5 text-[9.5px] font-extrabold text-purple-900">
+                                <Flame className="size-2.5" />
+                                <span>
+                                  {neg.count} · {cur}
+                                  {neg.maxCash.toLocaleString("en-US")}
+                                </span>
+                              </span>
+                            )}
                           </div>
                           <p className="mt-0.5 truncate text-[10.5px] text-slate-500">
                             {getLocalizedGeorgiaAreaName(u.area, locale)} ·{" "}
@@ -333,9 +481,22 @@ export function PhoneOfferDialog({
             </div>
           )}
 
-          {/* 3. تفاصيل السعر وطريقة التنفيذ */}
           {selectedLead && selectedUnit && guardrails && (
             <div className="space-y-3 rounded-xl border border-emerald-200 bg-[#eaf8f2]/50 p-3.5">
+              {selectedUnitNeg && selectedUnitNeg.count > 0 && (
+                <div className="flex items-start gap-2 rounded-lg border border-purple-200 bg-purple-50 p-2.5 text-[11px] font-bold text-purple-950">
+                  <Flame className="mt-0.5 size-4 shrink-0 text-purple-600" />
+                  <span>
+                    {getNegotiationHint(
+                      locale,
+                      selectedUnitNeg.count,
+                      selectedUnitNeg.maxCash,
+                      cur
+                    )}
+                  </span>
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-extrabold text-[#0f1d40]">
                   {d.offeredCashHeader} ({cur}):
@@ -381,7 +542,6 @@ export function PhoneOfferDialog({
                 }`}
               />
 
-              {/* جاهزية السداد */}
               <div className="grid grid-cols-3 gap-1.5">
                 {(
                   [
@@ -405,7 +565,6 @@ export function PhoneOfferDialog({
                 ))}
               </div>
 
-              {/* الخيارين: إرسال للمالك vs موافقة هاتفية وبدء الصفقة فوراً */}
               <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
                 <button
                   type="button"

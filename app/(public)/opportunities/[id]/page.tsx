@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
-import { Building2, Clock, Handshake, ShieldCheck } from 'lucide-react'
+import { Building2, CheckCircle2, Clock, Handshake, ShieldCheck } from 'lucide-react'
 import { getPublicUnitDetailsAction } from '@/actions/public-opportunities-actions'
 import * as UnitInterestFormModule from '@/components/features/opportunities/unit-interest-form'
 import {
@@ -482,7 +482,10 @@ export default function PropertyDetailsPage() {
     )
     const hasActiveOffer =
       String(row.status || '').toLowerCase() === 'offer_received'
-    const isUnderContractDeal = Boolean(row.__isUnderContractDeal)
+    const isSoldFinal =
+      Boolean(row.__isSoldFinal) ||
+      String(row.status || '').toLowerCase() === 'sold'
+    const isUnderContractDeal = !isSoldFinal && Boolean(row.__isUnderContractDeal)
     const isAcceptedBuyerViewing = Boolean(row.__isAcceptedBuyerViewing)
 
     const unifiedPublishedAt =
@@ -515,6 +518,7 @@ export default function PropertyDetailsPage() {
       id: String(row.id),
       isOwner,
       hasActiveOffer,
+      isSoldFinal,
       isUnderContractDeal,
       isAcceptedBuyerViewing,
       projectName,
@@ -730,7 +734,10 @@ export default function PropertyDetailsPage() {
         <SimilarUnitsSection similarDbUnits={similarDbUnits} t={t} c={c} />
 
         {computedUnit.isOwner ? (
-          <section className="mt-8 rounded-[20px] border border-emerald-200 bg-[#eaf8f2] p-6 text-center shadow-xs">
+          <section
+            id="make-offer-section"
+            className="mt-8 rounded-[20px] border border-emerald-200 bg-[#eaf8f2] p-6 text-center shadow-xs"
+          >
             <div className="mx-auto mb-2 flex size-10 items-center justify-center rounded-full bg-[#007a5a] text-white">
               <ShieldCheck className="size-5" />
             </div>
@@ -744,7 +751,7 @@ export default function PropertyDetailsPage() {
               >
                 {ownerBannerLabels.manageBtn}
               </Link>
-              {!computedUnit.isUnderContractDeal && (
+              {!computedUnit.isUnderContractDeal && !computedUnit.isSoldFinal && (
                 <Link
                   href={`/sell?editUnitId=${computedUnit.id}`}
                   className="inline-flex h-10 items-center justify-center rounded-full border border-slate-300 bg-white px-5 text-xs font-bold text-[#0f1d40] transition hover:bg-slate-50"
@@ -754,8 +761,55 @@ export default function PropertyDetailsPage() {
               )}
             </div>
           </section>
+        ) : computedUnit.isAcceptedBuyerViewing ? (
+          <section
+            id="make-offer-section"
+            className="mt-8 rounded-[20px] border-2 border-[#007a5a] bg-[#eaf8f2] p-6 text-center shadow-xs"
+          >
+            <div className="mx-auto mb-2 flex size-10 items-center justify-center rounded-full bg-[#007a5a] text-white">
+              {computedUnit.isSoldFinal ? (
+                <CheckCircle2 className="size-5" />
+              ) : (
+                <Handshake className="size-5" />
+              )}
+            </div>
+            <h3 className="text-base font-extrabold text-[#0f1d40]">
+              {computedUnit.isSoldFinal
+                ? oT.unitSoldFinalBadge || oT.statusAcceptedBadge
+                : oT.statusAcceptedBadge}
+            </h3>
+            <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed font-semibold text-[#007a5a]">
+              {oT.dealLockedBannerForBuyer}
+            </p>
+            <div className="mt-4 flex flex-wrap justify-center gap-3">
+              <Link
+                href="/account/offers?role=buyer"
+                className="inline-flex h-10 items-center justify-center rounded-full bg-[#007a5a] px-6 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#006248]"
+              >
+                {oT.buyerTitle}
+              </Link>
+            </div>
+          </section>
+        ) : computedUnit.isSoldFinal ? (
+          <section
+            id="make-offer-section"
+            className="mt-8 rounded-[20px] border border-slate-200 bg-white p-6 text-center shadow-xs"
+          >
+            <h3 className="text-base font-extrabold text-[#0f1d40]">
+              {oT.unitSoldFinalBadge}
+            </h3>
+            <p className="mx-auto mt-1.5 max-w-md text-xs text-slate-500">
+              {oT.unitSoldToOtherCardDesc}
+            </p>
+            <Link
+              href="/opportunities"
+              className="mt-4 inline-flex h-10 items-center justify-center rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-6 text-xs font-extrabold text-white shadow-xs transition hover:brightness-105"
+            >
+              {t.browseOpportunitiesBtn}
+            </Link>
+          </section>
         ) : (
-          <div id="make-offer-section">
+          <div>
             {computedUnit.isUnderContractDeal && (
               <div className="mt-8 mb-2 rounded-2xl border border-amber-300 bg-amber-50/90 px-4 py-3 text-start text-xs font-bold text-amber-950">
                 ⏳ <strong>{oT.waitlistBtnLabel}:</strong>{' '}

@@ -1,5 +1,6 @@
 import { sendEmail } from '@/lib/services/mail'
 import type { LocaleCode } from '@/lib/i18n/config'
+import { getI18nForLocale } from '@/lib/i18n/server-dictionary'
 import {
   DEFAULT_FALLBACK_LOCALE,
   resolveUserPreferredLocale,
@@ -10,6 +11,8 @@ export const MAX_ACTIVE_BUYER_OFFERS = 3
 export const DEFAULT_SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL || 'https://dualdealz.com'
 
+const UUID_REGEX =
+  /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/
 const PENDING_ADMIN_COMPAT_TAG = '__PENDING_ADMIN_VERIFICATION__'
 
 export const REOPENED_PROMPT_TAG = '__REOPENED_PROMPT__'
@@ -27,6 +30,23 @@ const CLOSED_OR_UNAVAILABLE_UNIT_STATUSES = new Set([
   'paused_deletion',
   'rejected',
   'draft_unverified',
+])
+
+const ACTIVE_MARKET_UNIT_STATUSES = new Set([
+  'active',
+  'approved',
+  'published',
+  'offer_received',
+])
+
+const CLOSED_BUY_STATUSES = new Set([
+  'closed',
+  'archived',
+  'completed',
+  'sold',
+  'purchased',
+  'cancelled',
+  'deleted',
 ])
 
 function escapeEmailHtmlText(raw: string): string {
@@ -54,6 +74,41 @@ function sanitizeCtaUrl(rawUrl: string): string {
     }
   } catch {}
   return DEFAULT_SITE_URL
+}
+
+function extractUniqueStrings(rows: any[], key: string): string[] {
+  const set = new Set<string>()
+  for (const row of rows || []) {
+    const raw = row?.[key]
+    if (raw !== null && raw !== undefined) {
+      const val = String(raw).trim()
+      if (val) set.add(val)
+    }
+  }
+  return Array.from(set)
+}
+
+function buildBuyerOwnerFilter(
+  buyerUserId?: string | null,
+  leadId?: string | null
+): string | null {
+  const parts: string[] = []
+  const cleanUserId = String(buyerUserId || '').trim()
+  const cleanLeadId = String(leadId || '').trim()
+  if (cleanUserId && UUID_REGEX.test(cleanUserId)) {
+    parts.push(`buyer_user_id.eq.${cleanUserId}`)
+  }
+  if (cleanLeadId && UUID_REGEX.test(cleanLeadId)) {
+    parts.push(`lead_id.eq.${cleanLeadId}`)
+  }
+  return parts.length > 0 ? parts.join(',') : null
+}
+
+function getOffersDictForLocale(targetLocale?: string | null) {
+  const { dict, locale, dir } = getI18nForLocale(targetLocale)
+  const oDict = ((dict.accountPages as Record<string, any>)?.offers ||
+    {}) as Record<string, string>
+  return { oDict, dict, locale, dir }
 }
 
 export async function sendOfferTransactionalEmail({
@@ -203,32 +258,271 @@ export async function resolveBuyerEmail(
 }
 
 /**
- * تجميد عروض المشتري الأخرى مؤقتاً بمجرد قبول صفقة له (شامل عروض وضع التوافق PENDING_ADMIN_TAG)
+ * فحص وجود صفقة جارية حالياً (غير مباعة) على وحدة محددة
+ */
+export async function getUnitActiveClosingDeal(
+  supabase: any,
+  propertyId: string,
+  excludeOfferId?: string | null
+) {
+  if (!propertyId) return null
+
+  const { data: acceptedOffers } = await supabase
+    .from('property_offers')
+    .select('id, property_id, buyer_user_id, lead_id, offered_cash, status')
+    .eq('property_id', propertyId)
+    .eq('status', 'accepted')
+
+  const candidates = (acceptedOffers || []).filter(
+    (o: any) => !excludeOfferId || String(o.id) !== String(excludeOfferId)
+  )
+  if (candidates.length === 0) return null
+
+  const { data: unitRow } = await supabase
+    .from('sell_requests')
+    .select('id, status')
+    .eq('id', propertyId)
+    .maybeSingle()
+
+  const uSt = String(unitRow?.status || '').trim().toLowerCase()
+  if (!unitRow || uSt === 'sold' || uSt === 'deleted_by_seller') {
+    return null
+  }
+
+  return candidates[0]
+}
+
+/**
+ * فحص ما إذا كان المشتري لديه صفقة جارية حالياً (قيد التنازل — ليست مباعة)
+ * يمنع تعليق المشتري الذي اشترى سابقاً (sold) ويحمي من الصفقات المزدوجة المتزامنة
+ */
+export async function getBuyerActiveClosingDeal(
+  supabase: any,
+  params: {
+    buyerUserId?: string | null
+    leadId?: string | null
+    excludeOfferId?: string | null
+    excludePropertyId?: string | null
+  }
+) {
+  const orFilter = buildBuyerOwnerFilter(params.buyerUserId, params.leadId)
+  if (!orFilter) return null
+
+  const { data: acceptedOffers } = await supabase
+    .from('property_offers')
+    .select('id, property_id, buyer_user_id, lead_id, status')
+    .or(orFilter)
+    .eq('status', 'accepted')
+
+  const candidates = (acceptedOffers || []).filter((o: any) => {
+    if (
+      params.excludeOfferId &&
+      String(o.id) === String(params.excludeOfferId)
+    ) {
+      return false
+    }
+    if (
+      params.excludePropertyId &&
+      String(o.property_id) === String(params.excludePropertyId)
+    ) {
+      return false
+    }
+    return true
+  })
+
+  if (candidates.length === 0) return null
+
+  const propIds = extractUniqueStrings(candidates, 'property_id')
+  if (propIds.length === 0) return null
+
+  const { data: propRows } = await supabase
+    .from('sell_requests')
+    .select('id, status')
+    .in('id', propIds)
+
+  const propStatusMap = new Map<string, string>(
+    (propRows || []).map((p: any) => [
+      String(p.id),
+      String(p.status || '').trim().toLowerCase(),
+    ])
+  )
+
+  return (
+    candidates.find((o: any) => {
+      const st = propStatusMap.get(String(o.property_id))
+      return Boolean(st) && st !== 'sold' && st !== 'deleted_by_seller'
+    }) || null
+  )
+}
+
+/**
+ * جلب مجموعات الوحدات والمشترين الموجودين حالياً داخل صفقة جارية (غير مباعة) دفعة واحدة
+ */
+export async function getActiveClosingDealSets(supabase: any): Promise<{
+  activeDealUnitIds: Set<string>
+  activeDealBuyerUserIds: Set<string>
+  activeDealLeadIds: Set<string>
+}> {
+  const activeDealUnitIds = new Set<string>()
+  const activeDealBuyerUserIds = new Set<string>()
+  const activeDealLeadIds = new Set<string>()
+
+  const { data: acceptedOffers } = await supabase
+    .from('property_offers')
+    .select('id, property_id, buyer_user_id, lead_id')
+    .eq('status', 'accepted')
+
+  if (!acceptedOffers || acceptedOffers.length === 0) {
+    return { activeDealUnitIds, activeDealBuyerUserIds, activeDealLeadIds }
+  }
+
+  const propIds = extractUniqueStrings(acceptedOffers, 'property_id')
+  if (propIds.length === 0) {
+    return { activeDealUnitIds, activeDealBuyerUserIds, activeDealLeadIds }
+  }
+
+  const { data: propRows } = await supabase
+    .from('sell_requests')
+    .select('id, status')
+    .in('id', propIds)
+
+  const activePropSet = new Set<string>(
+    (propRows || [])
+      .filter((p: any) => {
+        const st = String(p.status || '').trim().toLowerCase()
+        return st !== 'sold' && st !== 'deleted_by_seller'
+      })
+      .map((p: any) => String(p.id))
+  )
+
+  for (const o of acceptedOffers) {
+    const pid = String(o.property_id || '')
+    if (!activePropSet.has(pid)) continue
+    activeDealUnitIds.add(pid)
+    if (o.buyer_user_id) activeDealBuyerUserIds.add(String(o.buyer_user_id))
+    if (o.lead_id) activeDealLeadIds.add(String(o.lead_id))
+  }
+
+  return { activeDealUnitIds, activeDealBuyerUserIds, activeDealLeadIds }
+}
+
+/**
+ * حساب عدد عروض الشراء النشطة الحقيقية للمشتري فقط على الوحدات المتاحة حالياً في السوق
+ * يمنع تعليق رصيد الـ 3 عروض بسبب وحدات مباعة أو محذوفة أو موقوفة
+ */
+export async function countBuyerRealActiveOffers(
+  supabase: any,
+  params: {
+    buyerUserId?: string | null
+    leadId?: string | null
+    excludePropertyId?: string | null
+  }
+): Promise<number> {
+  const orFilter = buildBuyerOwnerFilter(params.buyerUserId, params.leadId)
+  if (!orFilter) return 0
+
+  const { data: rawOffers } = await supabase
+    .from('property_offers')
+    .select('id, property_id, status, initiated_by, diff_reasons')
+    .or(orFilter)
+    .in('status', [
+      'pending_admin',
+      'pending_seller',
+      'counter_offered',
+      'recommended',
+    ])
+
+  const activeCandidates = (rawOffers || []).filter((o: any) => {
+    if (
+      params.excludePropertyId &&
+      String(o.property_id) === String(params.excludePropertyId)
+    ) {
+      return false
+    }
+    if (o.status !== 'recommended') return true
+    const diffs = Array.isArray(o.diff_reasons) ? o.diff_reasons : []
+    return (
+      o.initiated_by === 'buyer' || diffs.includes(PENDING_ADMIN_COMPAT_TAG)
+    )
+  })
+
+  if (activeCandidates.length === 0) return 0
+
+  const propIds = extractUniqueStrings(activeCandidates, 'property_id')
+  if (propIds.length === 0) return 0
+
+  const { data: propRows } = await supabase
+    .from('sell_requests')
+    .select('id, status')
+    .in('id', propIds)
+
+  const liveUnitIds = new Set<string>(
+    (propRows || [])
+      .filter((p: any) =>
+        ACTIVE_MARKET_UNIT_STATUSES.has(
+          String(p.status || '').trim().toLowerCase()
+        )
+      )
+      .map((p: any) => String(p.id))
+  )
+
+  return activeCandidates.filter((o: any) =>
+    liveUnitIds.has(String(o.property_id))
+  ).length
+}
+
+/**
+ * مزامنة حالة الوحدة بعد إلغاء أو سحب عرض: تعود إلى active إذا لم تتبقَ عروض نشطة عند البائع
+ */
+export async function syncUnitOfferStatusAfterOfferChange(
+  supabase: any,
+  propertyId?: string | null
+) {
+  const cleanId = String(propertyId || '').trim()
+  if (!cleanId) return
+  const { data: remainingOffers } = await supabase
+    .from('property_offers')
+    .select('id')
+    .eq('property_id', cleanId)
+    .in('status', ['pending_seller', 'counter_offered', 'accepted'])
+    .limit(1)
+
+  if (!remainingOffers || remainingOffers.length === 0) {
+    await supabase
+      .from('sell_requests')
+      .update({ status: 'active' })
+      .eq('id', cleanId)
+      .eq('status', 'offer_received')
+  }
+}
+
+/**
+ * تجميد عروض المشتري الأخرى مؤقتاً بمجرد قبول صفقة له (شامل عروض وضع التوافق وقائمة الانتظار المفتوحة)
  */
 export async function freezeBuyerOtherPendingOffers(
   supabase: any,
   acceptedOffer: any
 ) {
-  if (!acceptedOffer?.buyer_user_id && !acceptedOffer?.lead_id) return
+  const orFilter = buildBuyerOwnerFilter(
+    acceptedOffer?.buyer_user_id,
+    acceptedOffer?.lead_id
+  )
+  if (!orFilter) return
+
   try {
-    let query = supabase
+    const { data: rawOtherOffers } = await supabase
       .from('property_offers')
       .select('id, property_id, status, initiated_by, diff_reasons')
+      .or(orFilter)
       .neq('id', acceptedOffer.id)
       .in('status', [
         'pending_admin',
         'pending_seller',
         'counter_offered',
+        'unit_locked',
         'recommended',
       ])
 
-    if (acceptedOffer.buyer_user_id) {
-      query = query.eq('buyer_user_id', acceptedOffer.buyer_user_id)
-    } else {
-      query = query.eq('lead_id', acceptedOffer.lead_id)
-    }
-
-    const { data: rawOtherOffers } = await query
     const otherOffers = (rawOtherOffers || []).filter((o: any) => {
       if (o.status !== 'recommended') return true
       const diffs = Array.isArray(o.diff_reasons) ? o.diff_reasons : []
@@ -240,37 +534,31 @@ export async function freezeBuyerOtherPendingOffers(
     if (otherOffers.length === 0) return
 
     const affectedUnitIds = new Set<string>()
+    const nowIso = new Date().toISOString()
+
     for (const o of otherOffers) {
-      const diffs = Array.isArray(o.diff_reasons)
-        ? o.diff_reasons.filter((d: string) => d !== PENDING_ADMIN_COMPAT_TAG)
+      const diffs: string[] = Array.isArray(o.diff_reasons)
+        ? o.diff_reasons.filter(
+            (d: string) =>
+              d !== PENDING_ADMIN_COMPAT_TAG && d !== REOPENED_PROMPT_TAG
+          )
         : []
       const nextDiffs = Array.from(
-        new Set([...diffs, BUYER_PAUSED_FOR_DEAL_TAG])
+        new Set<string>([...diffs, BUYER_PAUSED_FOR_DEAL_TAG])
       )
       await supabase
         .from('property_offers')
         .update({
           status: 'unit_locked',
           diff_reasons: nextDiffs,
-          updated_at: new Date().toISOString(),
+          updated_at: nowIso,
         })
         .eq('id', o.id)
       if (o.property_id) affectedUnitIds.add(String(o.property_id))
     }
 
     for (const uId of affectedUnitIds) {
-      const { data: rem } = await supabase
-        .from('property_offers')
-        .select('id')
-        .eq('property_id', uId)
-        .in('status', ['pending_seller', 'counter_offered', 'accepted'])
-      if (!rem || rem.length === 0) {
-        await supabase
-          .from('sell_requests')
-          .update({ status: 'active' })
-          .eq('id', uId)
-          .eq('status', 'offer_received')
-      }
+      await syncUnitOfferStatusAfterOfferChange(supabase, uId)
     }
   } catch (e) {
     console.error('freezeBuyerOtherPendingOffers error:', e)
@@ -284,11 +572,17 @@ export async function purgeBuyerOtherOffersOnSale(
   supabase: any,
   soldOffer: any
 ) {
-  if (!soldOffer?.buyer_user_id && !soldOffer?.lead_id) return
+  const orFilter = buildBuyerOwnerFilter(
+    soldOffer?.buyer_user_id,
+    soldOffer?.lead_id
+  )
+  if (!orFilter) return
+
   try {
-    let query = supabase
+    const { data: otherOffers } = await supabase
       .from('property_offers')
       .select('id, property_id')
+      .or(orFilter)
       .neq('id', soldOffer.id)
       .in('status', [
         'pending_admin',
@@ -298,23 +592,17 @@ export async function purgeBuyerOtherOffersOnSale(
         'recommended',
       ])
 
-    if (soldOffer.buyer_user_id) {
-      query = query.eq('buyer_user_id', soldOffer.buyer_user_id)
-    } else {
-      query = query.eq('lead_id', soldOffer.lead_id)
-    }
-
-    const { data: otherOffers } = await query
     if (!otherOffers || otherOffers.length === 0) return
 
-    const idsToDelete = otherOffers.map((o: any) => String(o.id))
-    const affectedUnitIds = Array.from(
-      new Set(
-        otherOffers.map((o: any) => String(o.property_id)).filter(Boolean)
-      )
+    const idsToDelete: string[] = extractUniqueStrings(otherOffers, 'id')
+    const affectedUnitIds: string[] = extractUniqueStrings(
+      otherOffers,
+      'property_id'
     )
 
-    await supabase.from('property_offers').delete().in('id', idsToDelete)
+    if (idsToDelete.length > 0) {
+      await supabase.from('property_offers').delete().in('id', idsToDelete)
+    }
 
     for (const oId of idsToDelete) {
       try {
@@ -326,18 +614,7 @@ export async function purgeBuyerOtherOffersOnSale(
     }
 
     for (const uId of affectedUnitIds) {
-      const { data: rem } = await supabase
-        .from('property_offers')
-        .select('id')
-        .eq('property_id', uId)
-        .in('status', ['pending_seller', 'counter_offered', 'accepted'])
-      if (!rem || rem.length === 0) {
-        await supabase
-          .from('sell_requests')
-          .update({ status: 'active' })
-          .eq('id', uId)
-          .eq('status', 'offer_received')
-      }
+      await syncUnitOfferStatusAfterOfferChange(supabase, uId)
     }
   } catch (e) {
     console.error('purgeBuyerOtherOffersOnSale error:', e)
@@ -351,25 +628,26 @@ export async function unfreezeBuyerPausedOffers(
   supabase: any,
   cancelledOffer: any
 ) {
-  if (!cancelledOffer?.buyer_user_id && !cancelledOffer?.lead_id) return
+  const orFilter = buildBuyerOwnerFilter(
+    cancelledOffer?.buyer_user_id,
+    cancelledOffer?.lead_id
+  )
+  if (!orFilter) return
+
   try {
-    let query = supabase
+    const { data: lockedOffers } = await supabase
       .from('property_offers')
       .select('id, property_id, diff_reasons')
+      .or(orFilter)
       .neq('id', cancelledOffer.id)
       .eq('status', 'unit_locked')
 
-    if (cancelledOffer.buyer_user_id) {
-      query = query.eq('buyer_user_id', cancelledOffer.buyer_user_id)
-    } else {
-      query = query.eq('lead_id', cancelledOffer.lead_id)
-    }
-
-    const { data: lockedOffers } = await query
     if (!lockedOffers || lockedOffers.length === 0) return
 
     for (const o of lockedOffers) {
-      const diffs = Array.isArray(o.diff_reasons) ? o.diff_reasons : []
+      const diffs: string[] = Array.isArray(o.diff_reasons)
+        ? o.diff_reasons
+        : []
       if (!diffs.includes(BUYER_PAUSED_FOR_DEAL_TAG)) continue
 
       const { data: targetUnit } = await supabase
@@ -384,14 +662,19 @@ export async function unfreezeBuyerPausedOffers(
         continue
       }
 
+      const activeDealOnTarget = await getUnitActiveClosingDeal(
+        supabase,
+        String(o.property_id)
+      )
+
       const cleanedDiffs = diffs.filter(
         (d: string) =>
           d !== BUYER_PAUSED_FOR_DEAL_TAG && d !== PENDING_ADMIN_COMPAT_TAG
       )
       const nextDiffs =
-        uSt === 'transferring'
+        uSt === 'transferring' || Boolean(activeDealOnTarget)
           ? cleanedDiffs
-          : Array.from(new Set([...cleanedDiffs, REOPENED_PROMPT_TAG]))
+          : Array.from(new Set<string>([...cleanedDiffs, REOPENED_PROMPT_TAG]))
 
       await supabase
         .from('property_offers')
@@ -403,5 +686,215 @@ export async function unfreezeBuyerPausedOffers(
     }
   } catch (e) {
     console.error('unfreezeBuyerPausedOffers error:', e)
+  }
+}
+
+/**
+ * إشعار عملاء قائمة الانتظار المؤهلين فقط عند إلغاء صفقة وعودة الوحدة للسوق:
+ * يستبعد تلقائياً المجمّدين بسبب صفقة أخرى خاصة بهم أو من دخلوا صفقة قائمة أو أُغلقت طلباتهم
+ */
+export async function notifyEligibleWaitlistOnReopen(
+  supabase: any,
+  params: {
+    unitId: string
+    projectTitle: string
+    sendEmails?: boolean
+  }
+) {
+  try {
+    const { data: backupOffers } = await supabase
+      .from('property_offers')
+      .select('*')
+      .eq('property_id', params.unitId)
+      .eq('status', 'unit_locked')
+
+    if (!backupOffers || backupOffers.length === 0) return
+
+    const { activeDealBuyerUserIds, activeDealLeadIds } =
+      await getActiveClosingDealSets(supabase)
+
+    const leadIds = extractUniqueStrings(backupOffers, 'lead_id')
+    const closedLeadSet = new Set<string>()
+    if (leadIds.length > 0) {
+      const { data: leadRows } = await supabase
+        .from('buy_requests')
+        .select('id, status')
+        .in('id', leadIds)
+      for (const l of leadRows || []) {
+        if (
+          CLOSED_BUY_STATUSES.has(String(l.status || '').trim().toLowerCase())
+        ) {
+          closedLeadSet.add(String(l.id))
+        }
+      }
+    }
+
+    for (const bOffer of backupOffers) {
+      const rawDiffs: string[] = Array.isArray(bOffer.diff_reasons)
+        ? bOffer.diff_reasons
+        : []
+
+      // لا نرسل تنبيه إعادة الفتح لعرض مُجمّد بسبب صفقة قائمة أخرى للمشتري نفسه
+      if (rawDiffs.includes(BUYER_PAUSED_FOR_DEAL_TAG)) continue
+
+      if (
+        (bOffer.buyer_user_id &&
+          activeDealBuyerUserIds.has(String(bOffer.buyer_user_id))) ||
+        (bOffer.lead_id && activeDealLeadIds.has(String(bOffer.lead_id))) ||
+        (bOffer.lead_id && closedLeadSet.has(String(bOffer.lead_id)))
+      ) {
+        continue
+      }
+
+      const bDiffs = rawDiffs.filter((d: string) => d !== BUYER_HIDDEN_TAG)
+      const nextDiffs = Array.from(
+        new Set<string>([...bDiffs, REOPENED_PROMPT_TAG])
+      )
+
+      await supabase
+        .from('property_offers')
+        .update({
+          diff_reasons: nextDiffs,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', bOffer.id)
+
+      const bContact = await resolveBuyerEmail(supabase, bOffer)
+      const bI18n = getOffersDictForLocale(bContact.locale)
+
+      if (bOffer.buyer_user_id) {
+        try {
+          await supabase.from('notifications').insert({
+            user_id: bOffer.buyer_user_id,
+            role: 'client',
+            title: `🔥 ${bI18n.oDict.reopenedUnitBuyerNotifTitle} (${params.projectTitle})`,
+            message: bI18n.oDict.reopenedUnitBuyerNotifMsg,
+            type: 'status_update',
+            link: '/account/offers?role=buyer',
+            is_read: false,
+          })
+        } catch {}
+      }
+
+      if (params.sendEmails !== false && bContact.email) {
+        sendOfferTransactionalEmail({
+          to: bContact.email,
+          dir: bI18n.dir,
+          subject: `🔥 ${bI18n.oDict.reopenedUnitBuyerNotifTitle} (${params.projectTitle})`,
+          heading: params.projectTitle,
+          bodyLines: [bI18n.oDict.reopenedUnitBuyerNotifMsg],
+          ctaText: bI18n.oDict.confirmReopenedBtn,
+          ctaUrl: `${DEFAULT_SITE_URL}/account/offers?role=buyer`,
+        }).catch(() => {})
+      }
+    }
+  } catch (e) {
+    console.error('notifyEligibleWaitlistOnReopen error:', e)
+  }
+}
+
+/**
+ * إغلاق وتنظيف كل العروض غير الفائزة على وحدة تم بيعها نهائياً (sold)
+ * وإشعار المشترين المتأثرين بدون ترك عروض معلقة تحجز رصيد الـ 3 عروض
+ */
+export async function closeOtherOffersOnUnitSold(
+  supabase: any,
+  params: {
+    unitId: string
+    winningOfferId?: string | null
+    projectTitle: string
+  }
+) {
+  try {
+    let query = supabase
+      .from('property_offers')
+      .select('id, buyer_user_id, status, initiated_by, diff_reasons')
+      .eq('property_id', params.unitId)
+      .in('status', [
+        'pending_admin',
+        'pending_seller',
+        'counter_offered',
+        'unit_locked',
+        'recommended',
+      ])
+
+    if (params.winningOfferId) {
+      query = query.neq('id', params.winningOfferId)
+    }
+
+    const { data: otherOffers } = await query
+    if (!otherOffers || otherOffers.length === 0) return
+
+    const pureRecIds: string[] = []
+    const realOfferRows: any[] = []
+
+    for (const o of otherOffers) {
+      const diffs = Array.isArray(o.diff_reasons) ? o.diff_reasons : []
+      const isCompatPendingAdmin =
+        o.status === 'recommended' &&
+        (o.initiated_by === 'buyer' || diffs.includes(PENDING_ADMIN_COMPAT_TAG))
+
+      if (o.status === 'recommended' && !isCompatPendingAdmin) {
+        pureRecIds.push(String(o.id))
+      } else {
+        realOfferRows.push(o)
+      }
+    }
+
+    if (pureRecIds.length > 0) {
+      await supabase.from('property_offers').delete().in('id', pureRecIds)
+    }
+
+    const nowIso = new Date().toISOString()
+    for (const o of realOfferRows) {
+      const cleanedDiffs = (
+        Array.isArray(o.diff_reasons) ? o.diff_reasons : []
+      ).filter(
+        (d: string) =>
+          d !== PENDING_ADMIN_COMPAT_TAG &&
+          d !== REOPENED_PROMPT_TAG &&
+          d !== BUYER_PAUSED_FOR_DEAL_TAG
+      )
+
+      await supabase
+        .from('property_offers')
+        .update({
+          status: 'rejected',
+          diff_reasons: cleanedDiffs,
+          updated_at: nowIso,
+        })
+        .eq('id', o.id)
+    }
+
+    const buyerIds: string[] = extractUniqueStrings(
+      realOfferRows,
+      'buyer_user_id'
+    )
+
+    if (buyerIds.length > 0) {
+      try {
+        const notifsPayload = await Promise.all(
+          buyerIds.map(async (bId) => {
+            const bLocale = await resolveUserPreferredLocale(supabase, {
+              userId: bId,
+              fallbackLocale: DEFAULT_FALLBACK_LOCALE,
+            })
+            const bI18n = getOffersDictForLocale(bLocale)
+            return {
+              user_id: bId,
+              role: 'client',
+              title: `ℹ️ ${bI18n.oDict.unitSoldToOtherNotifTitle} (${params.projectTitle})`,
+              message: bI18n.oDict.unitSoldToOtherNotifMsg,
+              type: 'status_update',
+              link: '/account/offers?role=buyer',
+              is_read: false,
+            }
+          })
+        )
+        await supabase.from('notifications').insert(notifsPayload)
+      } catch {}
+    }
+  } catch (e) {
+    console.error('closeOtherOffersOnUnitSold error:', e)
   }
 }

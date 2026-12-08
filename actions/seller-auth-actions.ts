@@ -992,7 +992,7 @@ export async function processSellerStep2Action(payload: {
       const expiresAt = Date.now() + 7 * 24 * 60 * 60 * 1000
       const magicToken = createMagicToken(userId, unitId, expiresAt)
       const magicLink = `${siteUrl}/sell?magic=${encodeURIComponent(magicToken)}`
-      const accountLink = `${siteUrl}/account?view=seller&unitId=${encodeURIComponent(unitId)}`
+      const accountLink = `${siteUrl}/api/verify-contact?type=email&token=${encodeURIComponent(magicToken)}&next=${encodeURIComponent(`/account?view=seller&unitId=${unitId}`)}`
       const paidFormatted = Number(
         payload.paidAmount || payload.rentPrice || payload.contractPrice || 0
       ).toLocaleString('en-US')

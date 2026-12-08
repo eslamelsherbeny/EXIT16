@@ -229,9 +229,10 @@ export async function getPublicUnitDetailsAction(
 
     if (dbUnit) {
       const cleanSt = String(dbUnit.status || '').toLowerCase()
-      const isUnderContractDeal =
-        cleanSt === 'transferring' || Boolean(acceptedOfferOnThisUnit)
       const isSoldFinal = cleanSt === 'sold'
+      const isUnderContractDeal =
+        !isSoldFinal &&
+        (cleanSt === 'transferring' || Boolean(acceptedOfferOnThisUnit))
 
       const isPublicStatus =
         [
@@ -265,6 +266,7 @@ export async function getPublicUnitDetailsAction(
           ...cleanUnit,
           __isUnderContractDeal: isUnderContractDeal,
           __isAcceptedBuyerViewing: isAcceptedBuyerViewing,
+          __isSoldFinal: isSoldFinal,
         }
         liveViewsCount = Math.max(1, Number(dbUnit.views_count) || 1)
 
@@ -298,9 +300,9 @@ export async function getPublicUnitDetailsAction(
         }
 
         if (dbUnit.area) {
-          const { count } = await supabase
+          const { data: areaRows } = await supabase
             .from('sell_requests')
-            .select('id', { count: 'exact', head: true })
+            .select('id')
             .in('status', [
               'active',
               'approved',
@@ -309,7 +311,9 @@ export async function getPublicUnitDetailsAction(
             ])
             .eq('area', dbUnit.area)
             .neq('id', cleanId)
-          sameProjectCount = count || 0
+          sameProjectCount = (areaRows || []).filter(
+            (r: any) => !lockedUnitIds.has(String(r.id))
+          ).length
         }
       }
     }

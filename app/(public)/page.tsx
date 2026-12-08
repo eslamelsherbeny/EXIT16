@@ -21,8 +21,17 @@ export default async function HomePage() {
   const t = dict.home
   const oppsDict = dict.opportunitiesPage as Record<string, any>
   const currencySymbol = '$'
-  const rawComm = Number(siteSettings?.buyerCommission)
-  const commRate = (Number.isFinite(rawComm) ? rawComm : 3) / 100
+
+  const rawCommVal = siteSettings?.buyerCommission
+  const parsedCommPct = Number(rawCommVal)
+  const commRate =
+    rawCommVal !== undefined &&
+    rawCommVal !== null &&
+    String(rawCommVal).trim() !== '' &&
+    Number.isFinite(parsedCommPct) &&
+    parsedCommPct >= 0
+      ? parsedCommPct / 100
+      : 0.03
 
   const readyWord =
     oppsDict?.filters?.deliveryStatuses?.[1] ||

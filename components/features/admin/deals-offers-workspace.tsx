@@ -18,7 +18,6 @@ import {
   Flame,
   Handshake,
   Loader2,
-  Lock,
   MoreVertical,
   PhoneCall,
   RefreshCw,
@@ -49,6 +48,7 @@ import { PhoneOfferDialog } from "./phone-offer-dialog"
 const PENDING_ADMIN_TAG = "__PENDING_ADMIN_VERIFICATION__"
 const PRIORITY_RETURNED_TAG = "__PRIORITY_FROM_BACKUP__"
 const REOPENED_PROMPT_TAG = "__REOPENED_PROMPT__"
+const BUYER_PAUSED_FOR_DEAL_TAG = "__PAUSED_FOR_ACTIVE_DEAL__"
 
 function WhatsAppOfficialIcon({ className = "size-4" }: { className?: string }) {
   return (
@@ -148,7 +148,9 @@ export function DealsOffersWorkspace({
   const commaSep = isRtl ? "، " : ", "
 
   const cur = getCurrencySymbol("GE", locale)
-  const commPct = Number(siteSettings?.buyerCommission) || 1.25
+  const rawCommPct = Number(siteSettings?.buyerCommission)
+  const commPct =
+    Number.isFinite(rawCommPct) && rawCommPct >= 0 ? rawCommPct : 3
 
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
@@ -218,6 +220,8 @@ export function DealsOffersWorkspace({
           st !== "under_review" &&
           st !== "rejected" &&
           st !== "paused_by_seller" &&
+          st !== "paused_by_admin" &&
+          st !== "paused_deletion" &&
           st !== "deleted_by_seller"
         ) {
           uMap[String(u.id)] = u
@@ -324,11 +328,13 @@ export function DealsOffersWorkspace({
     })
   }
 
-  // العروض الاحتياطية مجمّعة حسب كود الوحدة لعرضها داخل كارت الصفقة
+  // العروض الاحتياطية الحقيقية فقط (مع استبعاد العروض المجمّدة لصفقة أخرى خاصة بالمشتري نفسه)
   const waitlistByUnitMap = useMemo(() => {
     const map: Record<string, any[]> = {}
     offers.forEach((o) => {
       if (o.status !== "unit_locked") return
+      const diffs = Array.isArray(o.diff_reasons) ? o.diff_reasons : []
+      if (diffs.includes(BUYER_PAUSED_FOR_DEAL_TAG)) return
       const u = unitsMap[String(o.property_id)]
       if (!u || u.status === "sold") return
       const key = String(o.property_id)
@@ -474,7 +480,7 @@ export function DealsOffersWorkspace({
   function exportReport(
     rowsToExport: any[],
     format: "excel" | "pdf" = "excel",
-    prefix = mode === "deals" ? "AqarExit_Deals" : "AqarExit_Offers",
+    prefix = mode === "deals" ? "DualDealz_Deals" : "DualDealz_Offers",
     customTitle?: string
   ) {
     const c = expL.cols
@@ -586,7 +592,6 @@ export function DealsOffersWorkspace({
 
   return (
     <div dir={dir} className="mx-auto max-w-6xl space-y-4 text-start">
-      {/* الترويسة */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white px-5 py-4 shadow-2xs">
         <div>
           <div className="inline-flex items-center gap-1.5 rounded-full bg-[#eaf8f2] px-3 py-1 text-[11px] font-extrabold text-[#007a5a]">
@@ -653,7 +658,6 @@ export function DealsOffersWorkspace({
         </div>
       </div>
 
-      {/* شريط العمولات (يظهر في صفحة الصفقات والمبيعات) */}
       {mode === "deals" && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="flex items-center justify-between rounded-2xl border border-emerald-200 bg-[#eaf8f2]/70 px-5 py-3.5">
@@ -716,7 +720,6 @@ export function DealsOffersWorkspace({
         </div>
       )}
 
-      {/* البحث والتبويبات */}
       <div className="flex flex-col gap-3 rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-2xs sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div className="relative w-full sm:max-w-xs sm:flex-1">
           <Search className="pointer-events-none absolute top-1/2 end-3 size-4 -translate-y-1/2 text-slate-400" />
@@ -788,7 +791,7 @@ export function DealsOffersWorkspace({
                   key={tab.id}
                   type="button"
                   onClick={() => setOffersTab(tab.id)}
-                  className={`rounded-xl px-3 py-1.5 text-xs font-extrabold transition ${
+                  className={`rounded-xl px-3.5 py-1.5 text-xs font-extrabold transition ${
                     offersTab === tab.id
                       ? tab.id === "counter_offered"
                         ? "bg-purple-700 text-white shadow-2xs"
@@ -804,7 +807,6 @@ export function DealsOffersWorkspace({
         </div>
       </div>
 
-      {/* القائمة */}
       {loading ? (
         <div className="flex min-h-[40vh] items-center justify-center rounded-2xl border border-slate-200 bg-white p-10">
           <div className="flex items-center gap-2 text-xs font-bold text-[#007a5a]">
@@ -1024,7 +1026,7 @@ export function DealsOffersWorkspace({
                               exportReport(
                                 [offer],
                                 "excel",
-                                `AqarExit_Deal_${offerRef}`,
+                                `DualDealz_Deal_${offerRef}`,
                                 `${expL.singleDealReportTitle} (#${offerRef} — ${unit.project_name || uCode})`
                               )
                             }}
@@ -1042,7 +1044,7 @@ export function DealsOffersWorkspace({
                               exportReport(
                                 [offer],
                                 "pdf",
-                                `AqarExit_Deal_${offerRef}`,
+                                `DualDealz_Deal_${offerRef}`,
                                 `${expL.singleDealReportTitle} (#${offerRef} — ${unit.project_name || uCode})`
                               )
                             }}
@@ -1057,7 +1059,6 @@ export function DealsOffersWorkspace({
                   </div>
                 </div>
 
-                {/* بطاقات الأطراف والأسعار */}
                 <div className="mt-4 grid grid-cols-1 gap-3.5 md:grid-cols-3">
                   <div className="flex flex-col justify-between rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5">
                     <div>
@@ -1158,6 +1159,7 @@ export function DealsOffersWorkspace({
                           {d.offeredCashHeader}
                         </span>
                         {unit.status !== "sold" &&
+                          isSellerNegotiable &&
                           (offer.status === "pending_admin" ||
                             offer.status === "pending_seller" ||
                             offer.status === "counter_offered") && (
@@ -1208,7 +1210,17 @@ export function DealsOffersWorkspace({
                                       /,/g,
                                       ""
                                     )
-                                  ) || offeredCash
+                                  ) || 0
+                                if (val <= 0 || val > requiredCash) {
+                                  setNotice({
+                                    text:
+                                      d.invalidOfferAmountErr ||
+                                      sm.invalidCustomPriceErr ||
+                                      d.actionErrorFallback,
+                                    isError: true,
+                                  })
+                                  return
+                                }
                                 handleLifecycleAction(
                                   offer.id,
                                   "approve_to_seller",
@@ -1264,7 +1276,6 @@ export function DealsOffersWorkspace({
                   </div>
                 </div>
 
-                {/* قائمة الانتظار المدمجة داخل كارت الصفقة النشطة */}
                 {mode === "deals" &&
                   offer.status === "accepted" &&
                   unit.status !== "sold" && (
@@ -1372,7 +1383,6 @@ export function DealsOffersWorkspace({
                     </div>
                   )}
 
-                {/* الشريط السفلي للإجراءات */}
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-100 pt-3.5">
                   <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-slate-500">
                     <span>
@@ -1602,6 +1612,7 @@ export function DealsOffersWorkspace({
         onClose={() => setPhoneDialogOpen(false)}
         leads={leadsList}
         units={unitsList}
+        offers={offers}
         onSuccess={({ offerId, isDirectDeal }) => {
           setNotice({
             text: isDirectDeal

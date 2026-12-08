@@ -68,6 +68,16 @@ import {
 
 export type { SellRequest, UserVerificationBadgeInfo }
 
+const CLOSED_BUY_STATUSES = new Set([
+  "closed",
+  "archived",
+  "completed",
+  "sold",
+  "purchased",
+  "cancelled",
+  "deleted",
+])
+
 function normalizeRowStatus(rawStatus?: string | null): string {
   const clean = String(rawStatus || "pending").trim().toLowerCase()
   if (clean === "approved" || clean === "published") return "active"
@@ -110,7 +120,35 @@ export default function PropertiesTable({
   const dealsDict = (dict.admin as Record<string, any>).dealsPage || {}
   const expL = EXPORT_LABELS[locale] || EXPORT_LABELS.ar
   const aL = (t.analytics as Record<string, string>) || {}
-  const commPct = Number(siteSettings?.buyerCommission) || 1.25
+
+  const rawCommVal = siteSettings?.buyerCommission
+  const parsedCommPct = Number(rawCommVal)
+  const commPct =
+    rawCommVal !== undefined &&
+    rawCommVal !== null &&
+    String(rawCommVal).trim() !== "" &&
+    Number.isFinite(parsedCommPct) &&
+    parsedCommPct >= 0
+      ? parsedCommPct
+      : 3
+
+  // مجموعات المشترين الموجودين حالياً داخل صفقة قيد التنازل (غير مباعة) لاستبعادهم من عدّاد المطابقة
+  const { activeDealBuyerUserIds, activeDealLeadIds } = useMemo(() => {
+    const propStatusById = new Map<string, string>()
+    for (const p of properties) {
+      propStatusById.set(String(p.id), normalizeRowStatus(p.status))
+    }
+    const buyerUsers = new Set<string>()
+    const leadIds = new Set<string>()
+    for (const o of offers || []) {
+      if (normalizeOfferStatus(o) !== "accepted") continue
+      const pSt = propStatusById.get(String(o.property_id))
+      if (!pSt || pSt === "sold" || pSt === "deleted_by_seller") continue
+      if (o.buyer_user_id) buyerUsers.add(String(o.buyer_user_id))
+      if (o.lead_id) leadIds.add(String(o.lead_id))
+    }
+    return { activeDealBuyerUserIds: buyerUsers, activeDealLeadIds: leadIds }
+  }, [properties, offers])
 
   function getValidOffersForUnit(unit: SellRequest) {
     const st = normalizeRowStatus(unit.status)
@@ -160,7 +198,13 @@ export default function PropertiesTable({
     return buyers
       .filter((b: any) => {
         const bSt = String(b.status || "new").trim().toLowerCase()
-        if (bSt === "closed" || bSt === "archived") return false
+        if (CLOSED_BUY_STATUSES.has(bSt)) return false
+        if (
+          activeDealLeadIds.has(String(b.id)) ||
+          (b.user_id && activeDealBuyerUserIds.has(String(b.user_id)))
+        ) {
+          return false
+        }
         if (
           b.user_id &&
           unit.user_id &&
@@ -284,7 +328,6 @@ export default function PropertiesTable({
 
   const unitCur = "$"
 
-  // يفتح افتراضياً على تاب "بانتظار المراجعة"
   const [search, setSearch] = useState("")
   const [areaFilter, setAreaFilter] = useState("ALL")
   const [statusFilter, setStatusFilter] = useState("pending")
@@ -321,7 +364,6 @@ export default function PropertiesTable({
   } | null>(null)
   const [pending, startTransition] = useTransition()
 
-  // ترقيم تسلسلي ثابت حسب تاريخ الإنشاء (أقدم وحدة = 1، وأحدث وحدة فوق = آخر رقم موجود)
   const unitSerialMap = useMemo(() => {
     const nonDeleted = properties
       .filter((p) => normalizeRowStatus(p.status) !== "deleted_by_seller")
@@ -434,6 +476,7 @@ export default function PropertiesTable({
       }
     })
   }
+
   function executeConfirmedAction() {
     if (!confirmAction) return
     setNotice(null)
@@ -580,7 +623,6 @@ export default function PropertiesTable({
     return { tabCounts: counts, activeAllCount: activeTotal }
   }, [properties, offers])
 
-  // الترتيب حسب التاريخ فقط (الأحدث في الأعلى دائماً) + استبعاد المباعة والمرفوضة من تاب "الكل"
   const filtered = properties
     .filter((p) => {
       if (!matchesAdminAreaSelection([p.area], areaFilter)) return false

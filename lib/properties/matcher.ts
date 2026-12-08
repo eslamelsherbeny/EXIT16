@@ -371,6 +371,7 @@ function resolveGeorgiaDistrict(rawArea?: string | null): {
   if (
     clean.includes('tbilisi') ||
     clean.includes('تبليسي') ||
+    clean.includes('تبيليسي') ||
     clean.includes('тбилиси') ||
     clean.includes('თბილისი')
   ) {
@@ -384,12 +385,26 @@ function resolveGeorgiaDistrict(rawArea?: string | null): {
   if (
     clean.includes('batumi') ||
     clean.includes('باتومي') ||
+    clean.includes('باطومي') ||
     clean.includes('батуми') ||
     clean.includes('ბათუმი')
   ) {
     return {
       nodeId: 'Batumi',
       regionCode: 'batumi_adjara',
+      isGenericCityOnly: true,
+    }
+  }
+
+  if (
+    clean.includes('kutaisi') ||
+    clean.includes('كوتايسي') ||
+    clean.includes('кутаиси') ||
+    clean.includes('ქუთაისი')
+  ) {
+    return {
+      nodeId: 'Kutaisi',
+      regionCode: 'kutaisi_imereti',
       isGenericCityOnly: true,
     }
   }
@@ -433,14 +448,14 @@ export function evaluateGeorgiaAreaProximity(
 
     const buyerResolved = resolveGeorgiaDistrict(bArea)
     if (unitResolved && buyerResolved) {
-      if (
-        unitResolved.nodeId === buyerResolved.nodeId ||
-        buyerResolved.isGenericCityOnly
-      ) {
+      if (unitResolved.nodeId === buyerResolved.nodeId) {
         return { relation: 'exact', distanceKm: 0, points: 20 }
       }
 
       if (unitResolved.regionCode === buyerResolved.regionCode) {
+        if (buyerResolved.isGenericCityOnly) {
+          return { relation: 'exact', distanceKm: 0, points: 20 }
+        }
         foundSameCityRegion = true
       }
     }
@@ -794,7 +809,7 @@ export function calculateSmartMatch(
 
   return {
     score: finalScore,
-    isAutoPilotEligible: finalScore >= 85 && areaEval.relation !== 'far',
+    isAutoPilotEligible: finalScore >= 80 && areaEval.relation !== 'far',
     isNegotiableBridge,
     matches,
     differences,

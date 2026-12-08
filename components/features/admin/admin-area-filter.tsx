@@ -13,58 +13,42 @@ type ResolvedAreaInfo = {
   districtId: string | null
 }
 
-type CanonicalCityEntry = {
+type CanonicalCityMatcher = {
   key: string
-  labels: Record<LocaleCode, string>
   aliases: string[]
 }
 
-const ALL_CITIES_LABEL: Record<LocaleCode, string> = {
-  ar: "كل المدن",
-  en: "All Cities",
-  ru: "Все города",
-  ka: "ყველა ქალაქი",
-}
-
-const KNOWN_GEORGIA_CITIES: CanonicalCityEntry[] = [
+const KNOWN_GEORGIA_CITY_MATCHERS: CanonicalCityMatcher[] = [
   {
     key: "tbilisi",
-    labels: { ar: "تبليسي", en: "Tbilisi", ru: "Тбилиси", ka: "თბილისი" },
     aliases: ["tbilisi", "تبليسي", "تبيليسي", "тбилиси", "თბილისი"],
   },
   {
     key: "batumi",
-    labels: { ar: "باتومي", en: "Batumi", ru: "Батуми", ka: "ბათუმი" },
     aliases: ["batumi", "باتومي", "باطومي", "батуми", "ბათუმი"],
   },
   {
     key: "kutaisi",
-    labels: { ar: "كوتايسي", en: "Kutaisi", ru: "Кутаиси", ka: "ქუთაისი" },
     aliases: ["kutaisi", "كوتايسي", "кутаиси", "ქუთაისი"],
   },
   {
     key: "rustavi",
-    labels: { ar: "روستافي", en: "Rustavi", ru: "Рустави", ka: "რუსთავი" },
     aliases: ["rustavi", "روستافي", "рустави", "რუსთავი"],
   },
   {
     key: "gudauri",
-    labels: { ar: "غودوري", en: "Gudauri", ru: "Гудаури", ka: "გუდაური" },
     aliases: ["gudauri", "غودوري", "جوداوري", "гудаури", "გუდაური"],
   },
   {
     key: "bakuriani",
-    labels: { ar: "باكورياني", en: "Bakuriani", ru: "Бакуриани", ka: "ბაკურიანი" },
     aliases: ["bakuriani", "باكورياني", "бакуриани", "ბაკურიანი"],
   },
   {
     key: "borjomi",
-    labels: { ar: "بورجومي", en: "Borjomi", ru: "Боржоми", ka: "ბორჯომი" },
     aliases: ["borjomi", "بورجومي", "боржоми", "ბორჯომი"],
   },
   {
     key: "kobuleti",
-    labels: { ar: "كوبوليتي", en: "Kobuleti", ru: "Кобулети", ka: "ქობულეთი" },
     aliases: [
       "kobuleti",
       "shekvetili",
@@ -76,32 +60,26 @@ const KNOWN_GEORGIA_CITIES: CanonicalCityEntry[] = [
   },
   {
     key: "telavi",
-    labels: { ar: "تيلافي", en: "Telavi", ru: "Телави", ka: "თელავი" },
     aliases: ["telavi", "kakheti", "kvareli", "تيلافي", "كاخيتي", "телави", "თელავი"],
   },
   {
     key: "mtskheta",
-    labels: { ar: "متسخيتا", en: "Mtskheta", ru: "Мцхета", ka: "მცხეთა" },
     aliases: ["mtskheta", "saguramo", "متسخيتا", "ساجورامو", "мцхета", "მცხეთა"],
   },
   {
     key: "gori",
-    labels: { ar: "غوري", en: "Gori", ru: "Гори", ka: "გორი" },
     aliases: ["gori", "غوري", "гори", "გორი"],
   },
   {
     key: "poti",
-    labels: { ar: "بوتي", en: "Poti", ru: "Поти", ka: "ფოთი" },
     aliases: ["poti", "بوتي", "поти", "ფოთი"],
   },
   {
     key: "zugdidi",
-    labels: { ar: "زوغديدي", en: "Zugdidi", ru: "Зугдиди", ka: "ზუგდიდი" },
     aliases: ["zugdidi", "زوغديدي", "зугдиди", "ზუგდიდი"],
   },
   {
     key: "sighnaghi",
-    labels: { ar: "سيغناغي", en: "Sighnaghi", ru: "Сигнахи", ka: "სიღნაღი" },
     aliases: ["sighnaghi", "signagi", "سيغناغي", "сигнахи", "სიღნაღი"],
   },
 ]
@@ -135,17 +113,24 @@ function cleanRawAreaString(raw?: string | null): string {
     .trim()
 }
 
+function getCityDisplayLabel(
+  cityKey: string,
+  cityLabels?: Record<string, string>
+): string {
+  if (cityLabels?.[cityKey]) return cityLabels[cityKey]
+  return cityKey ? cityKey.charAt(0).toUpperCase() + cityKey.slice(1) : ""
+}
+
 function resolveCanonicalCity(
   raw?: string | null,
-  locale: LocaleCode = "ar"
+  cityLabels?: Record<string, string>
 ): { key: string; label: string } | null {
   const cleaned = cleanRawAreaString(raw)
   if (!cleaned) return null
   const lower = cleaned.toLowerCase()
 
-  // 1. مطابقة تامة أو ببداية الاسم (مثل "Tbilisi" أو "Tbilisi - Saburtalo")
   const primaryPart = lower.split(/\s*[-–—,\/]\s*/)[0].trim()
-  for (const city of KNOWN_GEORGIA_CITIES) {
+  for (const city of KNOWN_GEORGIA_CITY_MATCHERS) {
     if (
       city.aliases.some(
         (alias) =>
@@ -154,32 +139,39 @@ function resolveCanonicalCity(
           lower.includes(alias)
       )
     ) {
-      return { key: city.key, label: city.labels[locale] || city.labels.en }
+      return {
+        key: city.key,
+        label: getCityDisplayLabel(city.key, cityLabels),
+      }
     }
   }
 
-  // 2. لو الإدخال اسم حي بدون اسم مدينة، نستنتج المدينة من قائمة الأحياء
   for (const node of GEORGIA_REGION_DISTRICTS) {
     if (
       node.id.toLowerCase() === lower ||
       node.keywords.some((kw) => lower.includes(kw.toLowerCase()))
     ) {
       if (node.regionCode === "tbilisi_metro") {
-        const c = KNOWN_GEORGIA_CITIES[0]
-        return { key: c.key, label: c.labels[locale] || c.labels.en }
+        return {
+          key: "tbilisi",
+          label: getCityDisplayLabel("tbilisi", cityLabels),
+        }
       }
       if (node.regionCode === "batumi_adjara") {
-        const c = KNOWN_GEORGIA_CITIES[1]
-        return { key: c.key, label: c.labels[locale] || c.labels.en }
+        return {
+          key: "batumi",
+          label: getCityDisplayLabel("batumi", cityLabels),
+        }
       }
       if (node.regionCode === "kutaisi_imereti") {
-        const c = KNOWN_GEORGIA_CITIES[2]
-        return { key: c.key, label: c.labels[locale] || c.labels.en }
+        return {
+          key: "kutaisi",
+          label: getCityDisplayLabel("kutaisi", cityLabels),
+        }
       }
     }
   }
 
-  // 3. أي مدينة جورجية أخرى (يدعم جميع المدن تلقائياً)
   const displayFallback = cleaned.split(/\s*[-–—,]\s*/)[0].trim()
   if (!displayFallback) return null
   return {
@@ -353,7 +345,8 @@ export function AdminAreaFilter({
 }) {
   const { t: dict, locale } = useTranslation()
   const af = ((dict.admin as Record<string, any>)?.areaFilter ||
-    {}) as Record<string, string>
+    {}) as Record<string, any>
+  const cityLabels = (af.cities || {}) as Record<string, string>
   const cityGroupTitles = ((dict.sell as Record<string, any>)?.optionsData
     ?.cityGroupTitles || {}) as Record<string, string>
 
@@ -364,7 +357,7 @@ export function AdminAreaFilter({
       for (const areaList of itemsAreas) {
         const seenCities = new Set<string>()
         for (const raw of areaList) {
-          const resolved = resolveCanonicalCity(raw, locale)
+          const resolved = resolveCanonicalCity(raw, cityLabels)
           if (!resolved || seenCities.has(resolved.key)) continue
           seenCities.add(resolved.key)
           const prev = cityCounts.get(resolved.key)
@@ -378,9 +371,8 @@ export function AdminAreaFilter({
       if (value.startsWith("CITY:")) {
         const selectedKey = value.slice("CITY:".length).toLowerCase()
         if (!cityCounts.has(selectedKey)) {
-          const known = KNOWN_GEORGIA_CITIES.find((c) => c.key === selectedKey)
           cityCounts.set(selectedKey, {
-            label: known?.labels[locale] || selectedKey,
+            label: getCityDisplayLabel(selectedKey, cityLabels),
             count: 0,
           })
         }
@@ -465,10 +457,10 @@ export function AdminAreaFilter({
       districtOptions: districts,
       totalCount: itemsAreas.length,
     }
-  }, [itemsAreas, locale, cityGroupTitles, citiesOnly, value])
+  }, [itemsAreas, locale, cityLabels, cityGroupTitles, citiesOnly, value])
 
   const allLabel = citiesOnly
-    ? ALL_CITIES_LABEL[locale] || ALL_CITIES_LABEL.en
+    ? af.allCitiesOption || af.allLocationsOption
     : af.allLocationsOption
 
   return (

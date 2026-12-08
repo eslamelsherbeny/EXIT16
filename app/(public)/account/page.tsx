@@ -244,6 +244,7 @@ export default async function AccountPage({
             'approved',
             'published',
             'offer_received',
+            'transferring',
             'sold',
           ])
           .order('is_featured', { ascending: false })
@@ -271,11 +272,34 @@ export default async function AccountPage({
     console.error('Account page queries error:', dbErr)
   }
 
-  const lockedByAcceptedOfferUnitIds = new Set(
-    allOffers
-      .filter((o: any) => o && normalizeOfferStatus(o) === 'accepted')
-      .map((o: any) => String(o.property_id))
-  )
+  const unitStatusById = new Map<string, string>()
+  ;(activeMarketUnits || []).forEach((u: any) => {
+    unitStatusById.set(
+      String(u.id),
+      String(u.status || '').trim().toLowerCase()
+    )
+  })
+  ;(mySellsData || []).forEach((u: any) => {
+    unitStatusById.set(
+      String(u.id),
+      String(u.status || '').trim().toLowerCase()
+    )
+  })
+
+  // مجموعات الصفقات الجارية حالياً (قيد التنازل — مع استثناء الوحدات المباعة sold)
+  const activeClosingUnitIds = new Set<string>()
+  const activeClosingBuyerUserIds = new Set<string>()
+  const activeClosingLeadIds = new Set<string>()
+
+  for (const o of allOffers) {
+    if (!o || normalizeOfferStatus(o) !== 'accepted') continue
+    const pid = String(o.property_id || '')
+    const uSt = unitStatusById.get(pid)
+    if (!uSt || uSt === 'sold' || uSt === 'deleted_by_seller') continue
+    activeClosingUnitIds.add(pid)
+    if (o.buyer_user_id) activeClosingBuyerUserIds.add(String(o.buyer_user_id))
+    if (o.lead_id) activeClosingLeadIds.add(String(o.lead_id))
+  }
 
   // إثراء كل وحدة ببيانات التمييز ومزامنة المراحل (4 و 5) مع جدول العروض مباشرة لتطابق 100% مع لوحة الأدمن
   const sells = (mySellsData as any[])
@@ -421,14 +445,17 @@ export default async function AccountPage({
   const myLeadIds = new Set(buys.map((b) => String(b.id)))
 
   const georgiaMarketUnits: SellerUnitItem[] = (activeMarketUnits as any[])
-    .filter(
-      (u) =>
-        u &&
-        String(u.status || '').toLowerCase() !== 'sold' &&
-        !lockedByAcceptedOfferUnitIds.has(String(u.id)) &&
+    .filter((u) => {
+      if (!u) return false
+      const st = String(u.status || '').trim().toLowerCase()
+      return (
+        st !== 'sold' &&
+        st !== 'transferring' &&
+        !activeClosingUnitIds.has(String(u.id)) &&
         !isNonGeorgianLegacyArea(u.area) &&
         !myUnitIds.has(String(u.id))
-    )
+      )
+    })
     .map(sanitizeMarketUnitForBuyer)
 
   const soldUnitsMap = new Map<string, any>(
@@ -468,7 +495,7 @@ export default async function AccountPage({
 
   sells.forEach((unit) => {
     const unitIdStr = String(unit.id)
-    const unitHasAccepted = lockedByAcceptedOfferUnitIds.has(unitIdStr)
+    const unitHasAccepted = activeClosingUnitIds.has(unitIdStr)
 
     const unitApprovedOffers = allOffers.filter((o: any) => {
       if (!o || String(o.property_id) !== unitIdStr) return false
@@ -497,6 +524,12 @@ export default async function AccountPage({
     allBuyersForMatch.forEach((b: any) => {
       if (!b || !b.id || !isActiveGeneralBuyReq(b)) return
       if (b.user_id && String(b.user_id) === String(profile.id)) return
+      if (
+        activeClosingLeadIds.has(String(b.id)) ||
+        (b.user_id && activeClosingBuyerUserIds.has(String(b.user_id)))
+      ) {
+        return
+      }
       const bPhoneDigits = String(b.phone || '').replace(/\D/g, '')
       if (
         bPhoneDigits.length >= 8 &&
@@ -516,6 +549,9 @@ export default async function AccountPage({
   })
 
   const mainBuyerReq = buys.find((b) => isActiveGeneralBuyReq(b)) || null
+  const buyerHasActiveClosingDeal =
+    activeClosingBuyerUserIds.has(String(profile.id)) ||
+    Array.from(myLeadIds).some((lid) => activeClosingLeadIds.has(lid))
 
   const directBuyerOffers = allOffers.filter((o: any) => {
     if (!o) return false
@@ -536,25 +572,29 @@ export default async function AccountPage({
     directBuyerOffers.map((o: any) => String(o.property_id))
   )
 
-  const adminRecUnitIds = mainBuyerReq
-    ? new Set(
-        allOffers
-          .filter(
-            (o: any) =>
-              o &&
-              normalizeOfferStatus(o) === 'recommended' &&
-              !myUnitIds.has(String(o.property_id)) &&
-              !lockedByAcceptedOfferUnitIds.has(String(o.property_id)) &&
-              (String(o.lead_id || '') === String(mainBuyerReq.id) ||
-                (!o.lead_id &&
-                  String(o.buyer_user_id || '') === String(profile.id)))
-          )
-          .map((o: any) => String(o.property_id))
-      )
-    : new Set<string>()
+  const marketUnitIdSet = new Set(georgiaMarketUnits.map((u) => String(u.id)))
+
+  const adminRecUnitIds =
+    mainBuyerReq && !buyerHasActiveClosingDeal
+      ? new Set(
+          allOffers
+            .filter(
+              (o: any) =>
+                o &&
+                normalizeOfferStatus(o) === 'recommended' &&
+                marketUnitIdSet.has(String(o.property_id)) &&
+                !myUnitIds.has(String(o.property_id)) &&
+                !activeClosingUnitIds.has(String(o.property_id)) &&
+                (String(o.lead_id || '') === String(mainBuyerReq.id) ||
+                  (!o.lead_id &&
+                    String(o.buyer_user_id || '') === String(profile.id)))
+            )
+            .map((o: any) => String(o.property_id))
+        )
+      : new Set<string>()
 
   let smartMatchesForBuyerCount = 0
-  if (mainBuyerReq) {
+  if (mainBuyerReq && !buyerHasActiveClosingDeal) {
     const seenSignatures = new Set<string>()
     georgiaMarketUnits.forEach((u) => {
       try {

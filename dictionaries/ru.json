@@ -2074,7 +2074,7 @@
     },
     "successScreen": {
       "title": "Ваша заявка и умный радар успешно активированы ✓",
-      "subtitle": "Для ускорения подбора проверенных объектов под ваш бюджет подтвердите заявку через WhatsApp:",
+      "subtitle": "Умный радар активирован для подбора объектов под ваш бюджет. Проверьте почту для подтверждения аккаунта или перейдите в кабинет к подходящим вариантам.",
       "confirmWaBtn": "Подтвердить заявку через WhatsApp",
       "goToAccountBtn": "Перейти в кабинет к подборкам",
       "waMsgPrefix": "Здравствуйте, DualDealz! Подтверждаю мою заявку на покупку",
@@ -2813,7 +2813,7 @@
       "namePlaceholder": "Введите ваше имя",
       "phoneLabel": "Телефон / WhatsApp",
       "phonePlaceholder": "5xx xx xx xx",
-      "emailLabel": "Email (необязательно)",
+      "emailLabel": "Email",
       "subjectLabel": "Тема обращения",
       "subjects": [
         "Общий вопрос",
@@ -2841,7 +2841,9 @@
       "howItWorksLinkLabel": "Как мы работаем",
       "sentSuccessTitle": "Сообщение успешно получено",
       "sendAnotherBtn": "Отправить ещё сообщение",
-      "browseOppsBtn": "Смотреть объекты"
+      "browseOppsBtn": "Смотреть объекты",
+      "contactMethodGroupTitle": "Как с вами связаться? (Хотя бы один способ)",
+      "contactMethodRequiredError": "Пожалуйста, укажите номер телефона или электронную почту для ответа."
     },
     "privacy": {
       "backHome": "Главная",
@@ -3694,7 +3696,8 @@
       "reviewPaidAmountLabel": "Выплаченная сумма",
       "reviewMonthsPaidLabel": "Срок оплаты",
       "reviewMonthsUnit": "мес.",
-      "reviewSuccessMsg": "Ваша заявка на проверку договора получена. Мы свяжемся с вами в ближайшее время."
+      "reviewSuccessMsg": "Ваша заявка на проверку договора получена. Мы свяжемся с вами в ближайшее время.",
+      "contactMethodRequired": "Пожалуйста, укажите номер телефона или электронную почту для ответа."
     },
     "storage": {
       "invalidFileSize": "Размер файла должен быть от 1 байта до 10 МБ.",
@@ -3793,7 +3796,7 @@
       "tabDealsClosing": "Сделки на переоформлении",
       "tabDealsSold": "Завершенные продажи",
       "sourceSalesPhoneBadge": "📞 Оформлено отделом продаж",
-      "sourceWebsiteBadge": "🌐 С сайта",
+      "sourceWebsiteBadge": "👤 Оффер от покупателя (сайт)",
       "recordPhoneOfferBtn": "+ Оформить оффер по телефону",
       "openDealFileBtn": "Открыть карточку сделки",
       "expectedCommissionsLabel": "Ожидаемые комиссии",
@@ -3951,7 +3954,7 @@
       "dealsReadyToCloseNote": "сделок готовы к закрытию",
       "pendingOffersAlertPrefix": "У вас",
       "pendingOffersAlertSuffix": "новых предложений о покупке ожидают проверки перед отправкой продавцам",
-      "pendingOffersAlertSub": "Нажмите здесь, чтобы открыть комнату сделок и одобрить предложения",
+      "pendingOffersAlertSub": "Нажмите здесь, чтобы проверить новые предложения и подтвердить готовность покупателей перед отправкой продавцам",
       "openDealsRoomBtn": "Открыть сделки",
       "manageAndCloseDealsBtn": "Управление сделками",
       "openInDealsRoomBtn": "Открыть в сделках",
@@ -4272,7 +4275,7 @@
       "allTab": "Все",
       "unitLeadsTab": "Брони объектов",
       "verifyBuyerBtn": "Подтвердить телефон покупателя ✓",
-      "buyerVerifiedSuccess": "Контактные данные покупателя успешно подтверждены ✓",
+      "buyerVerifiedSuccess": "Телефон покупателя успешно подтвержден ✓",
       "generalTab": "Общий подбор",
       "emptyText": "Подходящих заявок на покупку не найдено.",
       "updatingText": "Обновление заявки...",
@@ -4630,7 +4633,7 @@
         "detailsBtn": "Детали",
         "cancelPromoBtn": "Отменить VIP",
         "promoteStarBtn": "VIP ⭐",
-        "verifySellerBtn": "Подтвердить продавца ✓",
+        "verifySellerBtn": "Подтвердить телефон ✓",
         "deleteBtn": "Удалить",
         "closeBtn": "Закрыть",
         "confirmBtn": "Подтвердить",
@@ -4734,7 +4737,7 @@
         "purgedSuccess": "Все удаленные объекты безвозвратно очищены ✓",
         "statusUpdated": "Статус объекта успешно обновлен.",
         "deletedSuccess": "Объект удален навсегда.",
-        "sellerVerifiedSuccess": "Контактные данные продавца успешно подтверждены ✓",
+        "sellerVerifiedSuccess": "Телефон продавца успешно подтвержден ✓",
         "promoActivated": "⭐ VIP-продвижение объекта успешно активировано.",
         "promoCancelled": "VIP-продвижение объекта отменено."
       },
@@ -4840,10 +4843,10 @@
     "contactVerification": {
       "waLinkVerifiedBanner": "Номер телефона клиента подтвержден по ссылке WhatsApp ✓",
       "emailVerifiedTitle": "Email подтвержден",
-      "phoneVerifiedTitle": "Номер телефона подтвержден через WhatsApp",
+      "phoneVerifiedTitle": "Номер телефона подтвержден менеджером",
       "verifiedBadge": "Подтвержден ✓",
       "unverifiedBadge": "Не подтвержден",
-      "clickToVerifyTitle": "Нажмите, чтобы подтвердить вручную",
+      "clickToVerifyTitle": "Нажмите, чтобы подтвердить телефон вручную",
       "verifyNowBtn": "Подтвердить",
       "closeBtn": "✕"
     },
@@ -4924,7 +4927,24 @@
       "wholeCitySuffix": "Весь город",
       "citiesGroupLabel": "Основные города",
       "districtsGroupLabel": "Районы и зоны",
-      "ariaLabel": "Фильтр по городу или району"
+      "ariaLabel": "Фильтр по городу или району",
+      "allCitiesOption": "Все города",
+      "cities": {
+        "tbilisi": "Тбилиси",
+        "batumi": "Батуми",
+        "kutaisi": "Кутаиси",
+        "rustavi": "Рустави",
+        "gudauri": "Гудаури",
+        "bakuriani": "Бакуриани",
+        "borjomi": "Боржоми",
+        "kobuleti": "Кобулети",
+        "telavi": "Телави",
+        "mtskheta": "Мцхета",
+        "gori": "Гори",
+        "poti": "Поти",
+        "zugdidi": "Зугдиди",
+        "sighnaghi": "Сигнахи"
+      }
     },
     "promotionsManager": {
       "eyebrow": "VIP-объявления и оплаты",

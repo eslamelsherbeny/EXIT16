@@ -73,6 +73,8 @@ import {
 
 export type { BuyerLead, LinkedUnitSummary, UserVerificationBadgeInfo }
 
+const BUYER_PAUSED_FOR_DEAL_TAG = "__PAUSED_FOR_ACTIVE_DEAL__"
+
 function getLeadRawAreas(
   lead: BuyerLead,
   parsed: ReturnType<typeof parseLeadDetails>
@@ -144,7 +146,17 @@ export default function LeadsClientTable({
   const expL = EXPORT_LABELS[locale] || EXPORT_LABELS.ar
   const propertiesNavLabel = dict.admin?.shell?.nav?.properties || ""
   const listSep = dir === "rtl" ? "، " : ", "
-  const commPct = Number(siteSettings?.buyerCommission) || 1.25
+
+  const rawCommVal = siteSettings?.buyerCommission
+  const parsedCommPct = Number(rawCommVal)
+  const commPct =
+    rawCommVal !== undefined &&
+    rawCommVal !== null &&
+    String(rawCommVal).trim() !== "" &&
+    Number.isFinite(parsedCommPct) &&
+    parsedCommPct >= 0
+      ? parsedCommPct
+      : 3
 
   const filterTabs = [
     { value: "new", label: stripFilterTabNumberPrefix(t.statuses?.new) },
@@ -217,21 +229,33 @@ export default function LeadsClientTable({
   const [pending, startTransition] = useTransition()
 
   const lockedByAcceptedUnitIds = useMemo(() => {
+    const unitStatusById = new Map<string, string>()
+    for (const u of units || []) {
+      unitStatusById.set(
+        String(u.id),
+        String(u.status || "active").trim().toLowerCase()
+      )
+    }
     return new Set(
       (offers || [])
         .map((o) => ({ ...o, status: normalizeOfferStatus(o) }))
-        .filter((o) => o.status === "accepted")
+        .filter((o) => {
+          if (o.status !== "accepted") return false
+          const uSt = unitStatusById.get(String(o.property_id))
+          return Boolean(uSt) && uSt !== "sold" && uSt !== "deleted_by_seller"
+        })
         .map((o) => String(o.property_id))
     )
-  }, [offers])
+  }, [offers, units])
 
   function getWaitlistCountForUnit(unitId?: string | null): number {
     if (!unitId) return 0
-    return (offers || []).filter(
-      (o) =>
-        String(o.property_id) === String(unitId) &&
-        normalizeOfferStatus(o) === "unit_locked"
-    ).length
+    return (offers || []).filter((o) => {
+      if (String(o.property_id) !== String(unitId)) return false
+      if (normalizeOfferStatus(o) !== "unit_locked") return false
+      const diffs = Array.isArray(o.diff_reasons) ? o.diff_reasons : []
+      return !diffs.includes(BUYER_PAUSED_FOR_DEAL_TAG)
+    }).length
   }
 
   function getAvailableFrozenAlternatives(
@@ -373,7 +397,7 @@ export default function LeadsClientTable({
     return () => window.removeEventListener("click", closeAllMenus)
   }, [])
 
- useEffect(() => {
+  useEffect(() => {
     const leadIdParam = searchParams.get("leadId")
 
     if (leadIdParam) {
@@ -647,7 +671,7 @@ export default function LeadsClientTable({
 
     return (
       <div className="flex flex-wrap items-center gap-2">
-        {matchedUnitsCount > 0 && (
+        {statusInfo.key !== "archived" && matchedUnitsCount > 0 && (
           <button
             type="button"
             onClick={() => setSmartMatchLead(lead)}
@@ -829,12 +853,16 @@ export default function LeadsClientTable({
           filteredGeneral.map(({ lead, parsed, statusInfo }, index) => {
             const rowNumber = filteredGeneral.length - index
             const isClosedDeal = statusInfo.key === "closed"
+            const isInactiveLead =
+              isClosedDeal ||
+              statusInfo.key === "archived" ||
+              statusInfo.key === "in_deal"
             const updateInfo = isLeadUpdated(lead, leadUpdatedMap)
             const showUpdatedBadge =
               updateInfo.updated &&
               !isClosedDeal &&
               statusInfo.key !== "archived"
-            const matchedUnitsCount = isClosedDeal
+            const matchedUnitsCount = isInactiveLead
               ? 0
               : getMatchedUnitsForLead(lead).length
             const phoneOk = isBuyerPhoneVerified(lead, verificationMap)
@@ -1169,12 +1197,16 @@ export default function LeadsClientTable({
             {filteredGeneral.map(({ lead, parsed, statusInfo }, index) => {
               const rowNumber = filteredGeneral.length - index
               const isClosedDeal = statusInfo.key === "closed"
+              const isInactiveLead =
+                isClosedDeal ||
+                statusInfo.key === "archived" ||
+                statusInfo.key === "in_deal"
               const updateInfo = isLeadUpdated(lead, leadUpdatedMap)
               const showUpdatedBadge =
                 updateInfo.updated &&
                 !isClosedDeal &&
                 statusInfo.key !== "archived"
-              const matchedUnitsCount = isClosedDeal
+              const matchedUnitsCount = isInactiveLead
                 ? 0
                 : getMatchedUnitsForLead(lead).length
               const phoneOk = isBuyerPhoneVerified(lead, verificationMap)
@@ -1538,6 +1570,7 @@ export default function LeadsClientTable({
         onClose={() => setPhoneOfferLead(null)}
         leads={leads}
         units={units}
+        offers={offers}
         preselectedLeadId={phoneOfferLead?.id || null}
         onSuccess={({ offerId, isDirectDeal }) => {
           setNotice({

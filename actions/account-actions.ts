@@ -18,7 +18,12 @@ import {
   isUnitCompleteForReview,
 } from '@/lib/properties/unit-display-helpers'
 import { PENDING_ADMIN_TAG } from '@/lib/offers/helpers'
-import { BUYER_HIDDEN_TAG } from '@/lib/offers/lifecycle'
+import {
+  BUYER_HIDDEN_TAG,
+  getBuyerActiveClosingDeal,
+  getUnitActiveClosingDeal,
+  syncUnitOfferStatusAfterOfferChange,
+} from '@/lib/offers/lifecycle'
 import {
   DEFAULT_FALLBACK_LOCALE,
   resolveUserPreferredLocale,
@@ -453,17 +458,31 @@ async function closeActiveOffersOnUnitWithdrawal(
 
     const { data: rawOffers } = await supabase
       .from('property_offers')
-      .select('id, buyer_user_id, property_id, status, diff_reasons')
+      .select(
+        'id, buyer_user_id, property_id, status, initiated_by, diff_reasons'
+      )
       .in('property_id', unitIds)
       .in('status', queryStatuses)
 
-    const affectedOffers = (rawOffers || []).filter((o: any) => {
-      if (o.status !== 'recommended') return true
-      return (
-        Array.isArray(o.diff_reasons) &&
-        o.diff_reasons.includes(PENDING_ADMIN_TAG)
-      )
-    })
+    const pureRecIds: string[] = []
+    const affectedOffers: any[] = []
+
+    for (const o of rawOffers || []) {
+      const diffs = Array.isArray(o.diff_reasons) ? o.diff_reasons : []
+      const isCompatPendingAdmin =
+        o.status === 'recommended' &&
+        (o.initiated_by === 'buyer' || diffs.includes(PENDING_ADMIN_TAG))
+
+      if (o.status === 'recommended' && !isCompatPendingAdmin) {
+        pureRecIds.push(String(o.id))
+      } else {
+        affectedOffers.push(o)
+      }
+    }
+
+    if (pureRecIds.length > 0) {
+      await supabase.from('property_offers').delete().in('id', pureRecIds)
+    }
 
     if (affectedOffers.length === 0) return
 
@@ -528,6 +547,83 @@ async function closeActiveOffersOnUnitWithdrawal(
   }
 }
 
+async function closeOpenBuyerOffersForUser(
+  supabase: any,
+  userId: string,
+  leadIds: string[] = []
+) {
+  const orParts = [`buyer_user_id.eq.${userId}`]
+  leadIds.forEach((lid) => {
+    if (lid) orParts.push(`lead_id.eq.${lid}`)
+  })
+
+  const { data: openBuyerOffers } = await supabase
+    .from('property_offers')
+    .select('id, property_id, status, initiated_by, diff_reasons')
+    .or(orParts.join(','))
+    .in('status', [
+      'pending_admin',
+      'pending_seller',
+      'counter_offered',
+      'unit_locked',
+      'recommended',
+    ])
+
+  const affectedPropertyIds = new Set<string>()
+  const cleanDeleteIds: string[] = []
+  const nowIso = new Date().toISOString()
+
+  for (const o of openBuyerOffers || []) {
+    const diffs = Array.isArray(o.diff_reasons) ? o.diff_reasons : []
+    const isCompatPendingAdmin =
+      o.status === 'recommended' &&
+      (o.initiated_by === 'buyer' || diffs.includes(PENDING_ADMIN_TAG))
+
+    if (
+      o.status === 'recommended' ||
+      o.status === 'pending_admin' ||
+      o.status === 'unit_locked' ||
+      isCompatPendingAdmin
+    ) {
+      cleanDeleteIds.push(String(o.id))
+      continue
+    }
+
+    if (o.property_id) affectedPropertyIds.add(String(o.property_id))
+    const nextDiffs = Array.from(
+      new Set([
+        ...diffs.filter((d: string) => d !== PENDING_ADMIN_TAG),
+        BUYER_HIDDEN_TAG,
+      ])
+    )
+    await supabase
+      .from('property_offers')
+      .update({
+        status: 'rejected',
+        diff_reasons: nextDiffs,
+        updated_at: nowIso,
+      })
+      .eq('id', o.id)
+  }
+
+  if (cleanDeleteIds.length > 0) {
+    await supabase.from('property_offers').delete().in('id', cleanDeleteIds)
+
+    for (const oId of cleanDeleteIds) {
+      try {
+        await supabase
+          .from('notifications')
+          .delete()
+          .ilike('link', `%offerId=${oId}%`)
+      } catch {}
+    }
+  }
+
+  for (const propId of affectedPropertyIds) {
+    await syncUnitOfferStatusAfterOfferChange(supabase, propId)
+  }
+}
+
 export async function logoutAccountAction() {
   const cookieStore = await cookies()
   cookieStore.delete('user_session')
@@ -552,7 +648,7 @@ export async function incrementUnitViewsAction(unitId: string) {
         .eq('id', unitId)
         .maybeSingle()
       if (!row) return { success: false }
-      const nextViews = (Number(row?.views_count) || 85) + 1
+      const nextViews = Math.max(1, (Number(row?.views_count) || 0) + 1)
       await supabase
         .from('sell_requests')
         .update({ views_count: nextViews })
@@ -560,7 +656,7 @@ export async function incrementUnitViewsAction(unitId: string) {
       return { success: true, viewsCount: nextViews }
     }
 
-    return { success: true, viewsCount: Number(data) || 86 }
+    return { success: true, viewsCount: Math.max(1, Number(data) || 1) }
   } catch {
     return { success: false }
   }
@@ -991,6 +1087,21 @@ export async function requestAccountDeletionAction(payload: {
     const siteUrl = DEFAULT_SITE_URL
     const nowIso = new Date().toISOString()
 
+    // 1. فحص الصفقات الجارية كمشتري قبل السماح بطلب حذف الحساب
+    const buyerActiveDeal = await getBuyerActiveClosingDeal(supabase, {
+      buyerUserId: user.id,
+    })
+    if (buyerActiveDeal) {
+      return {
+        success: false,
+        error:
+          msg.buyerReqDeleteLockedByDeal ||
+          msg.unitLockedByDeal ||
+          msg.unexpected,
+      }
+    }
+
+    // 2. فحص الصفقات الجارية كبائع
     const { data: userUnits } = await supabase
       .from('sell_requests')
       .select('id, status, project_name')
@@ -1052,6 +1163,30 @@ export async function requestAccountDeletionAction(payload: {
       )
     }
 
+    // 3. إغلاق طلبات الشراء المفتوحة وسحب عروض الشراء المعلّقة لهذا المستخدم
+    const { data: openUserLeads } = await supabase
+      .from('buy_requests')
+      .select('id, status')
+      .eq('user_id', user.id)
+
+    const openLeadIds = (openUserLeads || [])
+      .filter(
+        (l: any) =>
+          !CLOSED_BUY_STATUSES.has(
+            String(l.status || 'new').trim().toLowerCase()
+          )
+      )
+      .map((l: any) => String(l.id))
+
+    if (openLeadIds.length > 0) {
+      await supabase
+        .from('buy_requests')
+        .update({ status: 'archived' })
+        .in('id', openLeadIds)
+    }
+
+    await closeOpenBuyerOffersForUser(supabase, user.id, openLeadIds)
+
     await supabase
       .from('users')
       .update({
@@ -1098,6 +1233,7 @@ export async function requestAccountDeletionAction(payload: {
     revalidatePath('/opportunities')
     revalidatePath('/admin/users')
     revalidatePath('/admin/properties')
+    revalidatePath('/admin/leads')
     revalidatePath('/admin/deals')
     revalidatePath('/admin/offers')
     return { success: true }
@@ -1150,13 +1286,10 @@ export async function toggleSellerUnitStatusAction(payload: {
     if (!unit) return { success: false, error: msg.unitNotFound }
 
     const cleanSt = String(unit.status || '').trim().toLowerCase()
-    const { data: acceptedDeal } = await supabase
-      .from('property_offers')
-      .select('id')
-      .eq('property_id', payload.unitId)
-      .eq('status', 'accepted')
-      .limit(1)
-      .maybeSingle()
+    const acceptedDeal = await getUnitActiveClosingDeal(
+      supabase,
+      String(payload.unitId)
+    )
 
     if (
       cleanSt === 'transferring' ||
@@ -1262,13 +1395,10 @@ export async function deleteUnitBySellerAction(unitId: string) {
     if (!unit) return { success: false, error: msg.unitNotFound }
 
     const cleanSt = String(unit.status || '').trim().toLowerCase()
-    const { data: acceptedDeal } = await supabase
-      .from('property_offers')
-      .select('id')
-      .eq('property_id', unitId)
-      .eq('status', 'accepted')
-      .limit(1)
-      .maybeSingle()
+    const acceptedDeal = await getUnitActiveClosingDeal(
+      supabase,
+      String(unitId)
+    )
 
     if (cleanSt === 'transferring' || cleanSt === 'sold' || acceptedDeal) {
       return {
@@ -1782,124 +1912,21 @@ export async function deleteBuyerRequestAction(buyRequestId?: string) {
       return { success: true, message: msg.buyerReqCancelledSuccess }
     }
 
-    // فحص الصفقات الجارية سواء مربوطة بـ buyer_user_id أو بـ lead_id (لتغطية الصفقات الهاتفية)
-    const { data: acceptedOffers } = await supabase
-      .from('property_offers')
-      .select('id, property_id')
-      .or(`buyer_user_id.eq.${user.id},lead_id.eq.${targetLead.id}`)
-      .eq('status', 'accepted')
+    const activeDeal = await getBuyerActiveClosingDeal(supabase, {
+      buyerUserId: user.id,
+      leadId: String(targetLead.id),
+    })
 
-    if (acceptedOffers && acceptedOffers.length > 0) {
-      const acceptedUnitIds = acceptedOffers
-        .map((o: any) => o.property_id)
-        .filter(Boolean)
-      const { data: acceptedUnits } = await supabase
-        .from('sell_requests')
-        .select('id, status')
-        .in('id', acceptedUnitIds)
-
-      const hasOpenAcceptedDeal = (acceptedUnits || []).some(
-        (u: any) => String(u.status || '').trim().toLowerCase() !== 'sold'
-      )
-
-      if (hasOpenAcceptedDeal) {
-        return {
-          success: false,
-          error: msg.buyerReqDeleteLockedByDeal || msg.buyerReqDeleteFailed,
-        }
+    if (activeDeal) {
+      return {
+        success: false,
+        error: msg.buyerReqDeleteLockedByDeal || msg.buyerReqDeleteFailed,
       }
     }
 
-    const nowIso = new Date().toISOString()
-
-    // جلب كل العروض المفتوحة المرتبطة بالمشتري أو بهذا الطلب
-    const { data: openBuyerOffers } = await supabase
-      .from('property_offers')
-      .select('id, property_id, status, initiated_by, diff_reasons')
-      .or(`buyer_user_id.eq.${user.id},lead_id.eq.${targetLead.id}`)
-      .in('status', [
-        'pending_admin',
-        'pending_seller',
-        'counter_offered',
-        'unit_locked',
-        'recommended',
-      ])
-
-    const affectedPropertyIds = new Set<string>()
-    const cleanDeleteIds: string[] = []
-
-    for (const o of openBuyerOffers || []) {
-      const diffs = Array.isArray(o.diff_reasons) ? o.diff_reasons : []
-      const isCompatPendingAdmin =
-        o.status === 'recommended' &&
-        (o.initiated_by === 'buyer' || diffs.includes(PENDING_ADMIN_TAG))
-
-      // الترشيحات المحضة من الأدمن نحذفها مع إغلاق الطلب
-      if (o.status === 'recommended' && !isCompatPendingAdmin) {
-        cleanDeleteIds.push(String(o.id))
-        continue
-      }
-
-      // العروض التي لم تصل للمالك بعد (pending_admin / unit_locked) نحذفها نظيفاً حتى لا تمنع المشتري من إعادة التقديم مستقبلاً
-      if (
-        o.status === 'pending_admin' ||
-        o.status === 'unit_locked' ||
-        isCompatPendingAdmin
-      ) {
-        cleanDeleteIds.push(String(o.id))
-        continue
-      }
-
-      // العروض التي وصلت للمالك بالفعل (pending_seller / counter_offered) تُغلق وتُخفى وتعيد حالة الوحدة إلى active إن لم تتبقَ عروض أخرى
-      if (o.property_id) affectedPropertyIds.add(String(o.property_id))
-      const nextDiffs = Array.from(
-        new Set([
-          ...diffs.filter((d: string) => d !== PENDING_ADMIN_TAG),
-          BUYER_HIDDEN_TAG,
-        ])
-      )
-      await supabase
-        .from('property_offers')
-        .update({
-          status: 'rejected',
-          diff_reasons: nextDiffs,
-          updated_at: nowIso,
-        })
-        .eq('id', o.id)
-    }
-
-    if (cleanDeleteIds.length > 0) {
-      await supabase
-        .from('property_offers')
-        .delete()
-        .in('id', cleanDeleteIds)
-
-      for (const oId of cleanDeleteIds) {
-        try {
-          await supabase
-            .from('notifications')
-            .delete()
-            .ilike('link', `%offerId=${oId}%`)
-        } catch {}
-      }
-    }
-
-    for (const propId of affectedPropertyIds) {
-      const { data: remainingOffers } = await supabase
-        .from('property_offers')
-        .select('id')
-        .eq('property_id', propId)
-        .in('status', ['pending_seller', 'counter_offered', 'accepted'])
-        .limit(1)
-
-      if (!remainingOffers || remainingOffers.length === 0) {
-        await supabase
-          .from('sell_requests')
-          .update({ status: 'active' })
-          .eq('id', propId)
-          .eq('status', 'offer_received')
-      }
-    }
+    await closeOpenBuyerOffersForUser(supabase, user.id, [
+      String(targetLead.id),
+    ])
 
     const { error: archErr } = await supabase
       .from('buy_requests')
@@ -2124,7 +2151,7 @@ export async function getAuthorizedUnitDocumentsAction(
         unitId: null,
         projectName: null,
         documents: {},
-        unitsList: [],
+        unitsList,
       }
     }
 

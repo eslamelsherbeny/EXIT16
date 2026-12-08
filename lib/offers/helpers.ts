@@ -323,7 +323,7 @@ export function sanitizeUnitForPublicOrBuyer(
     boost_tier: unit.boost_tier || (isFeat ? 'super_vip' : null),
     featured_until: unit.featured_until || null,
     docs_verified: unit.docs_verified ?? true,
-    views_count: Number(unit.views_count) || 85,
+    views_count: Math.max(1, Number(unit.views_count) || 1),
     created_at: unit.created_at || new Date().toISOString(),
     images: Array.isArray(unit.images) ? unit.images : [],
     name: null,

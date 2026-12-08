@@ -22,6 +22,7 @@ import {
   checkUnitHasCompleteMediaAndDetails,
   type DocOwnershipContext,
 } from '@/lib/properties/sell-payload'
+import { getUnitActiveClosingDeal } from '@/lib/offers/lifecycle'
 import { geocodeGeorgiaBuildingAction } from './georgia-geocode-action'
 import { googleFetchNearbyPlacesAction } from './google-places-actions'
 import {
@@ -232,7 +233,6 @@ async function enrichUnitPayloadWithLocationAndNearbyCache(
           ? existingMeta.nearby_places
           : null)
 
-    // سحب تلقائي احتياطي من جوجل (نطاق 3 كم) لو المرافق فاضية أو الإحداثيات اتغيرت
     if (
       (!resolvedNearby || resolvedNearby.length < 5) &&
       isValidGeorgiaCoord(finalLat, finalLng)
@@ -332,6 +332,24 @@ async function canModifySellUnit(
   return { allowed: false, unit: null }
 }
 
+async function syncPendingOffersRequiredCash(
+  supabase: any,
+  unitId: string,
+  newPaidAmount: number
+) {
+  if (!unitId || !Number.isFinite(newPaidAmount) || newPaidAmount <= 0) return
+  try {
+    await supabase
+      .from('property_offers')
+      .update({
+        required_cash: Math.round(newPaidAmount),
+        updated_at: new Date().toISOString(),
+      })
+      .eq('property_id', unitId)
+      .in('status', ['pending_admin', 'unit_locked', 'recommended'])
+  } catch {}
+}
+
 export async function getAuthorizedUnitForEditAction(unitId: string) {
   try {
     if (!unitId || !UUID_REGEX.test(String(unitId).trim())) {
@@ -347,6 +365,17 @@ export async function getAuthorizedUnitForEditAction(unitId: string) {
       sessionUser
     )
     if (!allowed || !unit) return { allowed: false, unit: null }
+
+    const isStaff = isStaffRole(sessionUser.role)
+    const cleanSt = String(unit.status || '').trim().toLowerCase()
+    const activeDeal = await getUnitActiveClosingDeal(supabase, String(unit.id))
+
+    if (
+      !isStaff &&
+      (cleanSt === 'transferring' || cleanSt === 'sold' || Boolean(activeDeal))
+    ) {
+      return { allowed: false, unit: null }
+    }
 
     return { allowed: true, unit }
   } catch {
@@ -491,13 +520,10 @@ export async function saveSellProgress(
       .trim()
       .toLowerCase()
 
-    const { data: acceptedDealOnUnit } = await supabase
-      .from('property_offers')
-      .select('id')
-      .eq('property_id', targetUnitId)
-      .eq('status', 'accepted')
-      .limit(1)
-      .maybeSingle()
+    const acceptedDealOnUnit = await getUnitActiveClosingDeal(
+      supabase,
+      targetUnitId
+    )
 
     const isLockedByDeal =
       prevCleanStatus === 'transferring' ||
@@ -511,6 +537,17 @@ export async function saveSellProgress(
       }
     }
 
+    const { data: activeOffersOnUnit } = await supabase
+      .from('property_offers')
+      .select('id')
+      .eq('property_id', targetUnitId)
+      .in('status', ['pending_seller', 'counter_offered'])
+      .limit(1)
+
+    const hasLiveOffersWithSeller = Boolean(
+      activeOffersOnUnit && activeOffersOnUnit.length > 0
+    )
+
     const docOwnership = await buildDocOwnershipContext(
       sessionUser,
       targetUnitId
@@ -522,6 +559,14 @@ export async function saveSellProgress(
       docOwnership
     )
     payload.user_id = existingUnit?.user_id || sessionUser.id
+
+    // حماية الشروط المالية للعروض الجارية عند البائع من التغيير أثناء الحفظ المؤقت
+    if (hasLiveOffersWithSeller && !isStaff) {
+      payload.paid_amount = existingUnit.paid_amount
+      payload.contract_price = existingUnit.contract_price
+      payload.willing_to_discount = existingUnit.willing_to_discount
+      payload.discount_amount = existingUnit.discount_amount
+    }
 
     const isAlreadyLiveOrReviewed = [
       'active',
@@ -562,6 +607,19 @@ export async function saveSellProgress(
       targetUnitId,
       payload
     )
+
+    if (
+      !error &&
+      !hasLiveOffersWithSeller &&
+      Number(payload.paid_amount || 0) > 0 &&
+      Number(payload.paid_amount || 0) !== Number(existingUnit.paid_amount || 0)
+    ) {
+      await syncPendingOffersRequiredCash(
+        supabase,
+        targetUnitId,
+        Number(payload.paid_amount)
+      )
+    }
 
     try {
       await supabase
@@ -639,13 +697,10 @@ export async function submitSellRequest(
         .toLowerCase()
       const isStaff = isStaffRole(sessionUser.role)
 
-      const { data: acceptedDealOnUnit } = await supabase
-        .from('property_offers')
-        .select('id')
-        .eq('property_id', existingUnitId)
-        .eq('status', 'accepted')
-        .limit(1)
-        .maybeSingle()
+      const acceptedDealOnUnit = await getUnitActiveClosingDeal(
+        supabase,
+        existingUnitId
+      )
 
       const isLockedByDeal =
         prevCleanStatus === 'transferring' ||
@@ -661,10 +716,9 @@ export async function submitSellRequest(
 
       const { data: activeOffersOnUnit } = await supabase
         .from('property_offers')
-        .select('id')
+        .select('id, offered_cash, counter_cash, status')
         .eq('property_id', existingUnitId)
         .in('status', ['pending_seller', 'counter_offered'])
-        .limit(1)
 
       const hasLiveOffersWithSeller = Boolean(
         activeOffersOnUnit && activeOffersOnUnit.length > 0
@@ -680,6 +734,28 @@ export async function submitSellRequest(
         prevUnit?.code,
         docOwnership
       )
+
+      // منع تغيير السعر الأساسي أو إلغاء التفاوض أثناء وجود عروض/تفاوض نشط أمام البائع
+      if (hasLiveOffersWithSeller && !isStaff) {
+        const prevPaid = Math.round(Number(prevUnit.paid_amount || 0))
+        const nextPaid = Math.round(Number(payload.paid_amount || 0))
+        const prevContract = Math.round(Number(prevUnit.contract_price || 0))
+        const nextContract = Math.round(Number(payload.contract_price || 0))
+        const prevNegotiable = Boolean(prevUnit.willing_to_discount)
+        const nextNegotiable = Boolean(payload.willing_to_discount)
+
+        if (
+          nextPaid !== prevPaid ||
+          nextContract !== prevContract ||
+          (prevNegotiable && !nextNegotiable)
+        ) {
+          return {
+            success: false,
+            error: msg.unitLockedByDeal || msg.submitUnitFailed,
+          }
+        }
+      }
+
       const completeness = checkUnitHasCompleteMediaAndDetails(payload)
 
       const effectiveEmailVerified = Boolean(
@@ -753,6 +829,18 @@ export async function submitSellRequest(
         return { success: false, error: msg.submitUnitFailed }
       }
 
+      if (
+        !hasLiveOffersWithSeller &&
+        Number(payload.paid_amount || 0) > 0 &&
+        Number(payload.paid_amount || 0) !== Number(prevUnit.paid_amount || 0)
+      ) {
+        await syncPendingOffersRequiredCash(
+          supabase,
+          existingUnitId,
+          Number(payload.paid_amount)
+        )
+      }
+
       try {
         await supabase
           .from('users')
@@ -780,6 +868,7 @@ export async function submitSellRequest(
       } catch {}
 
       revalidatePath('/account', 'page')
+      revalidatePath('/account/offers', 'page')
       revalidatePath('/opportunities', 'page')
       revalidatePath(`/opportunities/${existingUnitId}`, 'page')
       revalidatePath(`/units/${existingUnitId}`, 'page')

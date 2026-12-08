@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   Clock,
   ExternalLink,
+  Flame,
   Handshake,
   Info,
   Loader2,
@@ -48,6 +49,17 @@ import {
 const PENDING_ADMIN_TAG = "__PENDING_ADMIN_VERIFICATION__"
 const PRIORITY_RETURNED_TAG = "__PRIORITY_FROM_BACKUP__"
 const AUTO_PUBLISH_THRESHOLD = 80
+const SITE_FALLBACK_ORIGIN = "https://dualdealz.com"
+
+const CLOSED_LEAD_STATUSES = new Set([
+  "closed",
+  "archived",
+  "completed",
+  "sold",
+  "purchased",
+  "cancelled",
+  "deleted",
+])
 
 function toAsciiDigits(raw: string): string {
   return String(raw || "")
@@ -156,11 +168,38 @@ function resolveEffectiveOfferStatus(offer: any): string {
   return offer.status || "recommended"
 }
 
+function isNegotiatingStatus(status: string): boolean {
+  return (
+    status === "pending_admin" ||
+    status === "pending_seller" ||
+    status === "counter_offered"
+  )
+}
+
 function resolveOfferRoute(status: string, offerId: string): string {
   if (status === "accepted" || status === "unit_locked") {
     return `/admin/deals?offerId=${offerId}`
   }
   return `/admin/offers?offerId=${offerId}`
+}
+
+function getNegotiationBadgeText(
+  locale: string,
+  count: number,
+  maxCash: number,
+  cur: string
+): string {
+  const formatted = `${cur}${maxCash.toLocaleString("en-US")}`
+  if (locale === "ar") {
+    return `قيد التفاوض (${count}) · أعلى عرض ${formatted}`
+  }
+  if (locale === "ru") {
+    return `В переговорах (${count}) · макс. ${formatted}`
+  }
+  if (locale === "ka") {
+    return `მოლაპარაკებაშია (${count}) · მაქს. ${formatted}`
+  }
+  return `In Negotiation (${count}) · Top offer ${formatted}`
 }
 
 function UnitNegotiabilityBadge({
@@ -315,7 +354,6 @@ function InlineOfferComposer({
         </div>
       )}
 
-      {/* اختيار المسار: إرسال للمالك أم موافقة هاتفية فورية */}
       <div className="mt-2.5 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
         <button
           type="button"
@@ -412,6 +450,8 @@ export function UnitSmartMatchModal({
   const { t: dict, locale, dir, isRtl } = useTranslation()
   const sm = (dict.admin as Record<string, any>)?.smartMatch || {}
   const dealsDict = (dict.admin as Record<string, any>)?.dealsPage || {}
+  const oDict = ((dict.accountPages as Record<string, any>)?.offers ||
+    {}) as Record<string, string>
   const matcherDict = (dict.smartMatcher as Record<string, any>) || {}
   const buyerDict = (dict.accountComponents as Record<string, any>)?.buyer || {}
   const leadsPrompts = dict.admin?.leads || {}
@@ -447,19 +487,33 @@ export function UnitSmartMatchModal({
   const unitPublicLink =
     typeof window !== "undefined"
       ? `${window.location.origin}/opportunities/${unit.id}`
-      : `https://aqarexit.com/opportunities/${unit.id}`
+      : `${SITE_FALLBACK_ORIGIN}/opportunities/${unit.id}`
 
-  const unitHasAcceptedOffer = offers.some(
+  const cleanUnitSt = String(unit.status || "active").trim().toLowerCase()
+  const acceptedOfferOnThisUnit = offers.find(
     (o) =>
       String(o.property_id) === String(unit.id) &&
       !cancelledOfferIds[String(o.id)] &&
       resolveEffectiveOfferStatus(o) === "accepted"
   )
+  const unitHasAcceptedOffer = Boolean(acceptedOfferOnThisUnit)
+  const isUnitLockedForActions =
+    !isUnitEligibleForSmartMatch(cleanUnitSt) || unitHasAcceptedOffer
+
+  const activeNegotiationOffersOnUnit = offers.filter((o) => {
+    if (String(o.property_id) !== String(unit.id)) return false
+    if (cancelledOfferIds[String(o.id)]) return false
+    return isNegotiatingStatus(resolveEffectiveOfferStatus(o))
+  })
+  const topActiveOfferCashOnUnit = activeNegotiationOffersOnUnit.reduce(
+    (max, o) => Math.max(max, Number(o.offered_cash || 0)),
+    0
+  )
 
   const matchedList = (buyers || [])
     .filter((b: any) => {
       const bSt = String(b.status || "new").trim().toLowerCase()
-      if (bSt === "closed" || bSt === "archived") return false
+      if (CLOSED_LEAD_STATUSES.has(bSt)) return false
       if (
         b.user_id &&
         unit.user_id &&
@@ -483,11 +537,20 @@ export function UnitSmartMatchModal({
           !cancelledOfferIds[String(o.id)] &&
           isSameBuyerOffer(o, buyer)
       )
+      // فحص وجود صفقة جارية حالياً لهذا الطلب (lead_id المفتوح لا يحمل صفقات مباعة لأن البيع يغلق الطلب)
+      const buyerActiveDealElsewhere = offers.find(
+        (o) =>
+          String(o.property_id) !== String(unit.id) &&
+          !cancelledOfferIds[String(o.id)] &&
+          resolveEffectiveOfferStatus(o) === "accepted" &&
+          String(o.lead_id || "") === String(buyer.id)
+      )
       return {
         buyer,
         match: calculateSmartMatch(unit, buyer, undefined, locale),
         existingOffer,
         effectiveStatus: resolveEffectiveOfferStatus(existingOffer),
+        buyerActiveDealElsewhere,
       }
     })
     .filter((item) => item.match.score >= 60)
@@ -499,16 +562,22 @@ export function UnitSmartMatchModal({
       return b.match.matches.length - a.match.matches.length
     })
 
-  const manualCandidates = matchedList.filter(
-    (item) =>
-      !item.existingOffer && !doneKeys[`rec_${unit.id}_${item.buyer.id}`]
-  )
+  // مطابقة مرشحي "ترشيح للكل" مع منطق السيرفر (أقل من عتبة النشر التلقائي 80% وغير داخل صفقة أخرى)
+  const manualCandidates = isUnitLockedForActions
+    ? []
+    : matchedList.filter(
+        (item) =>
+          !item.existingOffer &&
+          !item.buyerActiveDealElsewhere &&
+          item.match.score < AUTO_PUBLISH_THRESHOLD &&
+          !doneKeys[`rec_${unit.id}_${item.buyer.id}`]
+      )
 
   const bulkKey = `bulk_${unit.id}`
   const isBulkDone = Boolean(doneKeys[bulkKey])
 
   function handleSendSingle(leadId: string) {
-    if (!unit) return
+    if (!unit || isUnitLockedForActions) return
     const k = `rec_${unit.id}_${leadId}`
     setLoadingKey(k)
     startTransition(async () => {
@@ -531,7 +600,7 @@ export function UnitSmartMatchModal({
   }
 
   function handleSendBulk() {
-    if (!unit) return
+    if (!unit || isUnitLockedForActions) return
     setLoadingKey(bulkKey)
     startTransition(async () => {
       try {
@@ -553,7 +622,7 @@ export function UnitSmartMatchModal({
   }
 
   function openOfferComposer(buyer: MatchableBuyer) {
-    if (!unit) return
+    if (!unit || isUnitLockedForActions) return
     const k = `off_${unit.id}_${buyer.id}`
     const buyerCash = Number(buyer.available_cash || buyer.budget || 0)
     const suggestedCustom =
@@ -570,7 +639,7 @@ export function UnitSmartMatchModal({
   }
 
   function handleSubmitOfferOnBehalf(buyer: MatchableBuyer) {
-    if (!unit) return
+    if (!unit || isUnitLockedForActions) return
     const k = `off_${unit.id}_${buyer.id}`
     let offeredCash = unitGuardrails.requiredCash
 
@@ -667,7 +736,7 @@ export function UnitSmartMatchModal({
               </span>
             </DialogTitle>
 
-            {manualCandidates.length > 0 && (
+            {!isUnitLockedForActions && manualCandidates.length > 0 && (
               <button
                 type="button"
                 disabled={isPending || isBulkDone}
@@ -707,15 +776,48 @@ export function UnitSmartMatchModal({
               </span>
             </span>
           </DialogDescription>
-          <div className="mt-2">
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
             <UnitNegotiabilityBadge unit={unit} cur={unitCur} sm={sm} />
+            {!isUnitLockedForActions &&
+              activeNegotiationOffersOnUnit.length > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-md border border-purple-200 bg-purple-50 px-2 py-0.5 text-[10.5px] font-extrabold text-purple-900">
+                  <Flame className="size-3 shrink-0 text-purple-600" />
+                  <span>
+                    {getNegotiationBadgeText(
+                      locale,
+                      activeNegotiationOffersOnUnit.length,
+                      topActiveOfferCashOnUnit,
+                      unitCur
+                    )}
+                  </span>
+                </span>
+              )}
           </div>
         </DialogHeader>
 
-        <div className="mt-2.5 flex items-start gap-2 rounded-xl border border-blue-100 bg-blue-50/70 px-3 py-2.5 text-[11.5px] font-semibold leading-relaxed text-blue-950">
-          <Info className="mt-0.5 size-4 shrink-0 text-[#2563eb]" />
-          <span>{sm.unitModalHelperBanner}</span>
-        </div>
+        {isUnitLockedForActions ? (
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-extrabold text-amber-950">
+            <div className="flex items-start gap-2">
+              <Lock className="mt-0.5 size-4 shrink-0 text-amber-700" />
+              <span>{oDict.errUnitAlreadyLocked}</span>
+            </div>
+            {acceptedOfferOnThisUnit?.id && (
+              <Link
+                href={`/admin/deals?offerId=${acceptedOfferOnThisUnit.id}`}
+                onClick={onClose}
+                className="inline-flex h-7.5 items-center gap-1 rounded-lg bg-[#007a5a] px-3 text-[11px] font-extrabold text-white hover:bg-[#006248]"
+              >
+                <Handshake className="size-3.5" />
+                <span>{sm.openAcceptedDealBtn || sm.openInDealsBtn}</span>
+              </Link>
+            )}
+          </div>
+        ) : (
+          <div className="mt-2.5 flex items-start gap-2 rounded-xl border border-blue-100 bg-blue-50/70 px-3 py-2.5 text-[11.5px] font-semibold leading-relaxed text-blue-950">
+            <Info className="mt-0.5 size-4 shrink-0 text-[#2563eb]" />
+            <span>{sm.unitModalHelperBanner}</span>
+          </div>
+        )}
 
         <div className="mt-3 space-y-3">
           {matchedList.length === 0 ? (
@@ -724,7 +826,13 @@ export function UnitSmartMatchModal({
             </p>
           ) : (
             matchedList.map(
-              ({ buyer, match, existingOffer, effectiveStatus }) => {
+              ({
+                buyer,
+                match,
+                existingOffer,
+                effectiveStatus,
+                buyerActiveDealElsewhere,
+              }) => {
                 const bCash = Number(
                   buyer.available_cash || buyer.budget || 0
                 ).toLocaleString("en-US")
@@ -732,9 +840,10 @@ export function UnitSmartMatchModal({
 
                 const recKey = `rec_${unit.id}_${buyer.id}`
                 const offKey = `off_${unit.id}_${buyer.id}`
+                const isBuyerBusyInOtherDeal = Boolean(buyerActiveDealElsewhere)
                 const isManuallyRecommended =
                   Boolean(doneKeys[recKey]) ||
-                  isBulkDone ||
+                  (isBulkDone && match.score < AUTO_PUBLISH_THRESHOLD) ||
                   (Boolean(existingOffer) && effectiveStatus === "recommended")
                 const hasRealOffer =
                   Boolean(existingOffer) &&
@@ -784,7 +893,16 @@ export function UnitSmartMatchModal({
                         🎯 {matchPrefix} {match.score}%
                       </span>
 
-                      {hasRealOffer ? (
+                      {isBuyerBusyInOtherDeal ? (
+                        <Link
+                          href={`/admin/deals?offerId=${buyerActiveDealElsewhere.id}`}
+                          onClick={onClose}
+                          className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-2.5 py-0.5 text-[10.5px] font-extrabold text-amber-950"
+                        >
+                          <Lock className="size-3" />
+                          <span>{sm.offerAcceptedTag}</span>
+                        </Link>
+                      ) : hasRealOffer ? (
                         <Link
                           href={resolveOfferRoute(
                             effectiveStatus,
@@ -922,7 +1040,6 @@ export function UnitSmartMatchModal({
                       </div>
                     ) : (
                       <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5">
-                        {/* الأزرار الأساسية البارزة للتواصل والترشيح */}
                         <a
                           data-admin-client-wa="true"
                           href={`https://wa.me/${String(buyer.phone || "").replace(/\D/g, "")}?text=${encodeURIComponent(bWa)}`}
@@ -934,32 +1051,37 @@ export function UnitSmartMatchModal({
                           <span>{leadsPrompts.whatsappBtn}</span>
                         </a>
 
-                        {!isOfferSentNow && (
-                          <button
-                            type="button"
-                            disabled={isPending || isManuallyRecommended}
-                            onClick={() => handleSendSingle(buyer.id)}
-                            className={`inline-flex h-8.5 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-[11px] font-extrabold whitespace-nowrap text-white transition ${
-                              isManuallyRecommended
-                                ? "bg-emerald-600"
-                                : "bg-[#0f1d40] hover:bg-[#1e293b]"
-                            }`}
-                          >
-                            {loadingKey === recKey ? (
-                              <Loader2 className="size-3.5 animate-spin" />
-                            ) : isManuallyRecommended ? (
-                              <>
-                                <Check className="size-3.5 shrink-0" />
-                                <span>{sm.sentRecDoneBtn}</span>
-                              </>
-                            ) : (
-                              <>
-                                <Star className="size-3.5 shrink-0 text-amber-300" />
-                                <span>{sm.recommendToBuyerStarBtn || sm.sendRecToBuyerBtn}</span>
-                              </>
-                            )}
-                          </button>
-                        )}
+                        {!isOfferSentNow &&
+                          !isUnitLockedForActions &&
+                          !isBuyerBusyInOtherDeal && (
+                            <button
+                              type="button"
+                              disabled={isPending || isManuallyRecommended}
+                              onClick={() => handleSendSingle(buyer.id)}
+                              className={`inline-flex h-8.5 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-[11px] font-extrabold whitespace-nowrap text-white transition ${
+                                isManuallyRecommended
+                                  ? "bg-emerald-600"
+                                  : "bg-[#0f1d40] hover:bg-[#1e293b]"
+                              }`}
+                            >
+                              {loadingKey === recKey ? (
+                                <Loader2 className="size-3.5 animate-spin" />
+                              ) : isManuallyRecommended ? (
+                                <>
+                                  <Check className="size-3.5 shrink-0" />
+                                  <span>{sm.sentRecDoneBtn}</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Star className="size-3.5 shrink-0 text-amber-300" />
+                                  <span>
+                                    {sm.recommendToBuyerStarBtn ||
+                                      sm.sendRecToBuyerBtn}
+                                  </span>
+                                </>
+                              )}
+                            </button>
+                          )}
 
                         {isOfferSentNow ? (
                           <>
@@ -997,7 +1119,8 @@ export function UnitSmartMatchModal({
                               </button>
                             )}
                           </>
-                        ) : !unitHasAcceptedOffer ? (
+                        ) : !isUnitLockedForActions &&
+                          !isBuyerBusyInOtherDeal ? (
                           <button
                             type="button"
                             disabled={isPending}
@@ -1041,6 +1164,8 @@ export function BuyerSmartMatchModal({
   const { t: dict, locale, dir, isRtl } = useTranslation()
   const sm = (dict.admin as Record<string, any>)?.smartMatch || {}
   const dealsDict = (dict.admin as Record<string, any>)?.dealsPage || {}
+  const oDict = ((dict.accountPages as Record<string, any>)?.offers ||
+    {}) as Record<string, string>
   const matcherDict = (dict.smartMatcher as Record<string, any>) || {}
   const buyerDict = (dict.accountComponents as Record<string, any>)?.buyer || {}
   const leadsPrompts = dict.admin?.leads || {}
@@ -1071,6 +1196,33 @@ export function BuyerSmartMatchModal({
   const matchPrefix = sm.matchScorePrefix || buyerDict.matchScorePrefix || ""
   const leadPhoneDigits = String(lead?.phone || "").replace(/\D/g, "")
 
+  const unitStatusMap = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const u of units || []) {
+      map.set(String(u.id), String(u.status || "active").trim().toLowerCase())
+    }
+    return map
+  }, [units])
+
+  const leadActiveClosingDeal = useMemo(() => {
+    if (!lead) return null
+    return (
+      (offers || []).find((o) => {
+        if (cancelledOfferIds[String(o.id)]) return false
+        if (resolveEffectiveOfferStatus(o) !== "accepted") return false
+        if (!isSameBuyerOffer(o, lead)) return false
+        const uSt = unitStatusMap.get(String(o.property_id))
+        return uSt !== "sold" && uSt !== "deleted_by_seller"
+      }) || null
+    )
+  }, [lead, offers, cancelledOfferIds, unitStatusMap])
+
+  const isLeadClosedOrLocked = useMemo(() => {
+    if (!lead) return false
+    const st = String(lead.status || "new").trim().toLowerCase()
+    return CLOSED_LEAD_STATUSES.has(st) || Boolean(leadActiveClosingDeal)
+  }, [lead, leadActiveClosingDeal])
+
   const allScoredUnits = useMemo(() => {
     if (!lead) return []
     return (units || [])
@@ -1093,17 +1245,21 @@ export function BuyerSmartMatchModal({
         return true
       })
       .map((unit) => {
-        const existingOffer = offers.find(
+        const unitOffers = (offers || []).filter(
           (o) =>
             String(o.property_id) === String(unit.id) &&
-            !cancelledOfferIds[String(o.id)] &&
-            isSameBuyerOffer(o, lead)
+            !cancelledOfferIds[String(o.id)]
         )
-        const unitLockedBySomeone = offers.some(
-          (o) =>
-            String(o.property_id) === String(unit.id) &&
-            !cancelledOfferIds[String(o.id)] &&
-            resolveEffectiveOfferStatus(o) === "accepted"
+        const existingOffer = unitOffers.find((o) => isSameBuyerOffer(o, lead))
+        const unitLockedBySomeone = unitOffers.some(
+          (o) => resolveEffectiveOfferStatus(o) === "accepted"
+        )
+        const activeNegotiations = unitOffers.filter((o) =>
+          isNegotiatingStatus(resolveEffectiveOfferStatus(o))
+        )
+        const highestNegotiationCash = activeNegotiations.reduce(
+          (max, o) => Math.max(max, Number(o.offered_cash || 0)),
+          0
         )
         return {
           unit,
@@ -1111,6 +1267,8 @@ export function BuyerSmartMatchModal({
           existingOffer,
           effectiveStatus: resolveEffectiveOfferStatus(existingOffer),
           unitLockedBySomeone,
+          activeNegotiationsCount: activeNegotiations.length,
+          highestNegotiationCash,
         }
       })
       .filter((item) => {
@@ -1149,16 +1307,20 @@ export function BuyerSmartMatchModal({
 
   if (!lead) return null
 
-  const manualUnits = matchedUnitsList.filter(
-    (item) =>
-      !item.existingOffer && !doneKeys[`rec_${item.unit.id}_${lead.id}`]
-  )
+  const manualUnits = isLeadClosedOrLocked
+    ? []
+    : matchedUnitsList.filter(
+        (item) =>
+          !item.existingOffer &&
+          item.match.score < AUTO_PUBLISH_THRESHOLD &&
+          !doneKeys[`rec_${item.unit.id}_${lead.id}`]
+      )
 
   const bulkKey = `bulk_lead_${lead.id}`
   const isBulkDone = Boolean(doneKeys[bulkKey])
 
   function handleSendSingle(propertyId: string) {
-    if (!lead) return
+    if (!lead || isLeadClosedOrLocked) return
     const k = `rec_${propertyId}_${lead.id}`
     setLoadingKey(k)
     startTransition(async () => {
@@ -1181,18 +1343,22 @@ export function BuyerSmartMatchModal({
   }
 
   function handleSendAllManual() {
-    if (!lead) return
+    if (!lead || isLeadClosedOrLocked) return
     setLoadingKey(bulkKey)
     startTransition(async () => {
       try {
+        let sentCount = 0
         for (const item of manualUnits) {
-          await adminSendRecommendationAction({
+          const res = await adminSendRecommendationAction({
             propertyId: item.unit.id,
             leadId: lead.id,
           })
+          if (res.success && !res.alreadyExists) {
+            sentCount++
+          }
         }
         setDoneKeys((prev) => ({ ...prev, [bulkKey]: true }))
-        onNotice?.({ text: `${sm.recSentSuccess} (${manualUnits.length})` })
+        onNotice?.({ text: `${sm.recSentSuccess} (${sentCount})` })
         router.refresh()
       } finally {
         setLoadingKey(null)
@@ -1201,7 +1367,7 @@ export function BuyerSmartMatchModal({
   }
 
   function openOfferComposer(unit: MatchableUnit) {
-    if (!lead) return
+    if (!lead || isLeadClosedOrLocked) return
     const k = `off_${unit.id}_${lead.id}`
     const guardrails = getUnitPricingGuardrails(unit)
     const buyerCash = Number(lead.available_cash || lead.budget || 0)
@@ -1219,7 +1385,7 @@ export function BuyerSmartMatchModal({
   }
 
   function handleSubmitOfferOnBehalf(unit: MatchableUnit) {
-    if (!lead) return
+    if (!lead || isLeadClosedOrLocked) return
     const k = `off_${unit.id}_${lead.id}`
     const guardrails = getUnitPricingGuardrails(unit)
     let offeredCash = guardrails.requiredCash
@@ -1315,32 +1481,34 @@ export function BuyerSmartMatchModal({
               <span className="text-[#007a5a]">{lead.name}</span>
             </DialogTitle>
 
-            {modalTab === "matched" && manualUnits.length > 0 && (
-              <button
-                type="button"
-                disabled={isPending || isBulkDone}
-                onClick={handleSendAllManual}
-                className={`inline-flex h-8 w-fit items-center gap-1.5 rounded-lg px-3 text-[11px] font-bold text-white transition ${
-                  isBulkDone
-                    ? "bg-emerald-600"
-                    : "bg-[#007a5a] hover:bg-[#006248]"
-                }`}
-              >
-                {loadingKey === bulkKey ? (
-                  <>
-                    <Loader2 className="size-3.5 animate-spin" />
-                    <span>{sm.sendingNow}</span>
-                  </>
-                ) : (
-                  <>
-                    <Send className="size-3.5" />
-                    <span>
-                      {sm.sendAllRecsBtn} ({manualUnits.length})
-                    </span>
-                  </>
-                )}
-              </button>
-            )}
+            {modalTab === "matched" &&
+              !isLeadClosedOrLocked &&
+              manualUnits.length > 0 && (
+                <button
+                  type="button"
+                  disabled={isPending || isBulkDone}
+                  onClick={handleSendAllManual}
+                  className={`inline-flex h-8 w-fit items-center gap-1.5 rounded-lg px-3 text-[11px] font-bold text-white transition ${
+                    isBulkDone
+                      ? "bg-emerald-600"
+                      : "bg-[#007a5a] hover:bg-[#006248]"
+                  }`}
+                >
+                  {loadingKey === bulkKey ? (
+                    <>
+                      <Loader2 className="size-3.5 animate-spin" />
+                      <span>{sm.sendingNow}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Send className="size-3.5" />
+                      <span>
+                        {sm.sendAllRecsBtn} ({manualUnits.length})
+                      </span>
+                    </>
+                  )}
+                </button>
+              )}
           </div>
           <DialogDescription className="mt-1 text-start text-xs text-slate-500">
             {tLeads.cashLabel}{" "}
@@ -1353,7 +1521,29 @@ export function BuyerSmartMatchModal({
           </DialogDescription>
         </DialogHeader>
 
-        {/* تبويبي: الوحدات المطابقة + كل وحدات الموقع للحجز الهاتفي */}
+        {isLeadClosedOrLocked && (
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-extrabold text-amber-950">
+            <div className="flex items-start gap-2">
+              <Lock className="mt-0.5 size-4 shrink-0 text-amber-700" />
+              <span>
+                {leadActiveClosingDeal
+                  ? oDict.errBuyerDoubleAcceptance
+                  : oDict.errClosedLeadAction || oDict.errUnitAlreadyLocked}
+              </span>
+            </div>
+            {leadActiveClosingDeal?.id && (
+              <Link
+                href={`/admin/deals?offerId=${leadActiveClosingDeal.id}`}
+                onClick={onClose}
+                className="inline-flex h-7.5 items-center gap-1 rounded-lg bg-[#007a5a] px-3 text-[11px] font-extrabold text-white hover:bg-[#006248]"
+              >
+                <Handshake className="size-3.5" />
+                <span>{sm.openAcceptedDealBtn || sm.openInDealsBtn}</span>
+              </Link>
+            )}
+          </div>
+        )}
+
         <div className="mt-2.5 grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1">
           <button
             type="button"
@@ -1397,10 +1587,12 @@ export function BuyerSmartMatchModal({
           </div>
         )}
 
-        <div className="mt-2.5 flex items-start gap-2 rounded-xl border border-blue-100 bg-blue-50/70 px-3 py-2.5 text-[11.5px] font-semibold leading-relaxed text-blue-950">
-          <Info className="mt-0.5 size-4 shrink-0 text-[#2563eb]" />
-          <span>{sm.buyerModalHelperBanner}</span>
-        </div>
+        {!isLeadClosedOrLocked && (
+          <div className="mt-2.5 flex items-start gap-2 rounded-xl border border-blue-100 bg-blue-50/70 px-3 py-2.5 text-[11.5px] font-semibold leading-relaxed text-blue-950">
+            <Info className="mt-0.5 size-4 shrink-0 text-[#2563eb]" />
+            <span>{sm.buyerModalHelperBanner}</span>
+          </div>
+        )}
 
         <div className="mt-3 space-y-3">
           {displayedList.length === 0 ? (
@@ -1409,7 +1601,14 @@ export function BuyerSmartMatchModal({
             </p>
           ) : (
             displayedList.map(
-              ({ unit, match, existingOffer, effectiveStatus }) => {
+              ({
+                unit,
+                match,
+                existingOffer,
+                effectiveStatus,
+                activeNegotiationsCount,
+                highestNegotiationCash,
+              }) => {
                 const uCash = Number(unit.paid_amount || 0).toLocaleString(
                   "en-US"
                 )
@@ -1419,7 +1618,7 @@ export function BuyerSmartMatchModal({
                 const offKey = `off_${unit.id}_${lead.id}`
                 const isManuallyRecommended =
                   Boolean(doneKeys[recKey]) ||
-                  isBulkDone ||
+                  (isBulkDone && match.score < AUTO_PUBLISH_THRESHOLD) ||
                   (Boolean(existingOffer) && effectiveStatus === "recommended")
                 const hasRealOffer =
                   Boolean(existingOffer) &&
@@ -1443,7 +1642,7 @@ export function BuyerSmartMatchModal({
                 const unitPublicUrl =
                   typeof window !== "undefined"
                     ? `${window.location.origin}/opportunities/${unit.id}`
-                    : `https://aqarexit.com/opportunities/${unit.id}`
+                    : `${SITE_FALLBACK_ORIGIN}/opportunities/${unit.id}`
                 const buyerUnitWaMsg = `${leadsPrompts.waUnitLeadPrefix} ${lead.name || ""}${commaSep}${leadsPrompts.waUnitLeadMiddle} (${unit.project_name || ""} - ${localizedArea} - ${uOfficialCode}) — ${tLeads.cashLabel} ${leadCur}${uCash}\n${unitPublicUrl}`
 
                 return (
@@ -1477,6 +1676,20 @@ export function BuyerSmartMatchModal({
                       >
                         🎯 {matchPrefix} {match.score}%
                       </span>
+
+                      {activeNegotiationsCount > 0 && (
+                        <span className="inline-flex items-center gap-1 rounded-md border border-purple-200 bg-purple-50 px-2 py-0.5 text-[10.5px] font-extrabold text-purple-900">
+                          <Flame className="size-3 shrink-0 text-purple-600" />
+                          <span>
+                            {getNegotiationBadgeText(
+                              locale,
+                              activeNegotiationsCount,
+                              highestNegotiationCash,
+                              leadCur
+                            )}
+                          </span>
+                        </span>
+                      )}
 
                       {isOfferSentNow ? (
                         <span className="inline-flex items-center gap-1 rounded-md bg-purple-100 px-2.5 py-0.5 text-[10.5px] font-extrabold text-purple-800">
@@ -1601,8 +1814,7 @@ export function BuyerSmartMatchModal({
                       </div>
                     ) : (
                       <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5">
-                        {/* 1. ترشيح للعميل (يثبت في قسم ترشيحات المستشار بحسابه) */}
-                        {!isOfferSentNow && (
+                        {!isOfferSentNow && !isLeadClosedOrLocked && (
                           <button
                             type="button"
                             disabled={isPending || isManuallyRecommended}
@@ -1632,7 +1844,6 @@ export function BuyerSmartMatchModal({
                           </button>
                         )}
 
-                        {/* 2. إرسال رابط الوحدة واتساب للمشتري */}
                         {lead.phone && (
                           <a
                             data-admin-client-wa="true"
@@ -1642,11 +1853,12 @@ export function BuyerSmartMatchModal({
                             className="inline-flex h-8.5 items-center justify-center gap-1.5 rounded-xl bg-[#25D366] px-3 text-[11px] font-extrabold whitespace-nowrap text-white hover:bg-[#1ebe5d]"
                           >
                             <MessageCircle className="size-3.5 shrink-0" />
-                            <span>{sm.sendUnitWaBtn || leadsPrompts.whatsappBtn}</span>
+                            <span>
+                              {sm.sendUnitWaBtn || leadsPrompts.whatsappBtn}
+                            </span>
                           </a>
                         )}
 
-                        {/* 3. تسجيل عرض أو متابعة العرض المرسل */}
                         {isOfferSentNow ? (
                           <>
                             {resolvedOfferId && (
@@ -1683,7 +1895,7 @@ export function BuyerSmartMatchModal({
                               </button>
                             )}
                           </>
-                        ) : (
+                        ) : !isLeadClosedOrLocked ? (
                           <button
                             type="button"
                             disabled={isPending}
@@ -1693,7 +1905,7 @@ export function BuyerSmartMatchModal({
                             <Wallet className="size-3.5 shrink-0" />
                             <span>{sm.createOfficialOfferBtn}</span>
                           </button>
-                        )}
+                        ) : null}
 
                         <Link
                           href={`/opportunities/${unit.id}`}

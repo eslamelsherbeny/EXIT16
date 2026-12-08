@@ -12,9 +12,12 @@ import {
   sendSystemEmail,
 } from "@/lib/auth/admin-auth"
 import {
-  purgeBuyerOtherOffersOnSale,
-  unfreezeBuyerPausedOffers,
+  closeOtherOffersOnUnitSold,
+  getActiveClosingDealSets,
+  getUnitActiveClosingDeal,
+  notifyEligibleWaitlistOnReopen,
 } from "@/lib/offers/lifecycle"
+import { evaluateGeorgiaAreaProximity } from "@/lib/properties/matcher"
 import {
   getUnifiedUnitCode,
   getUnitImagesCount,
@@ -60,7 +63,6 @@ const MAX_DOC_UPLOAD_BYTES = 10 * 1024 * 1024 // 10 MB
 const SAFE_PRIVATE_DOC_PATH_REGEX =
   /^documents\/[a-zA-Z0-9_-]{4,64}\/[a-zA-Z0-9._-]{4,120}$/
 
-const REOPENED_PROMPT_TAG = "__REOPENED_PROMPT__"
 export const PENDING_ADMIN_TAG = "__PENDING_ADMIN_VERIFICATION__"
 
 export type AdminUpdatePropertyPayload = {
@@ -247,29 +249,15 @@ export async function updatePropertyStatusService(
       }
     }
 
-    if (
-      [
-        "pending",
-        "under_review",
-        "rejected",
-        "paused_by_seller",
-        "paused_by_admin",
-        "deleted_by_seller",
-      ].includes(cleanStatus)
-    ) {
-      const { data: activeDeal } = await supabase
-        .from("property_offers")
-        .select("id")
-        .eq("property_id", propertyId)
-        .eq("status", "accepted")
-        .limit(1)
-        .maybeSingle()
-
-      if (activeDeal) {
-        return {
-          success: false,
-          error: msg.unitHasActiveDealBlocked,
-        }
+    // حماية الصفقة القائمة: أي وحدة عليها عرض accepted غير مباع تُدار حصراً من قسم الصفقات
+    const activeDeal = await getUnitActiveClosingDeal(
+      supabase,
+      String(propertyId)
+    )
+    if (activeDeal && cleanStatus !== currentUnitStatus) {
+      return {
+        success: false,
+        error: msg.unitHasActiveDealBlocked,
       }
     }
 
@@ -363,158 +351,96 @@ export async function updatePropertyStatusService(
         cleanStatus === "paused_by_admin" ||
         cleanStatus === "deleted_by_seller"
       ) {
-        await supabase
+        const { data: unitOffers } = await supabase
           .from("property_offers")
-          .update({
-            status: "rejected",
-            updated_at: new Date().toISOString(),
-          })
+          .select("id, buyer_user_id, status, initiated_by, diff_reasons")
           .eq("property_id", propertyId)
-          .neq("status", "recommended")
-      } else if (cleanStatus === "active") {
-        const { data: prevAccepted } = await supabase
-          .from("property_offers")
-          .select("id, buyer_user_id, lead_id")
-          .eq("property_id", propertyId)
-          .eq("status", "accepted")
-          .limit(1)
-          .maybeSingle()
+          .in("status", [
+            "pending_admin",
+            "pending_seller",
+            "counter_offered",
+            "unit_locked",
+            "recommended",
+          ])
 
-        await supabase
-          .from("property_offers")
-          .update({
-            status: "rejected",
-            updated_at: new Date().toISOString(),
-          })
-          .eq("property_id", propertyId)
-          .eq("status", "accepted")
-
-        if (prevAccepted) {
-          await unfreezeBuyerPausedOffers(supabase, prevAccepted)
-        }
-
-        const { data: waitlistOffers } = await supabase
-          .from("property_offers")
-          .select("id, buyer_user_id, diff_reasons")
-          .eq("property_id", propertyId)
-          .eq("status", "unit_locked")
-
-        if (waitlistOffers && waitlistOffers.length > 0) {
-          for (const wOffer of waitlistOffers) {
-            const wDiffs = Array.isArray(wOffer.diff_reasons)
-              ? wOffer.diff_reasons
-              : []
-            const nextDiffs = Array.from(
-              new Set([...wDiffs, REOPENED_PROMPT_TAG])
-            )
-            await supabase
-              .from("property_offers")
-              .update({
-                diff_reasons: nextDiffs,
-                updated_at: new Date().toISOString(),
-              })
-              .eq("id", wOffer.id)
-
-            if (wOffer.buyer_user_id) {
-              try {
-                const wLocale = await resolveUserPreferredLocale(supabase, {
-                  userId: wOffer.buyer_user_id,
-                  fallbackLocale: DEFAULT_FALLBACK_LOCALE,
-                })
-                const wI18n = getAdminI18nForLocale(wLocale)
-                const wProject =
-                  prop?.project_name || wI18n.msg.defaultProjectWord
-
-                await supabase.from("notifications").insert({
-                  user_id: wOffer.buyer_user_id,
-                  role: "client",
-                  title: `🔥 ${wI18n.oDict.reopenedUnitBuyerNotifTitle || wI18n.msg.notifActiveTitle} (${wProject})`,
-                  message:
-                    wI18n.oDict.reopenedUnitBuyerNotifMsg ||
-                    wI18n.msg.notifActiveMsg,
-                  type: "status_update",
-                  link: "/account/offers?role=buyer",
-                  is_read: false,
-                })
-              } catch {}
-            }
+        const pureRecIds: string[] = []
+        const realOfferRows: any[] = []
+        for (const o of unitOffers || []) {
+          const diffs = Array.isArray(o.diff_reasons) ? o.diff_reasons : []
+          const isCompatPendingAdmin =
+            o.status === "recommended" &&
+            (o.initiated_by === "buyer" || diffs.includes(PENDING_ADMIN_TAG))
+          if (o.status === "recommended" && !isCompatPendingAdmin) {
+            pureRecIds.push(String(o.id))
+          } else {
+            realOfferRows.push(o)
           }
         }
-      } else if (cleanStatus === "sold") {
-        const { data: winningOffer } = await supabase
-          .from("property_offers")
-          .select("id, buyer_user_id, lead_id")
-          .eq("property_id", propertyId)
-          .eq("status", "accepted")
-          .limit(1)
-          .maybeSingle()
 
-        if (winningOffer) {
-          if (winningOffer.lead_id) {
-            await supabase
-              .from("buy_requests")
-              .update({ status: "closed" })
-              .eq("id", winningOffer.lead_id)
-          } else if (winningOffer.buyer_user_id) {
-            await supabase
-              .from("buy_requests")
-              .update({ status: "closed" })
-              .eq("user_id", winningOffer.buyer_user_id)
-              .neq("status", "closed")
-          }
-          await purgeBuyerOtherOffersOnSale(supabase, winningOffer)
+        if (pureRecIds.length > 0) {
+          await supabase.from("property_offers").delete().in("id", pureRecIds)
         }
 
-        await supabase
-          .from("property_offers")
-          .update({
-            status: "unit_locked",
-            updated_at: new Date().toISOString(),
-          })
-          .eq("property_id", propertyId)
-          .in("status", ["pending_admin", "pending_seller", "counter_offered"])
-
-        const { data: nonAcceptedBuyers } = await supabase
-          .from("property_offers")
-          .select("buyer_user_id")
-          .eq("property_id", propertyId)
-          .neq("status", "accepted")
+        const nowIso = new Date().toISOString()
+        for (const o of realOfferRows) {
+          const cleanedDiffs = (
+            Array.isArray(o.diff_reasons) ? o.diff_reasons : []
+          ).filter((d: string) => d !== PENDING_ADMIN_TAG)
+          await supabase
+            .from("property_offers")
+            .update({
+              status: "rejected",
+              diff_reasons: cleanedDiffs,
+              updated_at: nowIso,
+            })
+            .eq("id", o.id)
+        }
 
         const buyerIds = Array.from(
           new Set(
-            (nonAcceptedBuyers || [])
+            realOfferRows
               .map((o: any) => o.buyer_user_id)
               .filter(Boolean)
           )
         ) as string[]
 
         if (buyerIds.length > 0) {
-          try {
-            const notifsPayload = await Promise.all(
-              buyerIds.map(async (bId) => {
-                const bLocale = await resolveUserPreferredLocale(supabase, {
-                  userId: bId,
-                  fallbackLocale: DEFAULT_FALLBACK_LOCALE,
-                })
-                const bI18n = getAdminI18nForLocale(bLocale)
-                const bProject =
-                  prop?.project_name || bI18n.msg.defaultProjectWord
-                return {
-                  user_id: bId,
-                  role: "client",
-                  title: `ℹ️ ${bI18n.oDict.unitSoldToOtherNotifTitle || bI18n.msg.notifSoldTitle} (${bProject})`,
-                  message:
-                    bI18n.oDict.unitSoldToOtherNotifMsg ||
-                    bI18n.msg.notifSoldMsg,
-                  type: "status_update",
-                  link: "/account/offers?role=buyer",
-                  is_read: false,
-                }
+          const notifsPayload = await Promise.all(
+            buyerIds.map(async (bId) => {
+              const bLocale = await resolveUserPreferredLocale(supabase, {
+                userId: bId,
+                fallbackLocale: DEFAULT_FALLBACK_LOCALE,
               })
-            )
-            await supabase.from("notifications").insert(notifsPayload)
-          } catch {}
+              const bI18n = getAdminI18nForLocale(bLocale)
+              const bProject =
+                prop?.project_name || bI18n.msg.defaultProjectWord
+              return {
+                user_id: bId,
+                role: "client",
+                title: `ℹ️ ${bI18n.oDict.unitWithdrawnBuyerNotifTitle || bI18n.msg.notifPausedAdminTitle} (${bProject})`,
+                message:
+                  bI18n.oDict.unitWithdrawnBuyerNotifMsg ||
+                  bI18n.msg.notifPausedAdminMsg,
+                type: "status_update",
+                link: "/account/offers?role=buyer",
+                is_read: false,
+              }
+            })
+          )
+          await supabase.from("notifications").insert(notifsPayload)
         }
+      } else if (cleanStatus === "active") {
+        await notifyEligibleWaitlistOnReopen(supabase, {
+          unitId: String(propertyId),
+          projectTitle: projectLabelForSeller,
+          sendEmails: false,
+        })
+      } else if (cleanStatus === "sold") {
+        await closeOtherOffersOnUnitSold(supabase, {
+          unitId: String(propertyId),
+          winningOfferId: null,
+          projectTitle: projectLabelForSeller,
+        })
       }
     } catch {}
 
@@ -594,17 +520,29 @@ export async function updatePropertyStatusService(
         const unitCash = Number(prop.paid_amount || 0)
         const unitArea = String(resolvedArea).trim()
 
-        const { data: buyers } = await supabase
-          .from("buy_requests")
-          .select("user_id, available_cash, budget, preferred_areas, status")
-          .not("user_id", "is", null)
+        const [{ data: buyers }, dealSets] = await Promise.all([
+          supabase
+            .from("buy_requests")
+            .select(
+              "id, user_id, available_cash, budget, preferred_areas, status"
+            )
+            .not("user_id", "is", null),
+          getActiveClosingDealSets(supabase),
+        ])
 
         const matchedBuyerIds = new Set<string>()
 
         ;(buyers || []).forEach((b: any) => {
           const bStatus = String(b.status || "new").trim().toLowerCase()
           if (bStatus === "closed" || bStatus === "archived") return
-          if (!b.user_id || b.user_id === prop.user_id) return
+          if (!b.user_id || String(b.user_id) === String(prop.user_id)) return
+          if (
+            dealSets.activeDealBuyerUserIds.has(String(b.user_id)) ||
+            dealSets.activeDealLeadIds.has(String(b.id))
+          ) {
+            return
+          }
+
           const buyerMaxCash = Number(b.available_cash || b.budget || 0)
           const areas: string[] = Array.isArray(b.preferred_areas)
             ? b.preferred_areas
@@ -614,13 +552,16 @@ export async function updatePropertyStatusService(
             buyerMaxCash === 0 ||
             unitCash === 0 ||
             unitCash <= buyerMaxCash * 1.25
+          const areaEval = evaluateGeorgiaAreaProximity(unitArea, areas)
           const areaMatches =
             areas.length === 0 ||
             !unitArea ||
-            areas.some((a) => unitArea.includes(a) || a.includes(unitArea))
+            areaEval.relation === "exact" ||
+            areaEval.relation === "nearby" ||
+            areaEval.relation === "same_city"
 
           if (cashMatches && areaMatches) {
-            matchedBuyerIds.add(b.user_id)
+            matchedBuyerIds.add(String(b.user_id))
           }
         })
 
@@ -1250,11 +1191,47 @@ export async function deletePropertyService(propertyId: string) {
       return { success: false, error: msg.deletePropertyFailed }
     }
 
+    const { data: prop } = await supabase
+      .from("sell_requests")
+      .select("id, status")
+      .eq("id", propertyId)
+      .maybeSingle()
+
+    if (!prop) {
+      return { success: true }
+    }
+
+    const st = String(prop.status || "").trim().toLowerCase()
+    if (st === "sold") {
+      return { success: false, error: msg.unitSoldLocked }
+    }
+
+    const activeDeal = await getUnitActiveClosingDeal(
+      supabase,
+      String(propertyId)
+    )
+    if (st === "transferring" || Boolean(activeDeal)) {
+      return { success: false, error: msg.unitHasActiveDealBlocked }
+    }
+
     try {
-      await supabase
+      const { data: linkedOffers } = await supabase
         .from("property_offers")
-        .delete()
+        .select("id")
         .eq("property_id", propertyId)
+
+      const offerIds = (linkedOffers || []).map((o: any) => String(o.id))
+      if (offerIds.length > 0) {
+        await supabase.from("property_offers").delete().in("id", offerIds)
+        for (const oId of offerIds) {
+          try {
+            await supabase
+              .from("notifications")
+              .delete()
+              .ilike("link", `%offerId=${oId}%`)
+          } catch {}
+        }
+      }
     } catch {}
 
     const { error } = await supabase

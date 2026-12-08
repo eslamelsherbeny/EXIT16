@@ -23,6 +23,7 @@ import {
   OpportunitiesPagination,
 } from '@/components/features/opportunities/opportunities-page-parts'
 import { getLocalizedGeorgiaAreaName } from '@/components/shared/georgia-areas'
+import { evaluateGeorgiaAreaProximity } from '@/lib/properties/matcher'
 import { useTranslation, type LocaleCode } from '@/lib/i18n/provider'
 
 // الصفحة الأولى 8 وحدات + كارت الإعلان = 9 كروت (3 صفوف متوازنة)، وباقي الصفحات 9 وحدات
@@ -38,7 +39,7 @@ export default function OpportunitiesPage() {
   const t = dict.opportunitiesPage
   const uT = t.ui
 
-  // نسبة العمولة الافتراضية موحّدة (1.25%) مع دعم القيمة 0% بشكل صحيح
+  // نسبة العمولة الافتراضية موحّدة (3%) مع دعم القيمة 0% بشكل صحيح
   const rawCommVal = siteSettings?.buyerCommission
   const parsedCommPct = Number(rawCommVal)
   const commissionRate =
@@ -48,7 +49,7 @@ export default function OpportunitiesPage() {
     Number.isFinite(parsedCommPct) &&
     parsedCommPct >= 0
       ? parsedCommPct / 100
-      : 0.0125
+      : 0.03
 
   const localizedTypes = useMemo(
     () => getLocalizedUnitTypes(dict, activeLocale),
@@ -143,7 +144,6 @@ export default function OpportunitiesPage() {
 
       if (pageParam && pageParam > 0) setCurrentPage(pageParam)
       if (labelParam) {
-        // منع استغلال معامل label لحقن نصوص مضللة أو روابط في عنوان الصفحة (Content Spoofing)
         const cleanLabel = labelParam
           .replace(/https?:\/\/\S+/gi, '')
           .replace(/[<>]/g, '')
@@ -440,7 +440,6 @@ export default function OpportunitiesPage() {
     }
   }
 
-  // عدّ الفلاتر النشطة بدون تكرار (السعر الأقصى والغرف بيتعدّوا مرة واحدة فقط)
   const activeFilterCount = useMemo(() => {
     let count = 0
     if (negotiable) count++
@@ -505,13 +504,18 @@ export default function OpportunitiesPage() {
       if (search.trim() && !haystack.includes(search.trim().toLowerCase())) {
         return false
       }
-      if (
-        areaQuery.trim() &&
-        !`${item.area} ${item.rawArea} ${item.developer} ${item.project}`
-          .toLowerCase()
-          .includes(areaQuery.trim().toLowerCase())
-      ) {
-        return false
+      if (areaQuery.trim()) {
+        const cleanAreaQ = areaQuery.trim()
+        const textMatched =
+          `${item.area} ${item.rawArea} ${item.developer} ${item.project}`
+            .toLowerCase()
+            .includes(cleanAreaQ.toLowerCase())
+        const geoMatched =
+          evaluateGeorgiaAreaProximity(item.rawArea, [cleanAreaQ]).relation ===
+          'exact'
+        if (!textMatched && !geoMatched) {
+          return false
+        }
       }
       if (negotiable && !item.negotiable) return false
 

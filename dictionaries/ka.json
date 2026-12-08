@@ -2074,7 +2074,7 @@
     },
     "successScreen": {
       "title": "თქვენი მოთხოვნა და ჭკვიანი რადარი გააქტიურდა ✓",
-      "subtitle": "თქვენს ბიუჯეტზე მორგებული ობიექტების სწრაფი შერჩევისთვის დაადასტურეთ მოთხოვნა WhatsApp-ით:",
+      "subtitle": "თქვენი ჭკვიანი რადარი გააქტიურდა შესაბამისი ობიექტების მოსაძებნად. შეამოწმეთ ელ-ფოსტა ანგარიშის დასადასტურებლად ან გადადით თქვენს კაბინეტში.",
       "confirmWaBtn": "მოთხოვნის დადასტურება WhatsApp-ით",
       "goToAccountBtn": "ანგარიშზე გადასვლა და შეთავაზებების ნახვა",
       "waMsgPrefix": "გამარჯობა DualDealz, ვადასტურებ შესყიდვის მოთხოვნას",
@@ -2813,7 +2813,7 @@
       "namePlaceholder": "შეიყვანეთ თქვენი სახელი",
       "phoneLabel": "ტელეფონი / WhatsApp",
       "phonePlaceholder": "5xx xx xx xx",
-      "emailLabel": "ელ-ფოსტა (არასავალდებულო)",
+      "emailLabel": "ელ-ფოსტა",
       "subjectLabel": "თემა",
       "subjects": [
         "ზოგადი შეკითხვა",
@@ -2841,7 +2841,9 @@
       "howItWorksLinkLabel": "როგორ ვმუშაობთ",
       "sentSuccessTitle": "შეტყობინება წარმატებით მიღებულია",
       "sendAnotherBtn": "სხვა შეტყობინების გაგზავნა",
-      "browseOppsBtn": "ობიექტების ნახვა"
+      "browseOppsBtn": "ობიექტების ნახვა",
+      "contactMethodGroupTitle": "როგორ დაგიკავშირდეთ? (მინიმუმ ერთი)",
+      "contactMethodRequiredError": "გთხოვთ მიუთითოთ ტელეფონის ნომერი ან ელ-ფოსტა, რომ შევძლოთ პასუხის გაცემა."
     },
     "privacy": {
       "backHome": "მთავარი",
@@ -3694,7 +3696,8 @@
       "reviewPaidAmountLabel": "გადახდილი თანხა",
       "reviewMonthsPaidLabel": "გადახდის ვადა",
       "reviewMonthsUnit": "თვე",
-      "reviewSuccessMsg": "კონტრაქტის შემოწმების მოთხოვნა მიღებულია. ჩვენი გუნდი მალე დაგიკავშირდებათ."
+      "reviewSuccessMsg": "კონტრაქტის შემოწმების მოთხოვნა მიღებულია. ჩვენი გუნდი მალე დაგიკავშირდებათ.",
+      "contactMethodRequired": "გთხოვთ მიუთითოთ ტელეფონის ნომერი ან ელ-ფოსტა, რომ შევძლოთ პასუხის გაცემა."
     },
     "storage": {
       "invalidFileSize": "ფაილის ზომა უნდა იყოს 1 ბაიტიდან 10 მბ-მდე.",
@@ -3792,8 +3795,8 @@
       "tabRejectedClosed": "უარყოფილი / გაუქმებული",
       "tabDealsClosing": "გადაფორმების ეტაპზე",
       "tabDealsSold": "დასრულებული გაყიდვები",
-      "sourceSalesPhoneBadge": "📞 გაყიდვების გუნდი",
-      "sourceWebsiteBadge": "🌐 საიტიდან",
+      "sourceSalesPhoneBadge": "📞 გაყიდვების გუნდის მიერ",
+      "sourceWebsiteBadge": "👤 მყიდველისგან (საიტი)",
       "recordPhoneOfferBtn": "+ სატელეფონო შეთავაზება",
       "openDealFileBtn": "გარიგების ფაილი",
       "expectedCommissionsLabel": "მოსალოდნელი საკომისიო",
@@ -3954,7 +3957,7 @@
       "dealsReadyToCloseNote": "გარიგება მზადაა დასახურად",
       "pendingOffersAlertPrefix": "თქვენ გაქვთ",
       "pendingOffersAlertSuffix": "ახალი შეთავაზება, რომელიც ელოდება თქვენს დადასტურებას",
-      "pendingOffersAlertSub": "დააწკაპუნეთ აქ გარიგებების ოთახის გასახსნელად",
+      "pendingOffersAlertSub": "დააწკაპუნეთ აქ ახალი შეთავაზებების შესამოწმებლად გამყიდველთან გაგზავნამდე",
       "openDealsRoomBtn": "გარიგებების გახსნა",
       "manageAndCloseDealsBtn": "გარიგებების მართვა",
       "openInDealsRoomBtn": "გახსნა გარიგებებში",
@@ -4121,7 +4124,7 @@
       "generalTab": "ზოგადი ძიება",
       "emptyText": "მოთხოვნები ვერ მოიძებნა.",
       "verifyBuyerBtn": "მყიდველის ნომრის დადასტურება ✓",
-      "buyerVerifiedSuccess": "მყიდველის საკონტაქტო მონაცემები დადასტურდა ✓",
+      "buyerVerifiedSuccess": "მყიდველის ტელეფონი დადასტურებულია ✓",
       "updatingText": "ახლდება...",
       "unitBadge": "ჯავშანი",
       "cashLabel": "ქეში:",
@@ -4630,7 +4633,7 @@
         "detailsBtn": "დეტალები",
         "cancelPromoBtn": "VIP გაუქმება",
         "promoteStarBtn": "VIP ⭐",
-        "verifySellerBtn": "გამყიდველის დადასტურება ✓",
+        "verifySellerBtn": "ტელეფონის დადასტურება ✓",
         "deleteBtn": "წაშლა",
         "closeBtn": "დახურვა",
         "confirmBtn": "დადასტურება",
@@ -4734,7 +4737,7 @@
         "purgedSuccess": "ყველა წაშლილი ობიექტი გასუფთავდა ✓",
         "statusUpdated": "ობიექტის სტატუსი განახლდა.",
         "deletedSuccess": "ობიექტი სამუდამოდ წაიშალა.",
-        "sellerVerifiedSuccess": "გამყიდველის საკონტაქტო მონაცემები დადასტურდა ✓",
+        "sellerVerifiedSuccess": "გამყიდველის ტელეფონი დადასტურებულია ✓",
         "promoActivated": "⭐ VIP სტატუსი წარმატებით ჩაირთო.",
         "promoCancelled": "VIP სტატუსი გაუქმდა."
       },
@@ -4840,10 +4843,10 @@
     "contactVerification": {
       "waLinkVerifiedBanner": "კლიენტის ტელეფონის ნომერი დადასტურდა WhatsApp ბმულით ✓",
       "emailVerifiedTitle": "ელ-ფოსტა დადასტურებულია",
-      "phoneVerifiedTitle": "ტელეფონის ნომერი დადასტურებულია WhatsApp-ით",
+      "phoneVerifiedTitle": "ტელეფონის ნომერი დადასტურებულია გუნდის მიერ",
       "verifiedBadge": "დადასტურებული ✓",
       "unverifiedBadge": "არაა დადასტურებული",
-      "clickToVerifyTitle": "დააჭირეთ ხელით დასადასტურებლად",
+      "clickToVerifyTitle": "დააჭირეთ ტელეფონის ხელით დასადასტურებლად",
       "verifyNowBtn": "დადასტურება",
       "closeBtn": "✕"
     },
@@ -4924,7 +4927,24 @@
       "wholeCitySuffix": "მთლიანად",
       "citiesGroupLabel": "ძირითადი ქალაქები",
       "districtsGroupLabel": "უბნები და ზონები",
-      "ariaLabel": "ფილტრი ქალაქის ან უბნის მიხედვით"
+      "ariaLabel": "ფილტრი ქალაქის ან უბნის მიხედვით",
+      "allCitiesOption": "ყველა ქალაქი",
+      "cities": {
+        "tbilisi": "თბილისი",
+        "batumi": "ბათუმი",
+        "kutaisi": "ქუთაისი",
+        "rustavi": "რუსთავი",
+        "gudauri": "გუდაური",
+        "bakuriani": "ბაკურიანი",
+        "borjomi": "ბორჯომი",
+        "kobuleti": "ქობულეთი",
+        "telavi": "თელავი",
+        "mtskheta": "მცხეთა",
+        "gori": "გორი",
+        "poti": "ფოთი",
+        "zugdidi": "ზუგდიდი",
+        "sighnaghi": "სიღნაღი"
+      }
     },
     "promotionsManager": {
       "eyebrow": "VIP რეკლამები და გადახდები",

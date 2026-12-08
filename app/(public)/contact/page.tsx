@@ -185,13 +185,20 @@ export default function ContactPage() {
     e.preventDefault()
     setErrorMsg(null)
 
+    if (!phone.trim() && !email.trim()) {
+      setErrorMsg(t.contactMethodRequiredError)
+      return
+    }
+
     const formData = new FormData(e.currentTarget)
     const token =
       turnstileToken ||
       String(formData.get('cf_turnstile_response') || '').trim()
 
     if (HAS_TURNSTILE && !token) {
-      setErrorMsg(authCommonT.turnstileWaitMessage || authCommonT.turnstileText || '')
+      setErrorMsg(
+        authCommonT.turnstileWaitMessage || authCommonT.turnstileText || ''
+      )
       return
     }
 
@@ -232,10 +239,7 @@ export default function ContactPage() {
   }
 
   return (
-    <div
-      dir={dir}
-      className="min-h-screen bg-[#f6f8fc] text-[#0f1d40]"
-    >
+    <div dir={dir} className="min-h-screen bg-[#f6f8fc] text-[#0f1d40]">
       {/* Hero Banner */}
       <section className="relative overflow-hidden bg-gradient-to-br from-[#112447] via-[#172554] to-[#0f1d40] text-white">
         <div
@@ -295,7 +299,6 @@ export default function ContactPage() {
               </h2>
 
               <div className="mt-5 flex flex-col gap-3.5">
-                {/* Featured WhatsApp Channel */}
                 <a
                   href={whatsappHref}
                   target="_blank"
@@ -434,7 +437,10 @@ export default function ContactPage() {
                 </div>
               </div>
             ) : (
-              <form onSubmit={handleSubmit} className="mt-6 flex flex-col gap-5">
+              <form
+                onSubmit={handleSubmit}
+                className="mt-6 flex flex-col gap-5"
+              >
                 {errorMsg && (
                   <div className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700 sm:text-sm">
                     <AlertCircle className="mt-0.5 size-4 shrink-0" />
@@ -459,47 +465,6 @@ export default function ContactPage() {
                       disabled={isPending}
                       className="h-11 rounded-xl border-slate-200 bg-slate-50/40 focus:border-[#f2a516] focus:bg-white focus-visible:ring-[#f2a516]/25"
                     />
-                  </Field>
-
-                  <Field label={t.emailLabel}>
-                    <Input
-                      name="email"
-                      type="email"
-                      dir="ltr"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      className="h-11 rounded-xl border-slate-200 bg-slate-50/40 text-left focus:border-[#f2a516] focus:bg-white focus-visible:ring-[#f2a516]/25"
-                      placeholder="name@example.com"
-                      disabled={isPending}
-                    />
-                  </Field>
-                </div>
-
-                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                  <Field
-                    label={
-                      <>
-                        {t.phoneLabel} {required}
-                      </>
-                    }
-                  >
-                    <div dir="ltr" className="flex gap-2">
-                      <CountrySelector
-                        value={countryCode}
-                        onChange={setCountryCode}
-                      />
-                      <Input
-                        name="phone"
-                        required
-                        value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
-                        className="h-11 flex-1 rounded-xl border-slate-200 bg-slate-50/40 text-left focus:border-[#f2a516] focus:bg-white focus-visible:ring-[#f2a516]/25"
-                        type="tel"
-                        dir="ltr"
-                        placeholder={t.phonePlaceholder}
-                        disabled={isPending}
-                      />
-                    </div>
                   </Field>
 
                   <Field
@@ -528,6 +493,51 @@ export default function ContactPage() {
                   </Field>
                 </div>
 
+                <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 sm:p-5">
+                  <p className="text-xs font-extrabold text-slate-600">
+                    {t.contactMethodGroupTitle} {required}
+                  </p>
+
+                  <Field label={t.phoneLabel}>
+                    <div dir="ltr" className="flex gap-2">
+                      <CountrySelector
+                        value={countryCode}
+                        onChange={setCountryCode}
+                        heightClass="h-11"
+                      />
+                      <Input
+                        name="phone"
+                        value={phone}
+                        onChange={(e) => {
+                          setPhone(e.target.value)
+                          if (errorMsg) setErrorMsg(null)
+                        }}
+                        className="h-11 flex-1 rounded-xl border-slate-200 bg-white text-left focus:border-[#f2a516] focus-visible:ring-[#f2a516]/25"
+                        type="tel"
+                        dir="ltr"
+                        placeholder={t.phonePlaceholder}
+                        disabled={isPending}
+                      />
+                    </div>
+                  </Field>
+
+                  <Field label={t.emailLabel}>
+                    <Input
+                      name="email"
+                      type="email"
+                      dir="ltr"
+                      value={email}
+                      onChange={(e) => {
+                        setEmail(e.target.value)
+                        if (errorMsg) setErrorMsg(null)
+                      }}
+                      className="h-11 rounded-xl border-slate-200 bg-white text-left focus:border-[#f2a516] focus-visible:ring-[#f2a516]/25"
+                      placeholder="name@example.com"
+                      disabled={isPending}
+                    />
+                  </Field>
+                </div>
+
                 <Field
                   label={
                     <>
@@ -547,7 +557,9 @@ export default function ContactPage() {
                     className="rounded-xl border-slate-200 bg-slate-50/40 focus:border-[#f2a516] focus:bg-white focus-visible:ring-[#f2a516]/25"
                   />
                   <div className="text-end text-xs text-slate-400">
-                    {message.length} / 4000
+                    <span dir="ltr" className="inline-block tabular-nums">
+                      {message.length} / 4000
+                    </span>
                   </div>
                 </Field>
 

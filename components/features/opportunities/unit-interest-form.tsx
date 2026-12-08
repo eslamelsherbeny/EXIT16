@@ -18,7 +18,6 @@ import {
   Flame,
   Loader2,
   Mail,
-  MessageCircle,
   ShieldCheck,
   Wallet,
   X,
@@ -474,9 +473,6 @@ export function UnitInterestForm({
   const phoneMessages = (dict.common as Record<string, any>)?.phoneValidation
   const cur = '$'
   const commPct = String(siteSettings?.buyerCommission || '3')
-  const supportWhatsApp = String(
-    siteSettings?.whatsappNumber || dict.footer?.phone || '+201018595959'
-  ).replace(/\D/g, '')
 
   const allowNegotiation = Boolean(willingToDiscount)
   const sanityMinFloor = Math.round(Math.max(1, requiredCash) * 0.5)
@@ -659,15 +655,6 @@ export function UnitInterestForm({
     }
   }
 
-  const siteOrigin =
-    typeof window !== 'undefined'
-      ? window.location.origin
-      : 'https://dualdealz.com'
-
-  const whatsappConfirmMsg = submittedOfferData
-    ? `${f.waConfirmIntro} (${submittedOfferData.offerRef}) ${f.waConfirmUnitWord} (${projectName} - ${unitCode}) ${f.waConfirmAmountWord} ($${submittedOfferData.amount.toLocaleString('en-US')}).\n${f.waConfirmLinkLabel}\n${siteOrigin}/api/verify-contact?offerId=${encodeURIComponent(submittedOfferData.offerId)}`
-    : ''
-
   return (
     <section
       id="make-offer-section"
@@ -717,23 +704,18 @@ export function UnitInterestForm({
           )}
 
           <div className="mt-5 flex flex-col items-center justify-center gap-3 sm:flex-row">
-            {!submittedOfferData.isBackupWaitlist && (
-              <a
-                href={`https://wa.me/${supportWhatsApp}?text=${encodeURIComponent(whatsappConfirmMsg)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#25D366] px-6 text-xs font-extrabold text-white shadow-md transition hover:opacity-95 sm:w-auto sm:text-sm"
-              >
-                <MessageCircle className="size-4 shrink-0" />
-                <span>{f.confirmOfferWaBtn}</span>
-              </a>
-            )}
-
             <Link
               href="/account/offers?role=buyer"
-              className="inline-flex h-12 w-full items-center justify-center rounded-full border border-slate-300 bg-white px-5 text-xs font-extrabold text-[#0f1d40] transition hover:bg-slate-50 sm:w-auto"
+              className="inline-flex h-12 w-full items-center justify-center rounded-full bg-gradient-to-r from-[#f2a516] to-[#e06d10] px-6 text-xs font-extrabold text-white shadow-[0_8px_20px_rgba(242,140,22,0.3)] transition hover:brightness-105 sm:w-auto sm:text-sm"
             >
               {f.viewMyOffersBtn}
+            </Link>
+
+            <Link
+              href="/opportunities"
+              className="inline-flex h-12 w-full items-center justify-center rounded-full border border-slate-300 bg-white px-5 text-xs font-extrabold text-[#0f1d40] transition hover:bg-slate-50 sm:w-auto"
+            >
+              {dict.navbar?.opportunities}
             </Link>
           </div>
         </div>

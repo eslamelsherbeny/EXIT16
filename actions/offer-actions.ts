@@ -37,8 +37,11 @@ import {
   AUTO_PUBLISH_MATCH_THRESHOLD,
   BUYER_HIDDEN_TAG,
   BUYER_PAUSED_FOR_DEAL_TAG,
+  countBuyerRealActiveOffers,
   DEFAULT_SITE_URL,
   freezeBuyerOtherPendingOffers,
+  getBuyerActiveClosingDeal,
+  getUnitActiveClosingDeal,
   MAX_ACTIVE_BUYER_OFFERS,
   PRIORITY_RETURNED_TAG,
   REOPENED_PROMPT_TAG,
@@ -46,6 +49,7 @@ import {
   resolveSellerEmail,
   SELLER_DELAYED_UNAVAILABLE_TAG,
   sendOfferTransactionalEmail,
+  syncUnitOfferStatusAfterOfferChange,
 } from '@/lib/offers/lifecycle'
 export type { OfferRecord, OfferStatusType }
 
@@ -135,6 +139,48 @@ function getOffersI18nForLocale(targetLocale?: string | null) {
   return { oDict, aDict, dict, locale, dir }
 }
 
+async function lockOtherPendingOffersOnUnit(
+  supabase: any,
+  unitId: string,
+  acceptedOfferId: string
+) {
+  const { data: candidates } = await supabase
+    .from('property_offers')
+    .select('id, status, initiated_by, diff_reasons')
+    .eq('property_id', unitId)
+    .neq('id', acceptedOfferId)
+    .in('status', [
+      'pending_admin',
+      'pending_seller',
+      'counter_offered',
+      'recommended',
+    ])
+
+  const nowIso = new Date().toISOString()
+  for (const row of candidates || []) {
+    const diffs = Array.isArray(row.diff_reasons) ? row.diff_reasons : []
+    const isCompatPendingAdmin =
+      row.status === 'recommended' &&
+      (row.initiated_by === 'buyer' || diffs.includes(PENDING_ADMIN_TAG))
+
+    if (row.status === 'recommended' && !isCompatPendingAdmin) {
+      continue
+    }
+
+    const cleanedDiffs = diffs.filter(
+      (d: string) => d !== PENDING_ADMIN_TAG && d !== REOPENED_PROMPT_TAG
+    )
+    await supabase
+      .from('property_offers')
+      .update({
+        status: 'unit_locked',
+        diff_reasons: cleanedDiffs,
+        updated_at: nowIso,
+      })
+      .eq('id', row.id)
+  }
+}
+
 export async function getAccountOffersDataAction() {
   const { dict, locale } = await getServerI18n()
   const oDict = (dict.accountPages as Record<string, any>)?.offers || {}
@@ -186,6 +232,7 @@ export async function getAccountOffersDataAction() {
         'transferring',
         'sold',
         'paused_by_seller',
+        'paused_by_admin',
         'deleted_by_seller',
       ])
       .order('is_featured', { ascending: false })
@@ -202,14 +249,8 @@ export async function getAccountOffersDataAction() {
   const myBuys = (myBuysData || []) as MatchableBuyer[]
   const allOffers = ((offersData || []) as any[]).map(normalizeOfferRecord)
 
-  const lockedByAcceptedOfferUnitIds = new Set(
-    allOffers
-      .filter((o) => o.status === 'accepted')
-      .map((o) => String(o.property_id))
-  )
-
-  const myUnitIds = new Set(mySells.map((u) => String(u.id)))
-  const myLeadIds = new Set(myBuys.map((b) => String(b.id)))
+  const myUnitIds = new Set<string>(mySells.map((u) => String(u.id)))
+  const myLeadIds = new Set<string>(myBuys.map((b) => String(b.id)))
 
   const allKnownUnitsMap = new Map<string, MatchableUnit>()
   mySells.forEach((u) => allKnownUnitsMap.set(String(u.id), u))
@@ -217,6 +258,17 @@ export async function getAccountOffersDataAction() {
     const clean = sanitizeUnitForPublicOrBuyer(u)
     if (clean) allKnownUnitsMap.set(String(clean.id), clean)
   })
+
+  const lockedByAcceptedOfferUnitIds = new Set<string>(
+    allOffers
+      .filter((o) => {
+        if (o.status !== 'accepted') return false
+        const u = allKnownUnitsMap.get(String(o.property_id))
+        const st = String(u?.status || '').trim().toLowerCase()
+        return Boolean(u) && st !== 'sold' && st !== 'deleted_by_seller'
+      })
+      .map((o) => String(o.property_id))
+  )
 
   const sellerOffers = allOffers
     .filter((o) => {
@@ -278,10 +330,12 @@ export async function getAccountOffersDataAction() {
     .sort((a, b) => {
       const getPriority = (item: OfferRecord & { unit?: MatchableUnit }) => {
         const uStatus = String(item.unit?.status || '').toLowerCase()
+        if (uStatus === 'sold' && item.status === 'accepted') return 15
         if (
           uStatus === 'sold' ||
           uStatus === 'deleted_by_seller' ||
-          uStatus === 'paused_by_seller'
+          uStatus === 'paused_by_seller' ||
+          uStatus === 'paused_by_admin'
         ) {
           return 90
         }
@@ -297,6 +351,12 @@ export async function getAccountOffersDataAction() {
       }
       return getPriority(a) - getPriority(b)
     })
+
+  const buyerHasActiveClosingDeal = buyerOffers.some((bo) => {
+    if (bo.status !== 'accepted') return false
+    const uSt = String(bo.unit?.status || '').trim().toLowerCase()
+    return Boolean(bo.unit) && uSt !== 'sold' && uSt !== 'deleted_by_seller'
+  })
 
   const activeBuyerReq =
     myBuys.find((b) => {
@@ -327,8 +387,8 @@ export async function getAccountOffersDataAction() {
     deliveryDiff: oDict.diffDelivery,
   }
 
-  if (activeBuyerReq) {
-    const alreadyOfferedUnitIds = new Set(
+  if (activeBuyerReq && !buyerHasActiveClosingDeal) {
+    const alreadyOfferedUnitIds = new Set<string>(
       buyerOffers.map((bo) => String(bo.property_id))
     )
 
@@ -340,7 +400,7 @@ export async function getAccountOffersDataAction() {
         (String(o.lead_id || '') === String(activeBuyerReq.id) ||
           (!o.lead_id && String(o.buyer_user_id || '') === String(profile.id)))
     )
-    const adminRecMap = new Map(
+    const adminRecMap = new Map<string, string>(
       adminRecOffers.map((o) => [String(o.property_id), String(o.id)])
     )
 
@@ -533,11 +593,16 @@ export async function submitBuyerOfferAction(payload: {
     const buyerNameFinal =
       buyerUser?.name || cleanGuestName || formsDict.buyerFallback || ''
     const buyerPhoneFinal = buyerUser?.phone || cleanGuestPhone || ''
+    const buyerEmailFinal = String(buyerUser?.email || cleanGuestEmail || '')
+      .trim()
+      .toLowerCase()
+    const sellerEmailNorm = String(unit.email || '').trim().toLowerCase()
 
     if (
       (sessionId &&
         unit.user_id &&
         String(unit.user_id) === String(sessionId)) ||
+      (buyerEmailFinal && sellerEmailNorm && buyerEmailFinal === sellerEmailNorm) ||
       isSelfDealOffer(
         { buyer_user_id: sessionId, buyer_phone: buyerPhoneFinal },
         unit
@@ -554,13 +619,10 @@ export async function submitBuyerOfferAction(payload: {
       return { success: false, error: oDict.errUnitAlreadyLocked }
     }
 
-    const { data: alreadyAcceptedDeal } = await supabase
-      .from('property_offers')
-      .select('id, buyer_user_id')
-      .eq('property_id', unit.id)
-      .eq('status', 'accepted')
-      .limit(1)
-      .maybeSingle()
+    const alreadyAcceptedDeal = await getUnitActiveClosingDeal(
+      supabase,
+      String(unit.id)
+    )
 
     if (
       alreadyAcceptedDeal &&
@@ -574,19 +636,57 @@ export async function submitBuyerOfferAction(payload: {
       }
     }
 
+    // منع المشتري الذي لديه صفقة جارية حالياً على وحدة أخرى من تقديم عروض جديدة
+    if (sessionId) {
+      const buyerActiveDeal = await getBuyerActiveClosingDeal(supabase, {
+        buyerUserId: sessionId,
+        excludePropertyId: String(unit.id),
+      })
+      if (buyerActiveDeal) {
+        return {
+          success: false,
+          error: oDict.errBuyerDoubleAcceptance,
+        }
+      }
+    }
+
     const isUnitCurrentlyInClosing =
       cleanUnitStatus === 'transferring' || Boolean(alreadyAcceptedDeal)
 
+    let activeLeadForLookup: any = null
+    if (sessionId) {
+      const { data: existingLeads } = await supabase
+        .from('buy_requests')
+        .select('*')
+        .eq('user_id', sessionId)
+        .order('created_at', { ascending: false })
+        .limit(10)
+
+      activeLeadForLookup =
+        (existingLeads || []).find((l: any) => {
+          const st = String(l.status || 'new').trim().toLowerCase()
+          return !CLOSED_BUY_STATUSES.has(st) && !isLegacyPureUnitInquiry(l)
+        }) || null
+    }
+
     let existingOfferRow: any = null
     if (sessionId) {
-      const { data: existingOffer } = await supabase
+      let existingQuery = supabase
         .from('property_offers')
-        .select('id, status, diff_reasons')
+        .select('id, status, diff_reasons, initiated_by')
         .eq('property_id', unit.id)
-        .eq('buyer_user_id', sessionId)
         .order('created_at', { ascending: false })
         .limit(1)
-        .maybeSingle()
+
+      if (activeLeadForLookup?.id) {
+        existingQuery = existingQuery.or(
+          `buyer_user_id.eq.${sessionId},lead_id.eq.${activeLeadForLookup.id}`
+        )
+      } else {
+        existingQuery = existingQuery.eq('buyer_user_id', sessionId)
+      }
+
+      const { data: existingOffer } = await existingQuery.maybeSingle()
       existingOfferRow = existingOffer
         ? normalizeOfferRecord(existingOffer)
         : null
@@ -611,25 +711,34 @@ export async function submitBuyerOfferAction(payload: {
       }
     }
 
-    if (sessionId && !existingOfferRow && !isUnitCurrentlyInClosing) {
-      const { data: myRawActiveOffers } = await supabase
-        .from('property_offers')
-        .select('id, status, initiated_by, diff_reasons')
-        .eq('buyer_user_id', sessionId)
-        .in('status', [
-          'pending_admin',
-          'pending_seller',
-          'counter_offered',
-          'recommended',
-        ])
+    // الحفاظ على أولوية المشتري المسجّل مسبقاً في قائمة الانتظار دون تصفير توقيته أو تكرار الإشعار
+    if (existingOfferRow?.status === 'unit_locked' && isUnitCurrentlyInClosing) {
+      return {
+        success: true,
+        offerId: String(existingOfferRow.id),
+        offerRef: makeOfferRefCode(String(existingOfferRow.id)),
+        isBackupWaitlist: true,
+      }
+    }
 
-      const activeOfferCount = (myRawActiveOffers || [])
-        .map(normalizeOfferRecord)
-        .filter((o) =>
-          ['pending_admin', 'pending_seller', 'counter_offered'].includes(
-            o.status
-          )
-        ).length
+    // فحص حد الـ 3 عروض النشطة حتى لو كان للوحدة صف ترشيح (recommended) أو قائمة انتظار سابقة
+    const isExistingAlreadyCountedActive = Boolean(
+      existingOfferRow &&
+        ['pending_admin', 'pending_seller', 'counter_offered'].includes(
+          existingOfferRow.status
+        )
+    )
+
+    if (
+      sessionId &&
+      !isExistingAlreadyCountedActive &&
+      !isUnitCurrentlyInClosing
+    ) {
+      const activeOfferCount = await countBuyerRealActiveOffers(supabase, {
+        buyerUserId: sessionId,
+        leadId: activeLeadForLookup?.id || null,
+        excludePropertyId: String(unit.id),
+      })
 
       if (activeOfferCount >= MAX_ACTIVE_BUYER_OFFERS) {
         return {
@@ -754,22 +863,7 @@ export async function submitBuyerOfferAction(payload: {
       }
     }
 
-    let activeLead: any = null
-    if (sessionId) {
-      const { data: existingLeads } = await supabase
-        .from('buy_requests')
-        .select('*')
-        .eq('user_id', sessionId)
-        .order('created_at', { ascending: false })
-        .limit(10)
-
-      activeLead =
-        (existingLeads || []).find((l: any) => {
-          const st = String(l.status || 'new').trim().toLowerCase()
-          return !CLOSED_BUY_STATUSES.has(st) && !isLegacyPureUnitInquiry(l)
-        }) || null
-    }
-
+    let activeLead: any = activeLeadForLookup
     if (!activeLead && buyerPhoneFinal) {
       const rawCity = String(unit.area || 'Tbilisi')
         .split(/\s*[-–—]\s*/)[0]
@@ -1050,7 +1144,9 @@ export async function manageBuyerOwnOfferAction(payload: {
       : []
 
     if (payload.action === 'dismiss_from_list') {
-      const nextDiffs = Array.from(new Set([...currentDiffs, BUYER_HIDDEN_TAG]))
+      const nextDiffs = Array.from(
+        new Set<string>([...currentDiffs, BUYER_HIDDEN_TAG])
+      )
       await supabase
         .from('property_offers')
         .update({
@@ -1085,7 +1181,7 @@ export async function manageBuyerOwnOfferAction(payload: {
       }
 
       const nextDiffs = Array.from(
-        new Set([
+        new Set<string>([
           ...currentDiffs.filter(
             (d) =>
               d !== PENDING_ADMIN_TAG &&
@@ -1104,21 +1200,7 @@ export async function manageBuyerOwnOfferAction(payload: {
         })
         .eq('id', offer.id)
 
-      if (offer.property_id) {
-        const { data: remainingOffers } = await supabase
-          .from('property_offers')
-          .select('id, status')
-          .eq('property_id', offer.property_id)
-          .in('status', ['pending_seller', 'counter_offered', 'accepted'])
-
-        if (!remainingOffers || remainingOffers.length === 0) {
-          await supabase
-            .from('sell_requests')
-            .update({ status: 'active' })
-            .eq('id', offer.property_id)
-            .eq('status', 'offer_received')
-        }
-      }
+      await syncUnitOfferStatusAfterOfferChange(supabase, offer.property_id)
 
       revalidateAllOfferPaths()
       return { success: true }
@@ -1127,14 +1209,7 @@ export async function manageBuyerOwnOfferAction(payload: {
     if (!unit) return { success: false, error: oDict.errUnitNotFound }
 
     const cleanUnitSt = String(unit.status || '').trim().toLowerCase()
-    if (
-      [
-        'sold',
-        'deleted_by_seller',
-        'paused_by_seller',
-        'paused_by_admin',
-      ].includes(cleanUnitSt)
-    ) {
+    if (UNAVAILABLE_UNIT_STATUSES.has(cleanUnitSt)) {
       return { success: false, error: oDict.errUnitAlreadyLocked }
     }
 
@@ -1154,6 +1229,12 @@ export async function manageBuyerOwnOfferAction(payload: {
         }
       }
       const cleanNewCash = Math.round(Number(payload.newOfferedCash) || 0)
+      if (!Number.isFinite(cleanNewCash) || cleanNewCash <= 0) {
+        return {
+          success: false,
+          error: oDict.errOfferSanityIncomplete || oDict.errSubmitFailed,
+        }
+      }
       if (!guardrails.allowNegotiation && cleanNewCash < requiredPaid) {
         return { success: false, error: oDict.errFixedPriceOnly }
       }
@@ -1192,17 +1273,39 @@ export async function manageBuyerOwnOfferAction(payload: {
         }
       }
 
-      const { data: activeAccepted } = await supabase
-        .from('property_offers')
-        .select('id')
-        .eq('property_id', unit.id)
-        .eq('status', 'accepted')
-        .limit(1)
+      const buyerActiveDeal = await getBuyerActiveClosingDeal(supabase, {
+        buyerUserId: user.id,
+        leadId: offer.lead_id || null,
+        excludeOfferId: offer.id,
+      })
+      if (buyerActiveDeal) {
+        return {
+          success: false,
+          error: oDict.errBuyerDoubleAcceptance,
+        }
+      }
+
+      const activeOfferCount = await countBuyerRealActiveOffers(supabase, {
+        buyerUserId: user.id,
+        leadId: offer.lead_id || null,
+        excludePropertyId: String(unit.id),
+      })
+      if (activeOfferCount >= MAX_ACTIVE_BUYER_OFFERS) {
+        return {
+          success: false,
+          error: oDict.errMaxActiveOffersReached,
+        }
+      }
+
+      const activeDealOnUnit = await getUnitActiveClosingDeal(
+        supabase,
+        String(unit.id)
+      )
 
       if (
         cleanUnitSt === 'transferring' ||
         cleanUnitSt === 'sold' ||
-        (activeAccepted && activeAccepted.length > 0)
+        Boolean(activeDealOnUnit)
       ) {
         const cleanedDiffs = currentDiffs.filter(
           (d) => d !== REOPENED_PROMPT_TAG && d !== BUYER_PAUSED_FOR_DEAL_TAG
@@ -1238,7 +1341,7 @@ export async function manageBuyerOwnOfferAction(payload: {
             )
 
       const updatedDiffs = Array.from(
-        new Set([
+        new Set<string>([
           ...currentDiffs.filter(
             (d) =>
               d !== REOPENED_PROMPT_TAG && d !== BUYER_PAUSED_FOR_DEAL_TAG
@@ -1354,22 +1457,20 @@ export async function respondToOfferBySellerAction(payload: {
     }
 
     const unitSt = String(unit.status || '').trim().toLowerCase()
-    if (UNAVAILABLE_UNIT_STATUSES.has(unitSt)) {
+    if (unitSt === 'transferring' || UNAVAILABLE_UNIT_STATUSES.has(unitSt)) {
       return { success: false, error: oDict.errUnitAlreadyLocked }
     }
 
     const projectTitle = sanitizeGeorgiaProjectTitle(unit.project_name)
 
     if (payload.decision === 'accept') {
-      const { data: alreadyAccepted } = await supabase
-        .from('property_offers')
-        .select('id')
-        .eq('property_id', unit.id)
-        .eq('status', 'accepted')
-        .neq('id', offer.id)
-        .limit(1)
+      const alreadyAcceptedOnUnit = await getUnitActiveClosingDeal(
+        supabase,
+        String(unit.id),
+        String(offer.id)
+      )
 
-      if (alreadyAccepted && alreadyAccepted.length > 0) {
+      if (alreadyAcceptedOnUnit) {
         return {
           success: false,
           error:
@@ -1378,35 +1479,38 @@ export async function respondToOfferBySellerAction(payload: {
         }
       }
 
-      if (offer.buyer_user_id) {
-        const { data: buyerExistingDeal } = await supabase
-          .from('property_offers')
-          .select('id')
-          .eq('buyer_user_id', offer.buyer_user_id)
-          .eq('status', 'accepted')
-          .neq('id', offer.id)
-          .limit(1)
+      const buyerExistingDeal = await getBuyerActiveClosingDeal(supabase, {
+        buyerUserId: offer.buyer_user_id || null,
+        leadId: offer.lead_id || null,
+        excludeOfferId: String(offer.id),
+      })
 
-        if (buyerExistingDeal && buyerExistingDeal.length > 0) {
-          return {
-            success: false,
-            error:
-              oDict.errBuyerDoubleAcceptance || oDict.errUnitAlreadyLocked,
-          }
+      if (buyerExistingDeal) {
+        return {
+          success: false,
+          error: oDict.errBuyerDoubleAcceptance || oDict.errUnitAlreadyLocked,
         }
       }
 
-      await supabase
+      const { error: acceptErr } = await supabase
         .from('property_offers')
         .update({ status: 'accepted', updated_at: new Date().toISOString() })
         .eq('id', offer.id)
 
-      await supabase
-        .from('property_offers')
-        .update({ status: 'unit_locked' })
-        .eq('property_id', unit.id)
-        .neq('id', offer.id)
-        .in('status', ['pending_admin', 'pending_seller', 'counter_offered'])
+      if (acceptErr) {
+        return {
+          success: false,
+          error:
+            oDict.errSellerAlreadyAcceptedAnother ||
+            oDict.errUnitAlreadyLocked,
+        }
+      }
+
+      await lockOtherPendingOffersOnUnit(
+        supabase,
+        String(unit.id),
+        String(offer.id)
+      )
 
       await supabase
         .from('sell_requests')
@@ -1469,6 +1573,15 @@ export async function respondToOfferBySellerAction(payload: {
         await supabase.from('notifications').insert(notifs)
       } catch {}
     } else if (payload.decision === 'counter') {
+      const alreadyAcceptedOnUnit = await getUnitActiveClosingDeal(
+        supabase,
+        String(unit.id),
+        String(offer.id)
+      )
+      if (alreadyAcceptedOnUnit) {
+        return { success: false, error: oDict.errUnitAlreadyLocked }
+      }
+
       const cleanCounter = Math.round(Number(payload.counterCash) || 0)
       const maxPrice = Number(unit.paid_amount) || offer.required_cash
 
@@ -1536,20 +1649,7 @@ export async function respondToOfferBySellerAction(payload: {
         .update({ status: 'rejected', updated_at: new Date().toISOString() })
         .eq('id', offer.id)
 
-      const { data: remainingOffers } = await supabase
-        .from('property_offers')
-        .select('id, status')
-        .eq('property_id', unit.id)
-        .in('status', ['pending_seller', 'counter_offered', 'accepted'])
-
-      if (!remainingOffers || remainingOffers.length === 0) {
-        if (unit.status === 'offer_received') {
-          await supabase
-            .from('sell_requests')
-            .update({ status: 'active' })
-            .eq('id', unit.id)
-        }
-      }
+      await syncUnitOfferStatusAfterOfferChange(supabase, unit.id)
     }
 
     revalidateAllOfferPaths()
@@ -1619,43 +1719,45 @@ export async function respondToCounterOfferByBuyerAction(payload: {
 
     if (payload.decision === 'accept') {
       const agreedAmount = Math.round(Number(offer.counter_cash) || 0)
-      if (!Number.isFinite(agreedAmount) || agreedAmount <= 0) {
+      const maxPaidAllowed = Math.max(
+        1,
+        Number(unit.paid_amount || offer.required_cash || agreedAmount)
+      )
+      if (
+        !Number.isFinite(agreedAmount) ||
+        agreedAmount <= 0 ||
+        agreedAmount > maxPaidAllowed
+      ) {
         return {
           success: false,
           error: oDict.errInvalidCounterAmount || oDict.errSubmitFailed,
         }
       }
 
-      if (!isStaff && offer.buyer_user_id) {
-        const { data: buyerExistingAccepted } = await supabase
-          .from('property_offers')
-          .select('id')
-          .eq('buyer_user_id', offer.buyer_user_id)
-          .eq('status', 'accepted')
-          .neq('id', offer.id)
-          .limit(1)
+      const buyerExistingDeal = await getBuyerActiveClosingDeal(supabase, {
+        buyerUserId: offer.buyer_user_id || null,
+        leadId: offer.lead_id || null,
+        excludeOfferId: String(offer.id),
+      })
 
-        if (buyerExistingAccepted && buyerExistingAccepted.length > 0) {
-          return {
-            success: false,
-            error: oDict.errBuyerDoubleAcceptance,
-          }
+      if (buyerExistingDeal) {
+        return {
+          success: false,
+          error: oDict.errBuyerDoubleAcceptance,
         }
       }
 
-      const { data: alreadyAccepted } = await supabase
-        .from('property_offers')
-        .select('id')
-        .eq('property_id', unit.id)
-        .eq('status', 'accepted')
-        .neq('id', offer.id)
-        .limit(1)
+      const alreadyAcceptedOnUnit = await getUnitActiveClosingDeal(
+        supabase,
+        String(unit.id),
+        String(offer.id)
+      )
 
-      if (alreadyAccepted && alreadyAccepted.length > 0) {
+      if (alreadyAcceptedOnUnit) {
         return { success: false, error: oDict.errUnitAlreadyLocked }
       }
 
-      await supabase
+      const { error: acceptErr } = await supabase
         .from('property_offers')
         .update({
           offered_cash: agreedAmount,
@@ -1664,12 +1766,15 @@ export async function respondToCounterOfferByBuyerAction(payload: {
         })
         .eq('id', offer.id)
 
-      await supabase
-        .from('property_offers')
-        .update({ status: 'unit_locked' })
-        .eq('property_id', unit.id)
-        .neq('id', offer.id)
-        .in('status', ['pending_admin', 'pending_seller', 'counter_offered'])
+      if (acceptErr) {
+        return { success: false, error: oDict.errUnitAlreadyLocked }
+      }
+
+      await lockOtherPendingOffersOnUnit(
+        supabase,
+        String(unit.id),
+        String(offer.id)
+      )
 
       await supabase
         .from('sell_requests')
@@ -1738,20 +1843,7 @@ export async function respondToCounterOfferByBuyerAction(payload: {
         .update({ status: 'rejected', updated_at: new Date().toISOString() })
         .eq('id', offer.id)
 
-      const { data: remainingOffers } = await supabase
-        .from('property_offers')
-        .select('id, status')
-        .eq('property_id', unit.id)
-        .in('status', ['pending_seller', 'counter_offered', 'accepted'])
-
-      if (!remainingOffers || remainingOffers.length === 0) {
-        if (unit.status === 'offer_received') {
-          await supabase
-            .from('sell_requests')
-            .update({ status: 'active' })
-            .eq('id', unit.id)
-        }
-      }
+      await syncUnitOfferStatusAfterOfferChange(supabase, unit.id)
     }
 
     revalidateAllOfferPaths()

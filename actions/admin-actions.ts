@@ -28,6 +28,10 @@ import {
   type StaffRoleCode,
 } from "@/lib/auth/admin-auth"
 import {
+  getBuyerActiveClosingDeal,
+  syncUnitOfferStatusAfterOfferChange,
+} from "@/lib/offers/lifecycle"
+import {
   adminUpdatePropertyDataService,
   adminUploadUnitDocumentService,
   approveBoostRequestByAdminService,
@@ -107,7 +111,9 @@ async function getCycleOffersForLead(
 ) {
   let offerQuery = supabase
     .from("property_offers")
-    .select("id, property_id, lead_id, status, initiated_by, diff_reasons, created_at")
+    .select(
+      "id, property_id, lead_id, status, initiated_by, diff_reasons, created_at"
+    )
 
   if (lead.user_id) {
     offerQuery = offerQuery.or(
@@ -139,8 +145,8 @@ async function getCycleOffersForLead(
     (o: any) => resolveRawOfferStatus(o) === "accepted"
   )
 
-  let openAcceptedOffers: any[] = []
-  let soldAcceptedOffers: any[] = []
+  const openAcceptedOffers: any[] = []
+  const soldAcceptedOffers: any[] = []
 
   if (acceptedOffers.length > 0) {
     const propIds = Array.from(
@@ -410,7 +416,6 @@ export async function deleteBuyerLeadAction(leadId: string) {
       }
     }
 
-    // الحفاظ على سجل الصفقات المباعة التاريخية عبر فك ربط lead_id فقط
     if (soldAcceptedOffers.length > 0) {
       await supabase
         .from("property_offers")
@@ -448,20 +453,7 @@ export async function deleteBuyerLeadAction(leadId: string) {
       }
 
       for (const propId of affectedPropIds) {
-        const { data: rem } = await supabase
-          .from("property_offers")
-          .select("id")
-          .eq("property_id", propId)
-          .in("status", ["pending_seller", "counter_offered", "accepted"])
-          .limit(1)
-
-        if (!rem || rem.length === 0) {
-          await supabase
-            .from("sell_requests")
-            .update({ status: "active" })
-            .eq("id", propId)
-            .eq("status", "offer_received")
-        }
+        await syncUnitOfferStatusAfterOfferChange(supabase, propId)
       }
     }
 
@@ -715,16 +707,165 @@ export async function deleteUserByAdminAction(userId: string) {
       }
     }
 
-    try {
+    // 1. حماية الصفقات الجارية كمشتري أو كبائع قبل الحذف
+    const buyerActiveDeal = await getBuyerActiveClosingDeal(supabase, {
+      buyerUserId: userId,
+    })
+    if (buyerActiveDeal) {
+      return {
+        success: false,
+        error: msg.leadHasActiveDealBlocked || msg.deleteUserFailed,
+      }
+    }
+
+    const { data: sellerUnits } = await supabase
+      .from("sell_requests")
+      .select("id, status")
+      .eq("user_id", userId)
+
+    const nonSoldSellerUnitIds = (sellerUnits || [])
+      .filter((u: any) => String(u.status || "").trim().toLowerCase() !== "sold")
+      .map((u: any) => String(u.id))
+
+    const soldSellerUnitIds = (sellerUnits || [])
+      .filter((u: any) => String(u.status || "").trim().toLowerCase() === "sold")
+      .map((u: any) => String(u.id))
+
+    const hasTransferringSellerUnit = (sellerUnits || []).some(
+      (u: any) => String(u.status || "").trim().toLowerCase() === "transferring"
+    )
+    if (hasTransferringSellerUnit) {
+      return {
+        success: false,
+        error: msg.unitHasActiveDealBlocked || msg.deleteUserFailed,
+      }
+    }
+
+    if (nonSoldSellerUnitIds.length > 0) {
+      const { data: sellerActiveDeal } = await supabase
+        .from("property_offers")
+        .select("id")
+        .in("property_id", nonSoldSellerUnitIds)
+        .eq("status", "accepted")
+        .limit(1)
+        .maybeSingle()
+
+      if (sellerActiveDeal) {
+        return {
+          success: false,
+          error: msg.unitHasActiveDealBlocked || msg.deleteUserFailed,
+        }
+      }
+    }
+
+    // 2. الحفاظ على أرشيف المبيعات المكتملة وفك ارتباطها بالمستخدم فقط، وتنظيف العروض النشطة الأخرى ومزامنة حالة وحداتها
+    const { data: allUserOffers } = await supabase
+      .from("property_offers")
+      .select("id, property_id, status, buyer_user_id, seller_user_id")
+      .or(`buyer_user_id.eq.${userId},seller_user_id.eq.${userId}`)
+
+    const offerPropIds = Array.from(
+      new Set(
+        (allUserOffers || [])
+          .map((o: any) => String(o.property_id || ""))
+          .filter(Boolean)
+      )
+    )
+    const soldPropSet = new Set<string>(soldSellerUnitIds)
+
+    if (offerPropIds.length > 0) {
+      const { data: propStatuses } = await supabase
+        .from("sell_requests")
+        .select("id, status")
+        .in("id", offerPropIds)
+      for (const p of propStatuses || []) {
+        if (String(p.status || "").trim().toLowerCase() === "sold") {
+          soldPropSet.add(String(p.id))
+        }
+      }
+    }
+
+    const offerIdsToDelete: string[] = []
+    const affectedOtherPropIds = new Set<string>()
+
+    for (const o of allUserOffers || []) {
+      const pid = String(o.property_id || "")
+      const isHistoricalSoldDeal =
+        o.status === "accepted" && soldPropSet.has(pid)
+
+      if (isHistoricalSoldDeal) {
+        const detach: Record<string, any> = {}
+        if (String(o.buyer_user_id || "") === String(userId)) {
+          detach.buyer_user_id = null
+        }
+        if (String(o.seller_user_id || "") === String(userId)) {
+          detach.seller_user_id = null
+        }
+        if (Object.keys(detach).length > 0) {
+          await supabase.from("property_offers").update(detach).eq("id", o.id)
+        }
+      } else {
+        offerIdsToDelete.push(String(o.id))
+        if (pid && !nonSoldSellerUnitIds.includes(pid)) {
+          affectedOtherPropIds.add(pid)
+        }
+      }
+    }
+
+    if (offerIdsToDelete.length > 0) {
       await supabase
         .from("property_offers")
         .delete()
-        .or(`buyer_user_id.eq.${userId},seller_user_id.eq.${userId}`)
+        .in("id", offerIdsToDelete)
+
+      for (const oId of offerIdsToDelete) {
+        try {
+          await supabase
+            .from("notifications")
+            .delete()
+            .ilike("link", `%offerId=${oId}%`)
+        } catch {}
+      }
+    }
+
+    if (nonSoldSellerUnitIds.length > 0) {
+      await supabase
+        .from("property_offers")
+        .delete()
+        .in("property_id", nonSoldSellerUnitIds)
+      await supabase
+        .from("sell_requests")
+        .delete()
+        .in("id", nonSoldSellerUnitIds)
+    }
+
+    if (soldSellerUnitIds.length > 0) {
+      await supabase
+        .from("sell_requests")
+        .update({ user_id: null })
+        .in("id", soldSellerUnitIds)
+    }
+
+    for (const pid of affectedOtherPropIds) {
+      await syncUnitOfferStatusAfterOfferChange(supabase, pid)
+    }
+
+    try {
       await supabase.from("notifications").delete().eq("user_id", userId)
     } catch {}
 
-    await supabase.from("sell_requests").delete().eq("user_id", userId)
-    await supabase.from("buy_requests").delete().eq("user_id", userId)
+    await supabase
+      .from("buy_requests")
+      .update({ user_id: null })
+      .eq("user_id", userId)
+      .eq("status", "closed")
+
+    await supabase
+      .from("buy_requests")
+      .delete()
+      .eq("user_id", userId)
+      .neq("status", "closed")
+
     const { error } = await supabase.from("users").delete().eq("id", userId)
 
     if (error) return { success: false, error: msg.deleteUserFailed }

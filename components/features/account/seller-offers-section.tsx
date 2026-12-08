@@ -3,6 +3,7 @@
 import {
   Building2,
   Check,
+  CheckCircle2,
   Flame,
   Handshake,
   MessageCircle,
@@ -213,6 +214,8 @@ export function SellerOffersSection({
             const unitTitle = u
               ? getUnifiedUnitHeadline(u, t.unitFallback)
               : t.unitFallback
+            const isUnitSoldFinal =
+              String(u?.status || '').trim().toLowerCase() === 'sold'
 
             const paid = Number(u?.paid_amount || offer.required_cash) || 1
             const contract = Number(u?.contract_price) || paid
@@ -271,9 +274,23 @@ export function SellerOffersSection({
 
                   <div className="shrink-0">
                     {offer.status === 'accepted' && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[#007a5a] px-3.5 py-1.5 text-xs font-extrabold text-white shadow-2xs">
-                        <Handshake className="size-3.5" />
-                        <span>{t.statusAcceptedBadge}</span>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-extrabold shadow-2xs ${
+                          isUnitSoldFinal
+                            ? 'bg-[#0a1122] text-emerald-300'
+                            : 'bg-[#007a5a] text-white'
+                        }`}
+                      >
+                        {isUnitSoldFinal ? (
+                          <CheckCircle2 className="size-3.5" />
+                        ) : (
+                          <Handshake className="size-3.5" />
+                        )}
+                        <span>
+                          {isUnitSoldFinal
+                            ? t.unitSoldFinalBadge || t.statusAcceptedBadge
+                            : t.statusAcceptedBadge}
+                        </span>
                       </span>
                     )}
                     {offer.status === 'pending_seller' &&
@@ -358,7 +375,7 @@ export function SellerOffersSection({
                   </div>
                 )}
 
-                {offer.status === 'accepted' && (
+                {offer.status === 'accepted' && !isUnitSoldFinal && (
                   <div className="mt-4 space-y-2 rounded-xl border border-[#007a5a]/30 bg-[#eaf8f2] p-4 text-xs font-bold text-[#007a5a]">
                     <p>🎉 {t.dealLockedBannerForSeller}</p>
                     {supportWhatsApp && (
@@ -374,6 +391,13 @@ export function SellerOffersSection({
                         <span>{t.contactDealManagerWaLink}</span>
                       </a>
                     )}
+                  </div>
+                )}
+
+                {offer.status === 'accepted' && isUnitSoldFinal && (
+                  <div className="mt-4 flex items-center gap-2 rounded-xl border border-emerald-300 bg-[#eaf8f2] p-4 text-xs font-extrabold text-[#007a5a]">
+                    <CheckCircle2 className="size-4 shrink-0" />
+                    <span>{t.unitSoldFinalBadge || t.statusAcceptedBadge}</span>
                   </div>
                 )}
 

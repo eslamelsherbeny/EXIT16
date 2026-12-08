@@ -4,7 +4,7 @@ import type { LocaleCode } from "@/lib/i18n/provider"
 export const ACTIVE_ADMIN_COUNTRY = "GE"
 export const PENDING_ADMIN_TAG = "__PENDING_ADMIN_VERIFICATION__"
 export const PRIORITY_RETURNED_TAG = "__PRIORITY_FROM_BACKUP__"
-export const BUYER_PAUSED_FOR_DEAL_TAG = "__BUYER_PAUSED_FOR_DEAL__"
+export const BUYER_PAUSED_FOR_DEAL_TAG = "__PAUSED_FOR_ACTIVE_DEAL__"
 
 const CLOSED_LEAD_STATUSES = new Set([
   "closed",

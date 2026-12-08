@@ -105,7 +105,13 @@ export async function getPublicOpportunitiesListAction() {
       supabase
         .from('sell_requests')
         .select(PUBLIC_SAFE_UNIT_COLUMNS)
-        .in('status', ['active', 'approved', 'published', 'offer_received'])
+        .in('status', [
+          'active',
+          'approved',
+          'published',
+          'offer_received',
+          'transferring',
+        ])
         .order('is_featured', { ascending: false })
         .order('created_at', { ascending: false })
         .limit(5000),
@@ -115,7 +121,7 @@ export async function getPublicOpportunitiesListAction() {
         .eq('status', 'accepted'),
     ])
 
-    const lockedUnitIds = new Set(
+    const lockedUnitIds = new Set<string>(
       (acceptedOffersRes.data || []).map((o: any) => String(o.property_id))
     )
 
@@ -126,7 +132,13 @@ export async function getPublicOpportunitiesListAction() {
       const fallbackRes = await supabase
         .from('sell_requests')
         .select(CORE_SAFE_UNIT_COLUMNS)
-        .in('status', ['active', 'approved', 'published', 'offer_received'])
+        .in('status', [
+          'active',
+          'approved',
+          'published',
+          'offer_received',
+          'transferring',
+        ])
         .order('created_at', { ascending: false })
         .limit(5000)
       rows = fallbackRes.data as any[] | null
@@ -135,19 +147,32 @@ export async function getPublicOpportunitiesListAction() {
 
     if (queryError || !rows) return { rows: [] }
 
+    // تبقى الوحدات في حالة قيد التعاقد (transferring) ظاهرة لتغذية قائمة الانتظار، وتُخفى فقط عند إتمام البيع (sold)
     const filtered = rows
       .filter((row: any) => {
         const isValidUuid = UUID_REGEX.test(String(row?.id || ''))
-        const cleanSt = String(row?.status || '').toLowerCase()
+        const cleanSt = String(row?.status || '').trim().toLowerCase()
         return (
           isValidUuid &&
-          cleanSt !== 'transferring' &&
           cleanSt !== 'sold' &&
-          !lockedUnitIds.has(String(row.id)) &&
           !isNonGeorgianLegacyArea(row.area)
         )
       })
-      .map((row: any) => sanitizePublicUnitRow(row, { canViewPrivateMeta: false }))
+      .map((row: any) => {
+        const cleanSt = String(row?.status || '').trim().toLowerCase()
+        const isUnderContractDeal =
+          cleanSt === 'transferring' || lockedUnitIds.has(String(row.id))
+        return {
+          ...sanitizePublicUnitRow(row, { canViewPrivateMeta: false }),
+          __isUnderContractDeal: isUnderContractDeal,
+        }
+      })
+      .sort((a: any, b: any) => {
+        if (Boolean(a.__isUnderContractDeal) !== Boolean(b.__isUnderContractDeal)) {
+          return a.__isUnderContractDeal ? 1 : -1
+        }
+        return 0
+      })
 
     return { rows: filtered }
   } catch (err) {
@@ -197,7 +222,7 @@ export async function getPublicUnitDetailsAction(
       .select('id, property_id, buyer_user_id')
       .eq('status', 'accepted')
 
-    const lockedUnitIds = new Set(
+    const lockedUnitIds = new Set<string>(
       (acceptedOffersList || []).map((o: any) => String(o.property_id))
     )
     const acceptedOfferOnThisUnit = (acceptedOffersList || []).find(

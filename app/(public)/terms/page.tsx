@@ -59,8 +59,12 @@ export default function TermsPage() {
           )}
 
           <div className="mt-8 space-y-7 text-start">
-            {sections.map((section) => (
-              <section key={section.title} className="space-y-2">
+            {sections.map((section, index) => (
+              <section
+                key={section.title}
+                id={index === 6 ? 'boost-policy' : undefined}
+                className="scroll-mt-24 space-y-2"
+              >
                 <h2 className="text-base font-extrabold text-[#0f1d40] sm:text-lg">
                   {section.title}
                 </h2>

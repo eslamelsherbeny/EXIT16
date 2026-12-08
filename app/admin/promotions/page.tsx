@@ -31,7 +31,8 @@ export default async function AdminPromotionsPage() {
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
       cookies: { getAll: () => cookieStore.getAll(), setAll: () => {} },
     }
@@ -43,9 +44,14 @@ export default async function AdminPromotionsPage() {
     .eq("id", candidateId)
     .maybeSingle()
 
+  const staffStatus = String(currentStaff?.status || "active")
+    .trim()
+    .toLowerCase()
+
   if (
     !currentStaff ||
-    currentStaff.status === "suspended" ||
+    staffStatus === "suspended" ||
+    staffStatus === "deletion_pending" ||
     !parseAndVerifySessionCookie(rawSession, currentStaff.password_hash).valid
   ) {
     redirect("/login?expired=1")
@@ -60,7 +66,7 @@ export default async function AdminPromotionsPage() {
     redirect("/account")
   }
 
-  const [propsRes, boostRes] = await Promise.all([
+  const [propsRes, boostRes, acceptedOffersRes] = await Promise.all([
     supabase
       .from("sell_requests")
       .select("*")
@@ -73,6 +79,10 @@ export default async function AdminPromotionsPage() {
       .select("*")
       .neq("status", "awaiting_payment")
       .order("created_at", { ascending: false }),
+    supabase
+      .from("property_offers")
+      .select("property_id")
+      .eq("status", "accepted"),
   ])
 
   if (propsRes.error) {
@@ -102,6 +112,24 @@ export default async function AdminPromotionsPage() {
     } as SellRequest
   })
 
+  const propStatusById = new Map<string, string>(
+    properties.map((p) => [
+      String(p.id),
+      String(p.status || "").trim().toLowerCase(),
+    ])
+  )
+
+  const lockedDealUnitIds = Array.from(
+    new Set<string>(
+      ((acceptedOffersRes.data ?? []) as any[])
+        .map((o) => String(o.property_id || ""))
+        .filter((pid) => {
+          const st = propStatusById.get(pid)
+          return Boolean(st) && st !== "sold" && st !== "deleted_by_seller"
+        })
+    )
+  )
+
   const boostRequests = ((boostRes.data ?? []) as any[]).map(
     (b) =>
       ({
@@ -128,6 +156,7 @@ export default async function AdminPromotionsPage() {
         <PromotionsManager
           properties={properties}
           boostRequests={boostRequests}
+          lockedDealUnitIds={lockedDealUnitIds}
         />
       </Suspense>
     </div>

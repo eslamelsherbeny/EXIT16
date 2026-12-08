@@ -27,7 +27,6 @@ import {
   UploadCloud,
 } from 'lucide-react'
 import {
-  cancelUnitPromotionBySellerAction,
   deleteUnitBySellerAction,
   requestUnitPromotionAction,
   toggleSellerUnitStatusAction,
@@ -387,30 +386,6 @@ export function SellerDashboard({
           router.refresh()
         } else {
           setActionMessage(res.error || t.msgPromoError)
-        }
-      } else if (confirmModal.type === 'cancel_promo') {
-        const res = await cancelUnitPromotionBySellerAction(activeUnit.id)
-        setConfirmModal(null)
-        if (res.success) {
-          setLocalSells((prev) =>
-            prev.map((u) =>
-              u.id === activeUnit.id
-                ? {
-                    ...u,
-                    is_featured: false,
-                    featured_status: 'none',
-                    featured_fawry_code: null,
-                    featured_days: 0,
-                    featured_price: 0,
-                    featured_until: null,
-                  }
-                : u
-            )
-          )
-          setActionMessage(t.msgPromoCancelled)
-          router.refresh()
-        } else {
-          setActionMessage(res.error || t.msgPromoCancelError)
         }
       }
     })
@@ -1127,7 +1102,6 @@ export function SellerDashboard({
                 if (info.message) setActionMessage(info.message)
                 router.refresh()
               }}
-              onCancelPromo={() => setConfirmModal({ type: 'cancel_promo' })}
             />
           )}
       </ScrollReveal>
@@ -1142,10 +1116,13 @@ export function SellerDashboard({
 
       <SellerConfirmModal
         dir={dir}
+        locale={locale}
         t={t}
         confirmModal={confirmModal}
         setConfirmModal={setConfirmModal}
         currencySymbol={promoCurrencySymbol}
+        hasActiveBoost={isCurrentlyFeatured}
+        remainingFeaturedDays={remainingFeaturedDays}
         isPending={isPending}
         onConfirm={executeConfirmedAction}
       />

@@ -7,6 +7,7 @@ import {
   extractUserIdFromCookie,
   parseAndVerifySessionCookie,
 } from "@/lib/auth/session"
+import { getUnitActiveClosingDeal } from "@/lib/offers/lifecycle"
 import { getUnifiedUnitCode } from "@/lib/properties/unit-display-helpers"
 
 const FLITT_API_URL =
@@ -139,6 +140,7 @@ export async function POST(req: Request) {
     if (
       !user ||
       userStatusNorm === "suspended" ||
+      userStatusNorm === "deletion_pending" ||
       !parseAndVerifySessionCookie(rawSession, user.password_hash).valid
     ) {
       return NextResponse.json({ error: "UNAUTHORIZED" }, { status: 401 })
@@ -182,7 +184,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "UNIT_NOT_FOUND" }, { status: 404 })
     }
 
-    // قاعدة الأمان: لا يُسمح بالدفع للتمييز إلا بعد اعتماد ونشر الوحدة في السوق
+    // قاعدة الأمان: لا يُسمح بالدفع للتمييز إلا لوحدة منشورة وليست داخل صفقة قائمة
     const unitSt = String(unit.status || "").trim().toLowerCase()
     const isLive = [
       "active",
@@ -191,7 +193,12 @@ export async function POST(req: Request) {
       "offer_received",
     ].includes(unitSt)
 
-    if (!isLive) {
+    const activeDealOnUnit = await getUnitActiveClosingDeal(
+      supabase,
+      String(unit.id)
+    )
+
+    if (!isLive || Boolean(activeDealOnUnit)) {
       return NextResponse.json(
         { error: "UNIT_MUST_BE_ACTIVE_TO_BOOST" },
         { status: 400 }
@@ -216,7 +223,7 @@ export async function POST(req: Request) {
       .insert({
         unit_id: unit.id,
         unit_code: unitCode,
-        user_id: user.id,
+        user_id: unit.user_id || user.id,
         package_tier: packageLabel,
         duration_days: durationDays,
         amount_gel: amountGel,
@@ -262,9 +269,10 @@ export async function POST(req: Request) {
     })
 
     const flittData = await flittRes.json().catch(() => ({}))
-    const checkoutUrl = flittData?.response?.checkout_url
+    const rawCheckoutUrl = String(flittData?.response?.checkout_url || "").trim()
+    const isSafeCheckoutUrl = rawCheckoutUrl.startsWith("https://")
 
-    if (!checkoutUrl) {
+    if (!isSafeCheckoutUrl) {
       try {
         await supabase
           .from("boost_requests")
@@ -277,7 +285,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       success: true,
-      checkoutUrl,
+      checkoutUrl: rawCheckoutUrl,
       orderRef,
       boostRequestId: boostRow.id,
     })

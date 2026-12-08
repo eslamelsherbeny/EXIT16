@@ -14,8 +14,39 @@ export const REQUIRED_DOC_KEYS = [
 ] as const
 
 const ALLOWED_DOC_KEY_SET = new Set<string>(REQUIRED_DOC_KEYS)
+const ALLOWED_LISTING_CATEGORIES = new Set<string>([
+  'exit',
+  'sale',
+  'rent_monthly',
+  'rent_daily',
+  'pledge',
+])
 const SAFE_PRIVATE_DOC_PATH_REGEX =
   /^documents\/[a-zA-Z0-9_-]{4,64}\/[a-zA-Z0-9._-]{4,120}$/
+
+const ALLOWED_NEARBY_STRING_KEYS = [
+  'id',
+  'name',
+  'nameEn',
+  'nameAr',
+  'nameRu',
+  'nameKa',
+  'category',
+  'type',
+  'address',
+] as const
+
+const ALLOWED_NEARBY_NUM_KEYS = [
+  'lat',
+  'lng',
+  'distance',
+  'distanceM',
+  'distanceMeters',
+  'walkMin',
+  'walkMinutes',
+  'driveMin',
+  'rating',
+] as const
 
 export type DocOwnershipContext = {
   isStaff?: boolean
@@ -88,14 +119,13 @@ function sanitizeSafeHttpUrl(
 
     if (opts?.requireSupabaseStorage) {
       const supabaseOrigin = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim()
-      if (supabaseOrigin) {
-        const expectedOrigin = new URL(supabaseOrigin).origin
-        if (
-          parsed.origin !== expectedOrigin ||
-          !parsed.pathname.includes('/storage/v1/object/')
-        ) {
-          return null
-        }
+      if (!supabaseOrigin) return null
+      const expectedOrigin = new URL(supabaseOrigin).origin
+      if (
+        parsed.origin !== expectedOrigin ||
+        !parsed.pathname.includes('/storage/v1/object/')
+      ) {
+        return null
       }
     }
 
@@ -112,10 +142,66 @@ function sanitizeSafeDocumentUrl(
     ownership?: DocOwnershipContext
   }
 ): string | null {
-  return (
-    sanitizePrivateDocumentProxyUrl(rawUrl, opts) ||
-    sanitizeSafeHttpUrl(rawUrl, { requireSupabaseStorage: true })
-  )
+  const proxyUrl = sanitizePrivateDocumentProxyUrl(rawUrl, opts)
+  if (proxyUrl) return proxyUrl
+
+  const storageUrl = sanitizeSafeHttpUrl(rawUrl, {
+    requireSupabaseStorage: true,
+  })
+  if (!storageUrl) return null
+
+  // منع المستخدمين العاديين من حقن روابط Supabase مباشرة تخص مستخدمين آخرين
+  if (opts?.ownership && !opts.ownership.isStaff) {
+    const cleanRaw = String(rawUrl || '').trim()
+    const isSameAsPrev =
+      Boolean(opts.prevUrl) &&
+      (opts.prevUrl === storageUrl || opts.prevUrl === cleanRaw)
+    if (!isSameAsPrev) return null
+  }
+
+  return storageUrl
+}
+
+function sanitizeNearbyPlacesJson(rawJson: string): any[] | null {
+  if (!rawJson || rawJson.length > 120_000) return null
+  try {
+    const parsed = JSON.parse(rawJson)
+    if (!Array.isArray(parsed) || parsed.length < 5) return null
+
+    const cleaned: Record<string, any>[] = []
+    for (const item of parsed.slice(0, 150)) {
+      if (!item || typeof item !== 'object') continue
+      const lat = Number((item as any).lat)
+      const lng = Number((item as any).lng)
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue
+
+      const safeItem: Record<string, any> = {}
+      for (const k of ALLOWED_NEARBY_STRING_KEYS) {
+        const val = (item as any)[k]
+        if (typeof val === 'string' && val.trim()) {
+          safeItem[k] = val.replace(/[<>]/g, '').trim().slice(0, 140)
+        }
+      }
+      for (const k of ALLOWED_NEARBY_NUM_KEYS) {
+        const val = (item as any)[k]
+        if (val !== null && val !== undefined && val !== '') {
+          const num = Number(val)
+          if (Number.isFinite(num)) {
+            safeItem[k] =
+              k === 'lat' || k === 'lng' ? Number(num.toFixed(6)) : num
+          }
+        }
+      }
+
+      if (safeItem.name && safeItem.category) {
+        cleaned.push(safeItem)
+      }
+    }
+
+    return cleaned.length >= 5 ? cleaned : null
+  } catch {
+    return null
+  }
 }
 
 export function generateOfficialUnitCode(): string {
@@ -128,6 +214,11 @@ export function safeInt(val: unknown): number | null {
     return null
   const parsed = parseInt(String(val).replace(/[^0-9-]/g, ''), 10)
   return Number.isFinite(parsed) ? parsed : null
+}
+
+function safeNonNegativeInt(val: unknown): number | null {
+  const n = safeInt(val)
+  return n !== null ? Math.max(0, n) : null
 }
 
 export function safeNum(
@@ -143,6 +234,14 @@ export function safeNum(
       .replace(/[^0-9.-]/g, '')
   )
   return Number.isFinite(parsed) ? parsed : fallback
+}
+
+function safeNonNegativeNum(
+  val: unknown,
+  fallback: number | null = 0
+): number | null {
+  const n = safeNum(val, fallback)
+  return n !== null ? Math.max(0, n) : fallback
 }
 
 export function extractCanonicalCityAndDistrict(
@@ -234,7 +333,9 @@ export function checkUnitHasCompleteMediaAndDetails(
   const uploadedDocsCount = REQUIRED_DOC_KEYS.filter((k) =>
     Boolean(normalizedDocs[k]?.url)
   ).length
-  const hasAllDocs = uploadedDocsCount === REQUIRED_DOC_KEYS.length
+  const hasAllDocs =
+    uploadedDocsCount === REQUIRED_DOC_KEYS.length ||
+    Boolean(meta.whatsapp_docs_verified)
 
   return {
     hasCoreDetails,
@@ -274,7 +375,7 @@ export function buildUnitPayloadWithMetaBackup(
 
   // قراءة المستندات الـ 4 المسموح بها فقط ومنع حقن __unit_meta أو مسارات تخص مستخدمين آخرين
   const rawDocsJson = text(formData, 'documents_json')
-  if (rawDocsJson) {
+  if (rawDocsJson && rawDocsJson.length <= 40_000) {
     try {
       const parsed = JSON.parse(rawDocsJson)
       if (parsed && typeof parsed === 'object') {
@@ -301,7 +402,10 @@ export function buildUnitPayloadWithMetaBackup(
 
           parsedDocuments[normalizedKey] = {
             url: safeDocUrl,
-            name: String((entry as any).name || normalizedKey).slice(0, 180),
+            name: String((entry as any).name || normalizedKey)
+              .replace(/[<>]/g, '')
+              .trim()
+              .slice(0, 180),
             uploaded_at: isUnchangedUrl
               ? prevEntry.uploaded_at || new Date().toLocaleDateString('en-GB')
               : new Date().toLocaleDateString('en-GB'),
@@ -315,25 +419,23 @@ export function buildUnitPayloadWithMetaBackup(
     } catch {}
   }
 
-  let preFetchedNearbyPlaces: any[] | null = null
   const rawNearbyJson =
     text(formData, 'nearby_places_json') || text(formData, 'nearbyPlacesJson')
-  if (rawNearbyJson) {
-    try {
-      const parsedPlaces = JSON.parse(rawNearbyJson)
-      if (Array.isArray(parsedPlaces) && parsedPlaces.length >= 5) {
-        preFetchedNearbyPlaces = parsedPlaces.slice(0, 200)
-      }
-    } catch {}
-  }
+  const preFetchedNearbyPlaces = sanitizeNearbyPlacesJson(rawNearbyJson)
 
   const officialCode =
     existingCode || existingMeta.code || generateOfficialUnitCode()
 
-  const listingCategoryVal =
+  const rawCategory = (
     text(formData, 'listing_category') ||
     existingMeta.listing_category ||
     'exit'
+  )
+    .trim()
+    .toLowerCase()
+  const listingCategoryVal = ALLOWED_LISTING_CATEGORIES.has(rawCategory)
+    ? rawCategory
+    : 'exit'
   const isRent =
     listingCategoryVal === 'rent_monthly' || listingCategoryVal === 'rent_daily'
   const isDirectSale =
@@ -342,15 +444,16 @@ export function buildUnitPayloadWithMetaBackup(
   const deliveryStatusRaw = text(formData, 'delivery_status').slice(0, 80)
   const parsedDel = parseDeliveryDateFromStatus(deliveryStatusRaw)
 
-  const sizeVal = Math.max(0, safeNum(formData.get('size'), 0) || 0)
-  const kitchenAreaVal = safeNum(formData.get('kitchen_area'), null)
-  const balconyAreaVal = safeNum(formData.get('balcony_area'), null)
-  const loggiaAreaVal = safeNum(formData.get('loggia_area'), 0) ?? 0
-  const terraceAreaVal = safeNum(formData.get('terrace_area'), 0) ?? 0
-  const gardenVal = safeNum(formData.get('garden_size'), null)
+  const sizeVal = safeNonNegativeNum(formData.get('size'), 0) || 0
+  const kitchenAreaVal = safeNonNegativeNum(formData.get('kitchen_area'), null)
+  const balconyAreaVal = safeNonNegativeNum(formData.get('balcony_area'), null)
+  const loggiaAreaVal = safeNonNegativeNum(formData.get('loggia_area'), 0) ?? 0
+  const terraceAreaVal =
+    safeNonNegativeNum(formData.get('terrace_area'), 0) ?? 0
+  const gardenVal = safeNonNegativeNum(formData.get('garden_size'), null)
 
-  const rawRooms = safeInt(formData.get('rooms'))
-  const rawBedrooms = safeInt(formData.get('bedrooms'))
+  const rawRooms = safeNonNegativeInt(formData.get('rooms'))
+  const rawBedrooms = safeNonNegativeInt(formData.get('bedrooms'))
 
   const roomsVal =
     rawRooms !== null && rawRooms > 0
@@ -370,14 +473,16 @@ export function buildUnitPayloadWithMetaBackup(
         ? Math.max(1, roomsVal - 1)
         : null
 
-  const bathsVal = safeInt(formData.get('bathrooms'))
-  const floorVal = safeInt(formData.get('floor_number'))
-  const rawTotalFloors = safeInt(formData.get('total_floors'))
+  const bathsVal = safeNonNegativeInt(formData.get('bathrooms'))
+  const rawFloor = safeInt(formData.get('floor_number'))
+  const floorVal =
+    rawFloor !== null ? Math.max(-3, Math.min(120, rawFloor)) : null
+  const rawTotalFloors = safeNonNegativeInt(formData.get('total_floors'))
   const totalFloorsVal =
     rawTotalFloors !== null && floorVal !== null && rawTotalFloors < floorVal
       ? floorVal
       : rawTotalFloors
-  const maxGuestsVal = safeInt(formData.get('max_guests'))
+  const maxGuestsVal = safeNonNegativeInt(formData.get('max_guests'))
 
   const finishingVal = text(formData, 'finishing').slice(0, 80) || null
   const buildingStatusVal =
@@ -388,7 +493,7 @@ export function buildUnitPayloadWithMetaBackup(
   const heatingTypeVal = text(formData, 'heating_type').slice(0, 80) || null
   const buildingMaterialVal =
     text(formData, 'building_material').slice(0, 80) || null
-  const yearBuiltVal = safeInt(formData.get('year_built'))
+  const yearBuiltVal = safeNonNegativeInt(formData.get('year_built'))
 
   const areaVal =
     (
@@ -466,30 +571,23 @@ export function buildUnitPayloadWithMetaBackup(
 
   const unitTypeVal = text(formData, 'unit_type').slice(0, 80) || null
   const contractMonthVal = text(formData, 'contract_month').slice(0, 10) || null
-  const contractYearVal = safeInt(formData.get('contract_year'))
-  const yearsLeftVal = Math.max(0, safeInt(formData.get('years_left')) ?? 0)
-  const instAmountVal = Math.max(
-    0,
-    safeNum(formData.get('installment_amount'), 0) ?? 0
-  )
+  const contractYearVal = safeNonNegativeInt(formData.get('contract_year'))
+  const yearsLeftVal = safeNonNegativeInt(formData.get('years_left')) ?? 0
+  const instAmountVal =
+    safeNonNegativeNum(formData.get('installment_amount'), 0) ?? 0
   const instFreqVal =
     text(formData, 'installment_frequency').slice(0, 40) || null
   const featuresList = list(formData, 'feature').slice(0, 60)
   const messengersList = list(formData, 'contact_messenger').slice(0, 5)
 
-  const rentPriceVal = Math.max(0, safeNum(formData.get('rent_price'), 0) ?? 0)
+  const rentPriceVal = safeNonNegativeNum(formData.get('rent_price'), 0) ?? 0
   const rentPeriodVal =
     text(formData, 'rent_period').slice(0, 20) ||
     (listingCategoryVal === 'rent_daily' ? 'daily' : 'monthly')
 
-  const rawContractPrice = Math.max(
-    0,
-    safeNum(formData.get('contract_price'), 0) ?? 0
-  )
-  const rawPaidAmount = Math.max(
-    0,
-    safeNum(formData.get('paid_amount'), 0) ?? 0
-  )
+  const rawContractPrice =
+    safeNonNegativeNum(formData.get('contract_price'), 0) ?? 0
+  const rawPaidAmount = safeNonNegativeNum(formData.get('paid_amount'), 0) ?? 0
 
   const effectiveContractPrice = isRent
     ? rentPriceVal || rawPaidAmount || rawContractPrice
@@ -500,17 +598,32 @@ export function buildUnitPayloadWithMetaBackup(
       ? rawPaidAmount || rawContractPrice
       : Math.min(rawPaidAmount, effectiveContractPrice)
 
+  const rawMarketPrice = safeNonNegativeNum(formData.get('market_price'), 0) ?? 0
+  const effectiveMarketPrice =
+    rawMarketPrice > 0 ? rawMarketPrice : effectiveContractPrice
+
+  const willingToDiscountVal =
+    formData.get('willing_to_discount') === 'on' ||
+    formData.get('willing_to_discount') === 'true'
+  const rawDiscountAmount =
+    safeNonNegativeNum(formData.get('discount_amount'), 0) ?? 0
+  const effectiveDiscountAmount = willingToDiscountVal
+    ? Math.min(effectivePaidAmount, rawDiscountAmount)
+    : 0
+
   const pricePerSqmVal =
     sizeVal > 0 && effectiveContractPrice > 0
       ? Math.round(effectiveContractPrice / sizeVal)
-      : Math.max(0, safeNum(formData.get('price_per_sqm'), 0) ?? 0)
+      : (safeNonNegativeNum(formData.get('price_per_sqm'), 0) ?? 0)
 
   const deliveryMonthResolved =
     text(formData, 'delivery_month').slice(0, 10) ||
     parsedDel.deliveryMonth ||
     null
   const deliveryYearResolved =
-    safeInt(formData.get('delivery_year')) || parsedDel.deliveryYear || null
+    safeNonNegativeInt(formData.get('delivery_year')) ||
+    parsedDel.deliveryYear ||
+    null
 
   const imagesList = list(formData, 'image')
     .map((img) => sanitizeSafeHttpUrl(img))
@@ -591,8 +704,7 @@ export function buildUnitPayloadWithMetaBackup(
     code: officialCode,
     country: ACTIVE_COUNTRY_CODE,
     country_code: ACTIVE_COUNTRY_CODE,
-    currency_code:
-      text(formData, 'currency_code').slice(0, 10) || ACTIVE_CURRENCY_CODE,
+    currency_code: ACTIVE_CURRENCY_CODE,
     listing_category: listingCategoryVal,
     rent_price: isRent ? effectivePaidAmount : rentPriceVal,
     rent_period: rentPeriodVal,
@@ -642,9 +754,7 @@ export function buildUnitPayloadWithMetaBackup(
     description: text(formData, 'description').slice(0, 5000) || null,
     contract_price: effectiveContractPrice,
     paid_amount: effectivePaidAmount,
-    market_price:
-      safeNum(formData.get('market_price'), effectiveContractPrice) ||
-      effectiveContractPrice,
+    market_price: effectiveMarketPrice,
     installment_amount: isRent ? 0 : instAmountVal,
     installment_frequency: isRent ? null : instFreqVal,
     contract_month: contractMonthVal,
@@ -652,27 +762,16 @@ export function buildUnitPayloadWithMetaBackup(
     years_left: isRent ? 0 : yearsLeftVal,
     has_annual_installment:
       !isRent && formData.get('has_annual_installment') === 'on',
-    annual_installment_amount: Math.max(
-      0,
-      safeNum(formData.get('annual_installment_amount'), 0) ?? 0
-    ),
-    willing_to_discount:
-      formData.get('willing_to_discount') === 'on' ||
-      formData.get('willing_to_discount') === 'true',
-    discount_amount: Math.max(
-      0,
-      safeNum(formData.get('discount_amount'), 0) ?? 0
-    ),
+    annual_installment_amount:
+      safeNonNegativeNum(formData.get('annual_installment_amount'), 0) ?? 0,
+    willing_to_discount: willingToDiscountVal,
+    discount_amount: effectiveDiscountAmount,
     has_overdue_installments:
       !isRent && formData.get('has_overdue_installments') === 'on',
-    overdue_installments: Math.max(
-      0,
-      safeNum(formData.get('overdue_installments'), 0) ?? 0
-    ),
-    overdue_total_amount: Math.max(
-      0,
-      safeNum(formData.get('overdue_total_amount'), 0) ?? 0
-    ),
+    overdue_installments:
+      safeNonNegativeNum(formData.get('overdue_installments'), 0) ?? 0,
+    overdue_total_amount:
+      safeNonNegativeNum(formData.get('overdue_total_amount'), 0) ?? 0,
     images: imagesList,
     documents: parsedDocuments,
   }

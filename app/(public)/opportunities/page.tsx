@@ -703,14 +703,24 @@ export default function OpportunitiesPage() {
       return true
     })
 
+    // SUPER VIP = 2, +VIP = 1, عادي = 0
+    const getBoostRank = (item: MappedProperty) => {
+      if (item.isUnderContract || !item.featured) return 0
+      return item.boostTier === 'vip_plus' ? 1 : 2
+    }
+
     return [...filtered].sort((a, b) => {
+      // 1. الوحدات المتاحة فوراً تأتي دائماً أولاً، والوحدات قيد التعاقد في نهاية القائمة
+      if (Boolean(a.isUnderContract) !== Boolean(b.isUnderContract)) {
+        return a.isUnderContract ? 1 : -1
+      }
+
       const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0
       const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0
+      const boostDiff = getBoostRank(b) - getBoostRank(a)
 
       if (strictDateSort || sortIdx === 1) {
-        if (!strictDateSort && a.featured !== b.featured) {
-          return a.featured ? -1 : 1
-        }
+        if (!strictDateSort && boostDiff !== 0) return boostDiff
         return dateB - dateA
       }
       if (sortIdx === 3) return a.cashNum - b.cashNum
@@ -722,9 +732,7 @@ export default function OpportunitiesPage() {
         if (a.isReady === b.isReady) return a.cashNum - b.cashNum
         return a.isReady ? -1 : 1
       }
-      if (a.featured !== b.featured) {
-        return a.featured ? -1 : 1
-      }
+      if (boostDiff !== 0) return boostDiff
       if (sortIdx === 2 || sortIdx === 0) {
         return b.gainNum - a.gainNum
       }

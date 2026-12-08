@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
   AlertTriangle,
@@ -133,7 +134,6 @@ export function SellerPromoSection({
     tier: 'super_vip' | 'vip_plus'
     message?: string
   }) => void
-  onCancelPromo?: () => void
 }) {
   const router = useRouter()
   const { locale, siteSettings } = useTranslation() as Record<string, any>
@@ -185,7 +185,7 @@ export function SellerPromoSection({
 
   const defaultAmt =
     initialAmount && initialAmount >= vipPlusDaily
-      ? initialAmount
+      ? Math.min(10000, initialAmount)
       : superVipDaily
 
   const [selectedPreset, setSelectedPreset] = useState<number | 'custom'>(
@@ -206,10 +206,9 @@ export function SellerPromoSection({
 
   useEffect(() => {
     if (initialAmount && initialAmount >= vipPlusDaily) {
-      setTopUpAmount(initialAmount)
-      setSelectedPreset(
-        presetValues.includes(initialAmount) ? initialAmount : 'custom'
-      )
+      const clamped = Math.min(10000, initialAmount)
+      setTopUpAmount(clamped)
+      setSelectedPreset(presetValues.includes(clamped) ? clamped : 'custom')
       setShowPackageDrawer(true)
     } else {
       setTopUpAmount(superVipDaily)
@@ -217,7 +216,7 @@ export function SellerPromoSection({
     }
   }, [initialAmount, vipPlusDaily, superVipDaily, presetValues])
 
-  // تحديث تلقائي عند الرجوع من بوابة Flitt ليظهر تفعيل الإعلان فوراً بدون إعادة تحميل يدوية
+  // 1. التقاط الرجوع من بوابة Flitt مرة واحدة عند التحميل قبل مسح الرابط من المكون الأب
   useEffect(() => {
     if (typeof window === 'undefined') return
     const params = new URLSearchParams(window.location.search)
@@ -227,18 +226,35 @@ export function SellerPromoSection({
     if (!isReturned || !returnedRef) return
 
     setFlittReturnRef(returnedRef)
-
-    const alreadySynced =
-      isCurrentlyFeatured &&
-      (boostActiveMeta?.order_ref === returnedRef ||
-        activeUnit.featured_fawry_code === returnedRef)
-
-    if (alreadySynced) {
-      setSyncingFlittReturn(false)
-      return
-    }
-
     setSyncingFlittReturn(true)
+  }, [])
+
+  // 2. إيقاف السبينر تلقائياً فور انعكاس التفعيل أو الطلب المعلّق في بيانات الوحدة
+  useEffect(() => {
+    if (!syncingFlittReturn || !flittReturnRef) return
+
+    const activeSynced =
+      isCurrentlyFeatured &&
+      (boostActiveMeta?.order_ref === flittReturnRef ||
+        activeUnit.featured_fawry_code === flittReturnRef)
+    const pendingSynced = boostPendingMeta?.order_ref === flittReturnRef
+
+    if (activeSynced || pendingSynced) {
+      setSyncingFlittReturn(false)
+    }
+  }, [
+    syncingFlittReturn,
+    flittReturnRef,
+    isCurrentlyFeatured,
+    boostActiveMeta?.order_ref,
+    boostPendingMeta?.order_ref,
+    activeUnit.featured_fawry_code,
+  ])
+
+  // 3. تحديث تلقائي محدود أثناء انتظار وصول Webhook من Flitt
+  useEffect(() => {
+    if (!syncingFlittReturn) return
+
     let attempts = 0
     const timer = window.setInterval(() => {
       attempts += 1
@@ -250,12 +266,7 @@ export function SellerPromoSection({
     }, 2500)
 
     return () => window.clearInterval(timer)
-  }, [
-    isCurrentlyFeatured,
-    boostActiveMeta?.order_ref,
-    activeUnit.featured_fawry_code,
-    router,
-  ])
+  }, [syncingFlittReturn, router])
 
   const pkgDetails = useMemo(
     () =>
@@ -286,12 +297,15 @@ export function SellerPromoSection({
     activeUnit.featured_until || boostActiveMeta?.ends_at || null
   const activeStartedAtIso = boostActiveMeta?.started_at || null
 
-  const sameRenewalAmount = Math.max(
-    vipPlusDaily,
-    Number(
-      boostActiveMeta?.amount_gel ||
-        activeUnit.featured_price ||
-        (currentTier === 'vip_plus' ? vipPlusDaily : superVipDaily)
+  const sameRenewalAmount = Math.min(
+    10000,
+    Math.max(
+      vipPlusDaily,
+      Number(
+        boostActiveMeta?.amount_gel ||
+          activeUnit.featured_price ||
+          (currentTier === 'vip_plus' ? vipPlusDaily : superVipDaily)
+      )
     )
   )
   const sameRenewalPkg = useMemo(
@@ -768,43 +782,60 @@ export function SellerPromoSection({
           )}
 
           {!boostPendingMeta?.is_renewal && (
-            <div className="flex flex-col gap-2 pt-1 sm:flex-row">
-              <button
-                type="button"
-                disabled={isPending || renewingSameBusy}
-                onClick={() =>
-                  startFlittCheckout({
-                    tier:
-                      sameRenewalPkg.tier === 'VIP+' ? 'vip_plus' : 'super_vip',
-                    days: sameRenewalPkg.days,
-                    amountGel: sameRenewalPkg.amount,
-                    isSameRenew: true,
-                  })
-                }
-                className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#ff6437] to-[#ff4f69] px-4 text-xs font-extrabold text-white shadow-2xs transition hover:opacity-95 disabled:opacity-60"
-              >
-                {renewingSameBusy ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : (
-                  <RefreshCw className="size-3.5" />
-                )}
-                <span>
-                  {t.boostRenewSameBtn} ({sameRenewalPkg.amount} {GEL})
-                </span>
-              </button>
+            <div className="space-y-2 pt-1">
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <button
+                  type="button"
+                  disabled={isPending || renewingSameBusy}
+                  onClick={() =>
+                    startFlittCheckout({
+                      tier:
+                        sameRenewalPkg.tier === 'VIP+'
+                          ? 'vip_plus'
+                          : 'super_vip',
+                      days: sameRenewalPkg.days,
+                      amountGel: sameRenewalPkg.amount,
+                      isSameRenew: true,
+                    })
+                  }
+                  className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#ff6437] to-[#ff4f69] px-4 text-xs font-extrabold text-white shadow-2xs transition hover:opacity-95 disabled:opacity-60"
+                >
+                  {renewingSameBusy ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <RefreshCw className="size-3.5" />
+                  )}
+                  <span>
+                    {t.boostRenewSameBtn} ({sameRenewalPkg.amount} {GEL})
+                  </span>
+                </button>
 
-              <button
-                type="button"
-                onClick={() => setShowPackageDrawer((prev) => !prev)}
-                className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 text-xs font-extrabold text-[#0f1d40] transition hover:bg-slate-50"
-              >
-                <Sparkles className="size-3.5 text-[#2563eb]" />
-                <span>
-                  {showPackageDrawer
-                    ? t.boostHidePickerBtn
-                    : t.boostChooseOtherBtn}
-                </span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setShowPackageDrawer((prev) => !prev)}
+                  className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 text-xs font-extrabold text-[#0f1d40] transition hover:bg-slate-50"
+                >
+                  <Sparkles className="size-3.5 text-[#2563eb]" />
+                  <span>
+                    {showPackageDrawer
+                      ? t.boostHidePickerBtn
+                      : t.boostChooseOtherBtn}
+                  </span>
+                </button>
+              </div>
+
+              <p className="text-[10.5px] leading-relaxed font-medium text-slate-500">
+                {t.boostInstantNonRefundablePrefix}
+                <Link
+                  href="/terms#boost-policy"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-bold text-[#007a5a] underline underline-offset-2 hover:text-[#006248]"
+                >
+                  {t.boostRefundPolicyLinkText}
+                </Link>
+                .
+              </p>
             </div>
           )}
 
@@ -972,11 +1003,19 @@ export function SellerPromoSection({
               <input
                 type="number"
                 dir="ltr"
+                min={vipPlusDaily}
+                max={10000}
                 value={topUpAmount}
                 onChange={(e) => {
-                  const next = Math.max(
-                    vipPlusDaily,
-                    Number(e.target.value) || vipPlusDaily
+                  const rawNum = Number(e.target.value)
+                  const next = Math.min(
+                    10000,
+                    Math.max(
+                      vipPlusDaily,
+                      Number.isFinite(rawNum) && rawNum > 0
+                        ? Math.round(rawNum)
+                        : vipPlusDaily
+                    )
                   )
                   setSelectedPreset(
                     presetValues.includes(next) ? next : 'custom'
@@ -1058,7 +1097,7 @@ export function SellerPromoSection({
             )}
           </div>
 
-          <div className="mt-4">
+          <div className="mt-4 space-y-2.5">
             <button
               type="button"
               disabled={isPending || submittingPayment}
@@ -1089,6 +1128,19 @@ export function SellerPromoSection({
                 </>
               )}
             </button>
+
+            <p className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2 text-start text-[10.5px] leading-relaxed font-medium text-slate-600">
+              {t.boostInstantNonRefundablePrefix}
+              <Link
+                href="/terms#boost-policy"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-bold text-[#007a5a] underline underline-offset-2 hover:text-[#006248]"
+              >
+                {t.boostRefundPolicyLinkText}
+              </Link>
+              .
+            </p>
           </div>
         </div>
       )}
@@ -1197,17 +1249,37 @@ export function SellerConfirmModal({
   confirmModal,
   setConfirmModal,
   currencySymbol,
+  hasActiveBoost = false,
+  remainingFeaturedDays = 0,
   isPending,
   onConfirm,
 }: {
   dir: 'rtl' | 'ltr'
+  locale?: LocaleCode | string
   t: Record<string, any>
   confirmModal: ConfirmModalState
   setConfirmModal: (v: ConfirmModalState) => void
   currencySymbol: string
+  hasActiveBoost?: boolean
+  remainingFeaturedDays?: number
   isPending: boolean
   onConfirm: () => void
 }) {
+  const showActiveBoostWarn =
+    Boolean(hasActiveBoost) &&
+    Boolean(confirmModal) &&
+    (confirmModal?.type === 'pause' || confirmModal?.type === 'delete')
+
+  const activeBoostWarnText = useMemo(() => {
+    if (!showActiveBoostWarn || !confirmModal) return ''
+    const days = String(Math.max(1, Number(remainingFeaturedDays) || 1))
+    const tpl =
+      confirmModal.type === 'delete'
+        ? t.activeBoostDeleteWarn
+        : t.activeBoostPauseWarn
+    return String(tpl || '').replace('{days}', days)
+  }, [showActiveBoostWarn, confirmModal, remainingFeaturedDays, t])
+
   return (
     <Dialog
       open={Boolean(confirmModal)}
@@ -1273,6 +1345,13 @@ export function SellerConfirmModal({
                 {confirmModal.type === 'cancel_promo' && t.modalCancelPromoDesc}
               </DialogDescription>
             </DialogHeader>
+
+            {showActiveBoostWarn && activeBoostWarnText && (
+              <div className="mt-2.5 flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-start text-[11.5px] leading-relaxed font-bold text-amber-950">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
+                <span>{activeBoostWarnText}</span>
+              </div>
+            )}
 
             <DialogFooter className="mt-4 flex flex-row items-center justify-end gap-2">
               <Button

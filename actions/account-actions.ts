@@ -1416,6 +1416,9 @@ export async function deleteUnitBySellerAction(unitId: string) {
         previous_status: unit?.status || 'pending',
         status: 'deleted_by_seller',
         submission_type: 'deleted_by_seller',
+        is_featured: false,
+        boost_tier: null,
+        featured_status: 'none',
         last_seller_edit_at: nowIso,
         admin_note: noteText,
       })
@@ -1459,6 +1462,7 @@ export async function deleteUnitBySellerAction(unitId: string) {
     revalidatePath('/account/offers')
     revalidatePath('/opportunities')
     revalidatePath('/admin/properties')
+    revalidatePath('/admin/promotions')
     revalidatePath('/admin/deals')
     revalidatePath('/admin/offers')
     return { success: true }
@@ -2027,65 +2031,6 @@ export async function requestUnitPromotionAction(payload: {
     }
   } catch {
     return { success: false, error: msg.promoFailed }
-  }
-}
-
-export async function cancelUnitPromotionBySellerAction(unitId: string) {
-  const { t: msg } = await getAccDict()
-  try {
-    const session = await getVerifiedSessionUser()
-    if (!session) return { success: false, error: msg.sessionExpired }
-    const { supabase, user } = session
-
-    const unit = await verifyUnitOwnership(supabase, unitId, user)
-    if (!unit) return { success: false, error: msg.unitNotFound }
-
-    const wasActive = Boolean(unit.is_featured)
-    const unitCode = getUnifiedUnitCode(String(unit.id), unit.code)
-
-    const { error } = await supabase
-      .from('sell_requests')
-      .update({
-        is_featured: false,
-        boost_tier: null,
-        featured_status: 'none',
-        featured_fawry_code: null,
-        featured_days: 0,
-        featured_price: 0,
-        featured_until: null,
-      })
-      .eq('id', unitId)
-
-    if (error) return { success: false, error: msg.cancelPromoFailed }
-
-    try {
-      await supabase
-        .from('boost_requests')
-        .update({ status: 'rejected' })
-        .eq('unit_id', unitId)
-        .in('status', ['pending_admin_approval', 'awaiting_payment'])
-
-      await supabase.from('notifications').insert({
-        user_id: null,
-        role: 'admin',
-        title: wasActive
-          ? `⏹ ${msg.promoStoppedNotifTitle} (${unitCode})`
-          : `✕ ${msg.promoCancelledNotifTitle} (${unitCode})`,
-        message: `${unit.name || ''} (${unit.project_name || ''})`,
-        type: 'property',
-        link: '/admin/promotions',
-        is_read: false,
-      })
-    } catch {}
-
-    revalidatePath('/')
-    revalidatePath('/account')
-    revalidatePath('/opportunities')
-    revalidatePath('/admin/properties')
-    revalidatePath('/admin/promotions')
-    return { success: true }
-  } catch {
-    return { success: false, error: msg.unexpected }
   }
 }
 

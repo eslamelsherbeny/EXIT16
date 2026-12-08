@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { Check, ShieldCheck } from 'lucide-react'
+import { Check, Clock, ShieldCheck } from 'lucide-react'
 import { getLocalizedGeorgiaAreaName } from '@/components/shared/georgia-areas'
 import { HomePropertyCard } from '@/components/features/home/home-property-card'
 import { type HomeUnitCardItem } from '@/components/features/home/home-data'
@@ -68,6 +68,7 @@ export type MappedProperty = {
   contractYear: number
   featured: boolean
   boostTier?: 'super_vip' | 'vip_plus' | null
+  isUnderContract: boolean
   viewsCount: number
   createdAt?: string
   image: string
@@ -114,7 +115,7 @@ export function mapDbRowToProperty(
   row: any,
   locale: LocaleCode,
   t: Dictionary['opportunitiesPage'],
-  commissionRate = 0.0125
+  commissionRate = 0.03
 ): MappedProperty {
   const activeLocale: LocaleCode = ['ar', 'en', 'ru', 'ka'].includes(locale)
     ? locale
@@ -213,7 +214,12 @@ export function mapDbRowToProperty(
   const validImage =
     validImages.length > 0 ? validImages[0] : DEFAULT_FALLBACK_IMAGE
 
+  const cleanRowStatus = String(row.status || '').trim().toLowerCase()
+  const isUnderContract =
+    Boolean(row.__isUnderContractDeal) || cleanRowStatus === 'transferring'
+
   const isFeaturedActive =
+    !isUnderContract &&
     Boolean(row.is_featured) &&
     (!row.featured_until || new Date(row.featured_until) > new Date())
 
@@ -284,6 +290,7 @@ export function mapDbRowToProperty(
     contractYear: Number(row.contract_year ?? meta.contract_year) || 2024,
     featured: isFeaturedActive,
     boostTier: resolvedBoostTier,
+    isUnderContract,
     viewsCount: Math.max(1, Number(row.views_count) || 1),
     createdAt: unifiedPublishedAt,
     image: validImage,
@@ -300,6 +307,14 @@ export function OpportunityCard({
   liked: boolean
   onToggleLike: (id: string) => void
 }) {
+  const { t: dict } = useTranslation()
+  const underContractLabel =
+    (dict.unitDetailsPage as Record<string, any>)?.uiLabels
+      ?.underContractBadge || enDict.unitDetailsPage.uiLabels.underContractBadge
+  const waitlistHint =
+    (dict.accountPages as Record<string, any>)?.offers?.waitlistBtnLabel ||
+    enDict.accountPages.offers.waitlistBtnLabel
+
   const unifiedUnit: HomeUnitCardItem = {
     id: property.id,
     code: property.code,
@@ -333,13 +348,41 @@ export function OpportunityCard({
     createdAt: property.createdAt,
   }
 
+  if (!property.isUnderContract) {
+    return (
+      <HomePropertyCard
+        unit={unifiedUnit}
+        isFav={liked}
+        onToggleFav={onToggleLike}
+        fullWidthOnGrid={true}
+      />
+    )
+  }
+
   return (
-    <HomePropertyCard
-      unit={unifiedUnit}
-      isFav={liked}
-      onToggleFav={onToggleLike}
-      fullWidthOnGrid={true}
-    />
+    <div className="flex h-full flex-col overflow-hidden rounded-[22px] border-2 border-amber-300/90 bg-amber-50/40 shadow-xs transition hover:border-amber-400">
+      <Link
+        href={`/opportunities/${property.id}`}
+        className="flex items-center justify-between gap-2 border-b border-amber-200/90 bg-gradient-to-r from-amber-100/90 via-amber-50 to-orange-50 px-3.5 py-2 text-start"
+      >
+        <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-black text-amber-950">
+          <Clock className="size-3.5 shrink-0 text-amber-600" />
+          <span>{underContractLabel}</span>
+        </span>
+        <span className="truncate text-[10px] font-bold text-amber-800/90">
+          {waitlistHint}
+        </span>
+      </Link>
+
+      <div className="flex-1 [&>*]:h-full [&>*]:rounded-t-none [&>*]:border-0 [&>*]:shadow-none">
+        <HomePropertyCard
+          unit={unifiedUnit}
+          isFav={liked}
+          onToggleFav={onToggleLike}
+          fullWidthOnGrid={true}
+        />
+      </div>
+    </div>
   )
 }
 

@@ -814,6 +814,7 @@ export async function processSellerStep2Action(payload: {
     const unitCountryCode = ACTIVE_COUNTRY_CODE
     const userCountryCode = (payload.userCountry || ACTIVE_COUNTRY_CODE)
       .trim()
+      .slice(0, 5)
       .toUpperCase()
     const listingCategory = payload.listingCategory || 'exit'
     const isRent =
@@ -935,10 +936,31 @@ export async function processSellerStep2Action(payload: {
           .maybeSingle()
 
         if (existingRow && existingRow.user_id === userId) {
-          const existingSt = String(existingRow.status || '').trim().toLowerCase()
-         if (existingSt === 'transferring' || existingSt === 'sold') {
-         return payload.existingUnitId
+          const existingSt = String(existingRow.status || '')
+            .trim()
+            .toLowerCase()
+
+          if (
+            existingSt === 'transferring' ||
+            existingSt === 'sold' ||
+            existingSt === 'offer_received' ||
+            existingSt === 'deleted_by_seller'
+          ) {
+            return payload.existingUnitId
           }
+
+          const { data: liveOfferOnUnit } = await supabase
+            .from('property_offers')
+            .select('id')
+            .eq('property_id', payload.existingUnitId)
+            .in('status', ['accepted', 'pending_seller', 'counter_offered'])
+            .limit(1)
+            .maybeSingle()
+
+          if (liveOfferOnUnit) {
+            return payload.existingUnitId
+          }
+
           unitData.code = existingRow.code || generatedCode
           unitData.status = existingRow.status || 'pending'
           unitData.documents = {

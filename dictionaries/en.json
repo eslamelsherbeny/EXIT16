@@ -325,13 +325,13 @@
       "walletBadge": "Wallet & Boost Balance",
       "walletTitlePrefix": "Top Up Your Balance",
       "walletTitleAccent": "With Any Amount",
-      "walletDesc": "Promote your listings with SUPER VIP and VIP+ boosts. Once paid and verified by Admin, your listing boost activates automatically.",
+      "walletDesc": "Promote your published listings with SUPER VIP and VIP+ boosts. Once paid via Flitt, your listing boost activates automatically and immediately.",
       "feature1Title": "All Payment Methods",
       "feature1Desc": "Direct, secure online card payment via Flitt (Visa · Mastercard · Apple Pay · Google Pay).",
-      "feature2Title": "100% Refundable",
-      "feature2Desc": "Any unspent balance is fully refundable at any time upon request.",
-      "feature3Title": "Instant 1:1 Credit",
-      "feature3Desc": "0% fees. Every 1 GEL goes directly to your listing boost.",
+      "feature2Title": "Instant Auto-Activation",
+      "feature2Desc": "Your published listing moves to the top immediately after Flitt checkout; refunds apply only if activation fails.",
+      "feature3Title": "Stackable Days & 0% Extra Fees",
+      "feature3Desc": "0% extra fees — renewing while active stacks new days directly on top of your current expiry.",
       "quickAmounts": "Quick amounts",
       "starterBadge": "Starter",
       "recommendedBadge": "Recommended 🔥",
@@ -348,7 +348,7 @@
       "topUpToBtnTemplate": "Choose {target} ₾",
       "unitCodePlaceholder": "Your unit code (optional — for instant admin activation)",
       "neverExpires": "Never expires",
-      "fullyRefundable": "Fully refundable",
+      "fullyRefundable": "Instant activation",
       "payWithCardBtnTemplate": "Pay {amt} ₾ with Card",
       "bankTransferBtnTemplate": "Bank Transfer {amt} ₾",
       "boostRecordedMsgTemplate": "Boost request ({tier} — {amt} ₾ for {days} days){codePart} recorded. It will activate automatically once payment and listing are approved by Admin.",
@@ -1844,7 +1844,11 @@
       "waSpeedUpMsgPrefix": "Hello DualDealz team, I paid for a boost package via Flitt and would like to speed up activation",
       "waRefundMsgPrefix": "Hello DualDealz team, I need assistance regarding boost request ref",
       "boostViewPackagesBtn": "View Packages / Add Days",
-      "boostWaitingStackNote": "Note: You have a paid request awaiting activation. You can preview packages below or add more days and they will stack upon activation."
+      "boostWaitingStackNote": "Note: You have a paid request awaiting activation. You can preview packages below or add more days and they will stack upon activation.",
+      "boostInstantNonRefundablePrefix": "Your boost activates automatically upon payment and days start counting immediately. By continuing, you agree to immediate digital service delivery and that fees are non-refundable once activated under our ",
+      "boostRefundPolicyLinkText": "Terms & Refund Policy",
+      "activeBoostPauseWarn": "Notice: This unit currently has an active boost ({days}d remaining). Pausing the listing will not pause the boost countdown, and paid fees are non-refundable.",
+      "activeBoostDeleteWarn": "Notice: This unit currently has an active boost ({days}d remaining). Deleting the listing will permanently end the boost with no refund of paid fees."
     },
     "buyer": {
       "popularAreas": [
@@ -2895,7 +2899,7 @@
     "terms": {
       "backHome": "Home",
       "title": "Terms & Conditions",
-      "lastUpdated": "Last updated: November 2026",
+      "lastUpdated": "Last updated: December 2026",
       "intro": "Welcome to DualDealz. By accessing our platform, creating an account, listing a property for contract assignment, or submitting a purchase offer, you agree to comply with these Terms & Conditions designed to protect both sellers and buyers.",
       "sections": [
         {
@@ -2923,8 +2927,8 @@
           "body": "All contract transfers and cash settlements take place officially at the developer's headquarters and/or the National Agency of Public Registry (NAPR). DualDealz facilitates document verification, matching, negotiation, and transfer coordination, and is not liable for pre-existing contractual disputes with developers or construction delays."
         },
         {
-          "title": "7. Listing Boost Packages (+VIP & SUPER VIP)",
-          "body": "Sellers may purchase optional promotional boost packages to feature their units at the top of the marketplace. Boosts activate upon Admin approval of the listing and payment confirmation. If a listing cannot be approved due to document issues, any unspent boost payment is 100% refundable."
+          "title": "7. Listing Boost Packages (+VIP & SUPER VIP) & Refund Policy",
+          "body": "Owners of approved, live listings — that are not in an active deal or contract transfer — may purchase optional promotional boost packages (+VIP and SUPER VIP) to feature their units at the top of the homepage and marketplace. Boosting is not available for pending, paused, sold, or under-contract listings. Boosts activate automatically and immediately upon successful payment via Flitt, and boost days start counting immediately. Because boosts are an immediately delivered digital service, fees are non-refundable once activated; entering an accepted deal/transfer, selling, pausing, or deleting the unit before expiry does not pause the countdown or entitle a refund. Full refunds apply only if activation fails due to a technical issue or if the listing becomes unavailable or enters a deal at the exact moment of payment before activation."
         },
         {
           "title": "8. Pausing, Deleting Listings & Account Closure",

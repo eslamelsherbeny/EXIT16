@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import {
   Bus,
+  Clock,
   Compass,
   Crown,
   Dumbbell,
@@ -149,6 +150,11 @@ export function Search3DMapView({
   const activeLocale = (locale as LocaleCode) || 'ar'
   const USD = '$'
   const mT = dict.opportunitiesPage.mapView
+  const underContractLabel =
+    (dict.unitDetailsPage as Record<string, any>)?.uiLabels
+      ?.underContractBadge || ''
+  const waitlistHint =
+    (dict.accountPages as Record<string, any>)?.offers?.waitlistBtnLabel || ''
 
   const wrapperRef = useRef<HTMLDivElement | null>(null)
   const mapContainerRef = useRef<HTMLDivElement | null>(null)
@@ -312,9 +318,16 @@ export function Search3DMapView({
 
         mapFilteredProperties.forEach((prop, idx) => {
           const { lat, lng } = getStableUnitCoords(prop, idx)
+          const isUnderContract = Boolean(prop.isUnderContract)
+          const isCurrentlySelected = selectedProp?.id === prop.id
+          const baseZIndex = isCurrentlySelected
+            ? '40'
+            : isUnderContract
+              ? '10'
+              : '15'
 
           const pinWrapper = document.createElement('div')
-          pinWrapper.style.zIndex = selectedProp?.id === prop.id ? '40' : '15'
+          pinWrapper.style.zIndex = baseZIndex
 
           const pinBtn = document.createElement('button')
           pinBtn.type = 'button'
@@ -326,7 +339,6 @@ export function Search3DMapView({
           const tier =
             prop.boostTier || (prop.featured ? 'super_vip' : null)
           const hasMarketGain = (prop.gainNum || 0) > 0
-          const isCurrentlySelected = selectedProp?.id === prop.id
 
           pinBtn.className =
             'cursor-pointer select-none whitespace-nowrap rounded-full px-3.5 py-1 text-xs font-extrabold shadow-md transition-colors duration-150'
@@ -335,6 +347,10 @@ export function Search3DMapView({
             pinBtn.style.backgroundColor = '#0f1d40'
             pinBtn.style.color = '#ffffff'
             pinBtn.style.border = '2px solid #ffffff'
+          } else if (isUnderContract) {
+            pinBtn.style.backgroundColor = '#fef3c7'
+            pinBtn.style.color = '#92400e'
+            pinBtn.style.border = '2px solid #d97706'
           } else if (showPriceVsMarket && hasMarketGain) {
             pinBtn.style.backgroundColor = '#007a5a'
             pinBtn.style.color = '#ffffff'
@@ -350,21 +366,28 @@ export function Search3DMapView({
                   : '2px solid #2563eb'
           }
 
-          pinBtn.textContent = shortPrice
+          pinBtn.textContent = isUnderContract
+            ? `⏳ ${shortPrice}`
+            : shortPrice
 
           pinBtn.onmouseenter = () => {
             if (!isCurrentlySelected) {
-              pinBtn.style.backgroundColor = '#eff6ff'
+              pinBtn.style.backgroundColor = isUnderContract
+                ? '#fde68a'
+                : '#eff6ff'
             }
             pinWrapper.style.zIndex = '50'
           }
 
           pinBtn.onmouseleave = () => {
             if (!isCurrentlySelected) {
-              pinBtn.style.backgroundColor =
-                showPriceVsMarket && hasMarketGain ? '#007a5a' : '#ffffff'
+              pinBtn.style.backgroundColor = isUnderContract
+                ? '#fef3c7'
+                : showPriceVsMarket && hasMarketGain
+                  ? '#007a5a'
+                  : '#ffffff'
             }
-            pinWrapper.style.zIndex = '15'
+            pinWrapper.style.zIndex = baseZIndex
           }
 
           pinBtn.onclick = (e) => {
@@ -425,7 +448,6 @@ export function Search3DMapView({
             'flex items-center gap-1 rounded-full border-2 border-white px-2.5 py-0.5 text-[10px] font-extrabold text-white shadow-md'
           innerBadge.style.backgroundColor = badgeColor
 
-          // استخدام textContent بدلاً من innerHTML لمنع ثغرة DOM XSS
           const labelSpan = document.createElement('span')
           labelSpan.className = 'max-w-[130px] truncate'
           labelSpan.textContent = String(poi.name || '')
@@ -919,7 +941,13 @@ export function Search3DMapView({
       )}
 
       {selectedProp && (
-        <div className="absolute bottom-20 start-4 z-30 w-80 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl animate-in fade-in zoom-in-95 duration-150 sm:start-6">
+        <div
+          className={`absolute bottom-20 start-4 z-30 w-80 overflow-hidden rounded-2xl border bg-white shadow-2xl animate-in fade-in zoom-in-95 duration-150 sm:start-6 ${
+            selectedProp.isUnderContract
+              ? 'border-2 border-amber-400'
+              : 'border-slate-200'
+          }`}
+        >
           <div className="relative h-40 w-full bg-slate-100">
             <img
               src={selectedProp.image}
@@ -934,17 +962,26 @@ export function Search3DMapView({
               <X className="size-4" />
             </button>
 
-            {selectedTier === 'super_vip' && (
-              <span className="absolute top-2.5 start-2.5 inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#ff6437] to-[#ff4f69] px-2.5 py-0.5 text-[10px] font-bold text-white shadow-sm">
-                <Crown className="size-3" />
-                <span>SUPER VIP</span>
+            {selectedProp.isUnderContract && underContractLabel ? (
+              <span className="absolute top-2.5 start-2.5 inline-flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-0.5 text-[10px] font-extrabold text-white shadow-sm">
+                <Clock className="size-3" />
+                <span>{underContractLabel}</span>
               </span>
-            )}
-            {selectedTier === 'vip_plus' && (
-              <span className="absolute top-2.5 start-2.5 inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#4f46e5] to-[#7c3aed] px-2.5 py-0.5 text-[10px] font-bold text-white shadow-sm">
-                <Flame className="size-3" />
-                <span>+VIP</span>
-              </span>
+            ) : (
+              <>
+                {selectedTier === 'super_vip' && (
+                  <span className="absolute top-2.5 start-2.5 inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#ff6437] to-[#ff4f69] px-2.5 py-0.5 text-[10px] font-bold text-white shadow-sm">
+                    <Crown className="size-3" />
+                    <span>SUPER VIP</span>
+                  </span>
+                )}
+                {selectedTier === 'vip_plus' && (
+                  <span className="absolute top-2.5 start-2.5 inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#4f46e5] to-[#7c3aed] px-2.5 py-0.5 text-[10px] font-bold text-white shadow-sm">
+                    <Flame className="size-3" />
+                    <span>+VIP</span>
+                  </span>
+                )}
+              </>
             )}
 
             <span className="absolute bottom-2.5 start-2.5 rounded-md bg-black/75 px-2 py-0.5 font-mono text-[10px] font-bold text-white">
@@ -1003,6 +1040,13 @@ export function Search3DMapView({
               )}
             </div>
 
+            {selectedProp.isUnderContract && waitlistHint && (
+              <div className="mt-2 flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[10.5px] font-extrabold text-amber-950">
+                <Clock className="size-3.5 shrink-0 text-amber-600" />
+                <span className="line-clamp-1">{waitlistHint}</span>
+              </div>
+            )}
+
             <div className="mt-2 flex items-center justify-between pt-1.5 text-[10.5px] font-medium text-slate-400">
               <span className="inline-flex items-center gap-1">
                 <Eye className="size-3" />
@@ -1018,7 +1062,11 @@ export function Search3DMapView({
 
             <Link
               href={`/opportunities/${selectedProp.id}`}
-              className="mt-2.5 flex h-9 w-full items-center justify-center rounded-xl bg-gradient-to-r from-[#ff6437] to-[#ff4f69] text-xs font-bold text-white hover:opacity-95"
+              className={`mt-2.5 flex h-9 w-full items-center justify-center rounded-xl text-xs font-bold text-white hover:opacity-95 ${
+                selectedProp.isUnderContract
+                  ? 'bg-gradient-to-r from-amber-500 to-orange-600'
+                  : 'bg-gradient-to-r from-[#ff6437] to-[#ff4f69]'
+              }`}
             >
               {mT.viewDetailsBtn}
             </Link>

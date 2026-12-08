@@ -3,6 +3,7 @@
 import { cookies, headers } from 'next/headers'
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 import { getServerI18n } from '@/lib/i18n/server-dictionary'
+import { getUnitActiveClosingDeal } from '@/lib/offers/lifecycle'
 import {
   getSecret,
   getSupabase,
@@ -39,11 +40,16 @@ const LOCKED_UNIT_STATUSES = new Set([
 const UUID_REGEX =
   /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/
 
-// حماية من إغراق الرفع للزوار قبل إنشاء الحساب
 const uploadRateLimitMap = new Map<string, { count: number; resetAt: number }>()
+let privateBucketEnsured = false
 
 function checkUploadRateLimit(key: string, maxRequests = 30): boolean {
   const now = Date.now()
+  if (uploadRateLimitMap.size > 2000) {
+    for (const [k, v] of uploadRateLimitMap.entries()) {
+      if (now > v.resetAt) uploadRateLimitMap.delete(k)
+    }
+  }
   const entry = uploadRateLimitMap.get(key)
   if (!entry || now > entry.resetAt) {
     uploadRateLimitMap.set(key, { count: 1, resetAt: now + 15 * 60 * 1000 })
@@ -99,12 +105,16 @@ async function getOrCreateDraftFolderId(): Promise<string> {
 }
 
 async function ensurePrivateDocumentsBucket(supabase: any) {
+  if (privateBucketEnsured) return
   try {
     const { data: existing } = await supabase.storage.getBucket(
       'unit-documents'
     )
-    if (existing) return
-    await supabase.storage.createBucket('unit-documents', {
+    if (existing) {
+      privateBucketEnsured = true
+      return
+    }
+    const { error } = await supabase.storage.createBucket('unit-documents', {
       public: false,
       fileSizeLimit: MAX_FILE_SIZE_BYTES,
       allowedMimeTypes: [
@@ -115,6 +125,7 @@ async function ensurePrivateDocumentsBucket(supabase: any) {
         'application/pdf',
       ],
     })
+    if (!error) privateBucketEnsured = true
   } catch {}
 }
 
@@ -142,7 +153,6 @@ export async function createSignedUploadUrlAction(params: {
   const fallbackErr = stDict.uploadPrepareFailed || accDict.docSaveFailed
 
   try {
-    // التحقق الصريح من نوع الرفع لمنع أي قيمة غير معروفة
     if (params.kind !== 'unit_photo' && params.kind !== 'unit_document') {
       return {
         success: false,
@@ -176,7 +186,6 @@ export async function createSignedUploadUrlAction(params: {
     const safeContentType = EXT_TO_MIME[ext]
     const rawMime = String(params.contentType || '').toLowerCase().trim()
 
-    // تطابق صارم بين نوع الملف المعلن والامتداد المسموح لهذا القسم
     if (rawMime) {
       const isJpgAlias =
         (ext === 'jpg' || ext === 'jpeg') && rawMime === 'image/jpg'
@@ -196,6 +205,25 @@ export async function createSignedUploadUrlAction(params: {
 
     const supabase = await getSupabase()
     const sessionUser = await getVerifiedSellerSession(supabase)
+
+    const role = String(sessionUser?.role || 'user').trim().toLowerCase()
+    const isStaff =
+      role === 'owner' ||
+      role === 'admin' ||
+      role === 'moderator' ||
+      role === 'sales'
+
+    if (
+      sessionUser &&
+      !isStaff &&
+      String(sessionUser.status || '').trim().toLowerCase() ===
+        'deletion_pending'
+    ) {
+      return {
+        success: false,
+        error: stDict.unauthorizedUpload || fallbackErr,
+      }
+    }
 
     const rateKey = sessionUser
       ? `user:${sessionUser.id}`
@@ -218,24 +246,23 @@ export async function createSignedUploadUrlAction(params: {
         }
       }
 
-      const role = String(sessionUser.role || 'user').trim().toLowerCase()
-      const isStaff =
-        role === 'owner' ||
-        role === 'admin' ||
-        role === 'moderator' ||
-        role === 'sales'
-
-      const { data: unit } = await supabase
-        .from('sell_requests')
-        .select('id, user_id, status')
-        .eq('id', cleanUnitId)
-        .maybeSingle()
+      const [{ data: unit }, activeDealOnUnit] = await Promise.all([
+        supabase
+          .from('sell_requests')
+          .select('id, user_id, status')
+          .eq('id', cleanUnitId)
+          .maybeSingle(),
+        isStaff
+          ? Promise.resolve(null)
+          : getUnitActiveClosingDeal(supabase, cleanUnitId),
+      ])
 
       const unitStatus = String(unit?.status || '').trim().toLowerCase()
       if (
         !unit ||
         (!isStaff && String(unit.user_id || '') !== String(sessionUser.id)) ||
-        (!isStaff && LOCKED_UNIT_STATUSES.has(unitStatus))
+        (!isStaff &&
+          (LOCKED_UNIT_STATUSES.has(unitStatus) || Boolean(activeDealOnUnit)))
       ) {
         return {
           success: false,
@@ -278,8 +305,10 @@ export async function createSignedUploadUrlAction(params: {
     }
 
     // مستندات الملكية وجواز السفر تُرفع في Bucket خاص (Private) محمي بالكامل
-    const cleanDocKey = ALLOWED_DOC_KEYS.has(String(params.docKey || ''))
-      ? String(params.docKey)
+    const rawDocKey = String(params.docKey || '').trim().toLowerCase()
+    const normalizedDocKey = rawDocKey === 'national_id' ? 'passport' : rawDocKey
+    const cleanDocKey = ALLOWED_DOC_KEYS.has(normalizedDocKey)
+      ? normalizedDocKey
       : 'contract'
 
     await ensurePrivateDocumentsBucket(supabase)

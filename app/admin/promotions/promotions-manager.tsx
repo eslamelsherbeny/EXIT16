@@ -119,8 +119,20 @@ function formatRemainingDetailed(
   return `${Math.max(1, hours)} ${pm.hoursAgoSuffix || "h"}`
 }
 
-function isUnitLiveForBoost(unit?: SellRequest | null): boolean {
+function isUnitCurrentlyFeatured(unit?: SellRequest | null): boolean {
   if (!unit) return false
+  return (
+    Boolean(unit.is_featured) &&
+    (!unit.featured_until || new Date(unit.featured_until) > new Date())
+  )
+}
+
+function isUnitLiveForBoost(
+  unit: SellRequest | null | undefined,
+  lockedDealUnitIdSet: Set<string>
+): boolean {
+  if (!unit) return false
+  if (lockedDealUnitIdSet.has(String(unit.id))) return false
   const st = String(unit.status || "").trim().toLowerCase()
   return st === "active" || st === "offer_received"
 }
@@ -128,9 +140,11 @@ function isUnitLiveForBoost(unit?: SellRequest | null): boolean {
 export function PromotionsManager({
   properties,
   boostRequests,
+  lockedDealUnitIds = [],
 }: {
   properties: SellRequest[]
   boostRequests: BoostRequestRow[]
+  lockedDealUnitIds?: string[]
 }) {
   const router = useRouter()
   const { t: dict, locale, dir } = useTranslation()
@@ -158,6 +172,12 @@ export function PromotionsManager({
     orderRef?: string | null
   } | null>(null)
   const [rejectReason, setRejectReason] = useState("")
+  const [stopTarget, setStopTarget] = useState<{
+    unitId: string
+    title: string
+    isFlittSource: boolean
+    orderRef?: string | null
+  } | null>(null)
   const [manualModalUnit, setManualModalUnit] = useState<SellRequest | null>(
     null
   )
@@ -168,6 +188,11 @@ export function PromotionsManager({
   const [manualCashGel, setManualCashGel] = useState<string>("0")
   const [busyId, setBusyId] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
+
+  const lockedDealUnitIdSet = useMemo(
+    () => new Set<string>(lockedDealUnitIds.map(String)),
+    [lockedDealUnitIds]
+  )
 
   const propsMap = useMemo(
     () => new Map(properties.map((p) => [String(p.id), p])),
@@ -203,7 +228,7 @@ export function PromotionsManager({
     () =>
       properties.filter(
         (p) =>
-          !p.is_featured &&
+          !isUnitCurrentlyFeatured(p) &&
           p.featured_status === "pending_payment" &&
           !pendingUnitIdsInBoostTable.has(String(p.id))
       ),
@@ -211,12 +236,7 @@ export function PromotionsManager({
   )
 
   const activeFeaturedUnits = useMemo(
-    () =>
-      properties.filter(
-        (p) =>
-          Boolean(p.is_featured) &&
-          (!p.featured_until || new Date(p.featured_until) > new Date())
-      ),
+    () => properties.filter((p) => isUnitCurrentlyFeatured(p)),
     [properties]
   )
 
@@ -234,9 +254,11 @@ export function PromotionsManager({
   const eligibleManualUnits = useMemo(
     () =>
       properties.filter(
-        (p) => isUnitLiveForBoost(p) && !Boolean(p.is_featured)
+        (p) =>
+          isUnitLiveForBoost(p, lockedDealUnitIdSet) &&
+          !isUnitCurrentlyFeatured(p)
       ),
-    [properties]
+    [properties, lockedDealUnitIdSet]
   )
 
   const q = search.trim().toLowerCase()
@@ -280,8 +302,11 @@ export function PromotionsManager({
 
   function renderUnitStatusBadge(unit?: SellRequest | null) {
     if (!unit) return null
-    const st = String(unit.status || "pending").trim().toLowerCase()
-    const isLive = isUnitLiveForBoost(unit)
+    const isInLockedDeal = lockedDealUnitIdSet.has(String(unit.id))
+    const st = isInLockedDeal
+      ? "transferring"
+      : String(unit.status || "pending").trim().toLowerCase()
+    const isLive = isUnitLiveForBoost(unit, lockedDealUnitIdSet)
     const label = propStatuses[st] || st
 
     return (
@@ -384,14 +409,17 @@ export function PromotionsManager({
     })
   }
 
-  function handleStopActivePromo(unitId: string) {
-    setBusyId(unitId)
+  function handleConfirmStopActivePromo() {
+    if (!stopTarget) return
+    const targetUnitId = stopTarget.unitId
+    setBusyId(targetUnitId)
     setNotice(null)
     startTransition(async () => {
       try {
-        const res = await managePropertyPromotionAction(unitId, "cancel")
+        const res = await managePropertyPromotionAction(targetUnitId, "cancel")
         if (res.success) {
           setNotice({ text: pm.cancelledSuccess })
+          setStopTarget(null)
           router.refresh()
         } else {
           setNotice({ text: res.error || propDict.loadError, isError: true })
@@ -445,10 +473,8 @@ export function PromotionsManager({
           ? getPropertyHeadline(unit, propDict.table?.unspecifiedProject)
           : uCode
         const isFlittPaid = req.status === "paid_pending_approval"
-        const canActivateNow = isUnitLiveForBoost(unit)
-        const isRenewal =
-          Boolean(unit?.is_featured) &&
-          (!unit?.featured_until || new Date(unit.featured_until) > new Date())
+        const canActivateNow = isUnitLiveForBoost(unit, lockedDealUnitIdSet)
+        const isRenewal = isUnitCurrentlyFeatured(unit)
         const isBusy = isPending && busyId === req.id
 
         if (isOrphan) {
@@ -701,7 +727,7 @@ export function PromotionsManager({
         )
         const tierLabel =
           unit.boost_tier === "vip_plus" ? "+VIP" : "SUPER VIP"
-        const canActivateNow = isUnitLiveForBoost(unit)
+        const canActivateNow = isUnitLiveForBoost(unit, lockedDealUnitIdSet)
         const isBusy = isPending && busyId === unit.id
 
         return (
@@ -792,6 +818,10 @@ export function PromotionsManager({
     <>
       {filteredActiveFeaturedUnits.map((unit) => {
         const uCode = deriveShortUnitCode(unit.id, unit.code)
+        const unitHeadline = getPropertyHeadline(
+          unit,
+          propDict.table?.unspecifiedProject
+        )
         const isVipPlus = unit.boost_tier === "vip_plus"
         const isBusy = isPending && busyId === unit.id
         const activeMeta = (unit.documents?.__unit_meta?.boost_active ||
@@ -829,13 +859,14 @@ export function PromotionsManager({
             ? Math.max(0, totalViews - activeMeta.views_baseline)
             : null
 
+        const canExtend = isUnitLiveForBoost(unit, lockedDealUnitIdSet)
+
         return (
           <div
             key={unit.id}
             className="rounded-2xl border border-amber-300 bg-white p-3.5 shadow-2xs sm:p-4"
           >
             <div className="space-y-2.5">
-              {/* السطر العلوي: بيانات الوحدة + شارة الحالة */}
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -850,10 +881,7 @@ export function PromotionsManager({
                       target="_blank"
                       className="truncate text-xs font-black text-[#0f1d40] hover:text-[#007a5a] hover:underline sm:text-sm"
                     >
-                      {getPropertyHeadline(
-                        unit,
-                        propDict.table?.unspecifiedProject
-                      )}
+                      {unitHeadline}
                     </Link>
                     <span
                       className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-black whitespace-nowrap ${
@@ -884,7 +912,6 @@ export function PromotionsManager({
                 {renderUnitStatusBadge(unit)}
               </div>
 
-              {/* شريط الدفع والمرجع بعرض الكارت بالكامل — كل شارة في صف واحد بدون أي كسر */}
               <div className="flex flex-wrap items-center gap-1.5">
                 {isFlittSource ? (
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-[#007a5a] px-3 py-1 text-[10.5px] font-extrabold text-white whitespace-nowrap">
@@ -1015,14 +1042,14 @@ export function PromotionsManager({
 
               <button
                 type="button"
-                disabled={isBusy}
+                disabled={isBusy || !canExtend}
                 onClick={() => {
                   setManualModalUnit(unit)
                   setManualTier(isVipPlus ? "vip_plus" : "super_vip")
                   setManualDays(7)
                   setManualCashGel("0")
                 }}
-                className="inline-flex h-8.5 items-center justify-center gap-1 rounded-xl border border-emerald-200 bg-[#eaf8f2] px-3 text-[11px] font-extrabold text-[#007a5a] hover:bg-emerald-100"
+                className="inline-flex h-8.5 items-center justify-center gap-1 rounded-xl border border-emerald-200 bg-[#eaf8f2] px-3 text-[11px] font-extrabold text-[#007a5a] hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <Plus className="size-3.5" />
                 <span>{pm.extendManualBtn}</span>
@@ -1031,7 +1058,14 @@ export function PromotionsManager({
               <button
                 type="button"
                 disabled={isBusy}
-                onClick={() => handleStopActivePromo(unit.id)}
+                onClick={() =>
+                  setStopTarget({
+                    unitId: unit.id,
+                    title: `${unitHeadline} (${uCode})`,
+                    isFlittSource,
+                    orderRef: resolvedOrderRef || null,
+                  })
+                }
                 className="col-span-3 inline-flex h-8.5 items-center justify-center gap-1 rounded-xl border border-red-200 bg-red-50 px-3 text-[11px] font-extrabold text-red-700 hover:bg-red-100 disabled:opacity-50 sm:col-span-1"
               >
                 {isBusy ? (
@@ -1089,7 +1123,6 @@ export function PromotionsManager({
         </div>
       )}
 
-      {/* شريط البحث والتبويبات مع تبويب الكل الافتراضي */}
       <div className="flex flex-col gap-2.5 rounded-2xl border border-slate-200/90 bg-white p-3 shadow-2xs sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:p-3.5">
         <div className="relative w-full sm:max-w-xs sm:flex-1">
           <Search className="pointer-events-none absolute top-1/2 end-3 size-4 -translate-y-1/2 text-slate-400" />
@@ -1145,7 +1178,6 @@ export function PromotionsManager({
         </div>
       </div>
 
-      {/* تبويب الكل: طلبات التفعيل أولاً ثم الإعلانات النشطة حالياً */}
       {tab === "all" && (
         <div className="space-y-4">
           {filteredPendingBoostRows.length === 0 &&
@@ -1189,7 +1221,6 @@ export function PromotionsManager({
         </div>
       )}
 
-      {/* تبويب بانتظار التفعيل */}
       {tab === "pending" && (
         <div className="space-y-3">
           {filteredPendingBoostRows.length === 0 &&
@@ -1203,7 +1234,6 @@ export function PromotionsManager({
         </div>
       )}
 
-      {/* تبويب نشطة حالياً */}
       {tab === "active" && (
         <div className="space-y-3">
           {filteredActiveFeaturedUnits.length === 0 ? (
@@ -1216,7 +1246,6 @@ export function PromotionsManager({
         </div>
       )}
 
-      {/* تبويب السجل */}
       {tab === "history" && (
         <div className="space-y-2.5">
           {historyBoostRows.length === 0 ? (
@@ -1323,7 +1352,6 @@ export function PromotionsManager({
         </div>
       )}
 
-      {/* تبويب تمييز يدوي / كاش */}
       {tab === "manual" && (
         <div className="space-y-2.5">
           <div className="rounded-xl border border-blue-100 bg-blue-50/70 px-3.5 py-2 text-[11px] font-semibold text-blue-950 sm:text-xs">
@@ -1382,10 +1410,75 @@ export function PromotionsManager({
         </div>
       )}
 
+      {/* نافذة تأكيد إيقاف الإعلان النشط */}
+      <Dialog
+        open={Boolean(stopTarget)}
+        onOpenChange={(o) => !o && !isPending && setStopTarget(null)}
+      >
+        <DialogContent
+          dir={dir}
+          className="w-[92vw] max-w-[420px] rounded-2xl p-5 text-start"
+        >
+          {stopTarget && (
+            <>
+              <DialogHeader className="text-start">
+                <DialogTitle className="text-sm font-black text-[#0f1d40]">
+                  {pm.stopPromoBtn}
+                </DialogTitle>
+                <DialogDescription className="text-start text-xs text-slate-600">
+                  {propDict.modals?.cancelPromoDesc || pm.rejectModalDesc} —{" "}
+                  <strong className="text-[#0f1d40]">{stopTarget.title}</strong>
+                </DialogDescription>
+              </DialogHeader>
+
+              {stopTarget.isFlittSource && (
+                <div className="mt-2.5 flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-[11px] leading-relaxed font-bold text-amber-950">
+                  <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
+                  <div>
+                    <p>{pm.flittRefundWarning}</p>
+                    {stopTarget.orderRef && (
+                      <p className="mt-1 text-[#0f1d40]">
+                        <span dir="ltr" className="inline-block font-mono">
+                          Ref: {stopTarget.orderRef}
+                        </span>
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <DialogFooter className="mt-4 flex flex-row justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={isPending}
+                  onClick={() => setStopTarget(null)}
+                  className="h-9 rounded-xl text-xs font-bold"
+                >
+                  {pm.cancelBtn}
+                </Button>
+                <Button
+                  type="button"
+                  disabled={isPending}
+                  onClick={handleConfirmStopActivePromo}
+                  className="h-9 rounded-xl bg-red-600 text-xs font-bold text-white hover:bg-red-700"
+                >
+                  {isPending ? (
+                    <Loader2 className="size-3.5 animate-spin" />
+                  ) : (
+                    pm.stopPromoBtn
+                  )}
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
       {/* نافذة تأكيد الرفض */}
       <Dialog
         open={Boolean(rejectTarget)}
-        onOpenChange={(o) => !o && setRejectTarget(null)}
+        onOpenChange={(o) => !o && !isPending && setRejectTarget(null)}
       >
         <DialogContent
           dir={dir}
@@ -1459,7 +1552,7 @@ export function PromotionsManager({
       {/* نافذة التمييز / التمديد اليدوي والكاش */}
       <Dialog
         open={Boolean(manualModalUnit)}
-        onOpenChange={(o) => !o && setManualModalUnit(null)}
+        onOpenChange={(o) => !o && !isPending && setManualModalUnit(null)}
       >
         <DialogContent
           dir={dir}

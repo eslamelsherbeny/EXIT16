@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache"
 import { NextResponse } from "next/server"
 import { createServerClient } from "@supabase/ssr"
 import { getI18nForLocale } from "@/lib/i18n/server-dictionary"
+import { getUnitActiveClosingDeal } from "@/lib/offers/lifecycle"
 import { getUnitMetaObject } from "@/lib/properties/unit-display-helpers"
 import {
   DEFAULT_FALLBACK_LOCALE,
@@ -97,14 +98,14 @@ export async function POST(req: Request) {
 
     if (
       configuredMerchantId &&
-      payload.merchant_id !== undefined &&
-      String(payload.merchant_id).trim() !== configuredMerchantId
+      String(payload.merchant_id ?? "").trim() !== configuredMerchantId
     ) {
       return NextResponse.json({ error: "MERCHANT_MISMATCH" }, { status: 403 })
     }
 
     const orderRef = String(payload.order_id || "").trim()
     const orderStatus = String(payload.order_status || "").toLowerCase()
+    const reversalAmount = Number(payload.reversal_amount || 0)
     if (!orderRef) {
       return NextResponse.json({ error: "MISSING_ORDER_ID" }, { status: 400 })
     }
@@ -126,7 +127,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true })
     }
 
-    if (orderStatus === "approved") {
+    if (orderStatus === "approved" && reversalAmount <= 0) {
       if (
         reqRow.status === "approved" ||
         reqRow.status === "paid_pending_approval"
@@ -134,18 +135,23 @@ export async function POST(req: Request) {
         return NextResponse.json({ ok: true })
       }
 
-      // التحقق الصارم من مطابقة المبلغ والعملة مع الطلب المسجل في قاعدة البيانات
+      // التحقق الصارم من مطابقة المبلغ والعملة (بدون أي قيمة افتراضية للعملة)
       const paidAmountCents = Number(
         payload.actual_amount ?? payload.amount ?? 0
       )
       const expectedAmountCents = Math.round(
         Number(reqRow.amount_gel || 0) * 100
       )
-      const paidCurrency = String(payload.currency || "GEL").toUpperCase()
+      const paidCurrency = String(
+        payload.actual_currency || payload.currency || ""
+      )
+        .trim()
+        .toUpperCase()
 
       if (
         paidCurrency !== "GEL" ||
         !Number.isFinite(paidAmountCents) ||
+        expectedAmountCents <= 0 ||
         paidAmountCents < expectedAmountCents
       ) {
         return NextResponse.json(
@@ -189,22 +195,23 @@ export async function POST(req: Request) {
       let autoActivated = false
 
       if (reqRow.unit_id) {
-        const { data: unitRow } = await supabase
-          .from("sell_requests")
-          .select(
-            "id, code, user_id, email, status, project_name, name, is_featured, featured_days, featured_price, featured_until, boost_tier, views_count, documents"
-          )
-          .eq("id", reqRow.unit_id)
-          .maybeSingle()
+        const [{ data: unitRow }, activeDealOnUnit] = await Promise.all([
+          supabase
+            .from("sell_requests")
+            .select(
+              "id, code, user_id, email, status, project_name, name, is_featured, featured_days, featured_price, featured_until, boost_tier, views_count, documents"
+            )
+            .eq("id", reqRow.unit_id)
+            .maybeSingle(),
+          getUnitActiveClosingDeal(supabase, String(reqRow.unit_id)),
+        ])
 
         if (unitRow) {
           const unitSt = String(unitRow.status || "").trim().toLowerCase()
-          const isUnitLive = [
-            "active",
-            "approved",
-            "published",
-            "offer_received",
-          ].includes(unitSt)
+          const isUnitLive =
+            ["active", "approved", "published", "offer_received"].includes(
+              unitSt
+            ) && !Boolean(activeDealOnUnit)
 
           const currentDocs =
             unitRow.documents && typeof unitRow.documents === "object"
@@ -219,7 +226,7 @@ export async function POST(req: Request) {
             Boolean(unitRow.is_featured) && existingUntilMs > nowMs
 
           if (isUnitLive) {
-            // التفعيل الفوري والتلقائي طالما الوحدة معتمدة ومنشورة في السوق
+            // التفعيل الفوري والتلقائي طالما الوحدة معتمدة ومنشورة وليست في صفقة قائمة
             const baseMs = isExtendingActive ? existingUntilMs : nowMs
             const untilIso = new Date(
               baseMs + addDays * 24 * 60 * 60 * 1000
@@ -294,7 +301,6 @@ export async function POST(req: Request) {
                 })
                 .eq("id", reqRow.id)
 
-              // إشعار فوري للبائع بلغة حسابه المفضلة
               if (unitRow.user_id) {
                 try {
                   const sellerLocale = await resolveUserPreferredLocale(
@@ -334,7 +340,7 @@ export async function POST(req: Request) {
             }
           }
 
-          // صمام أمان: إذا كانت الوحدة غير منشورة وقت الدفع أو تعذر التحديث، يظل الطلب معلقاً لمراجعة الأدمن
+          // صمام أمان: إذا لم تعد الوحدة منشورة أو دخلت صفقة وقت الدفع، يظل الطلب معلقاً لمراجعة الأدمن (أو الاسترجاع)
           if (!autoActivated) {
             currentDocs.__unit_meta = {
               ...currentMeta,
@@ -386,7 +392,9 @@ export async function POST(req: Request) {
 
       revalidateAfterBoost(reqRow.unit_id)
     } else if (
-      (orderStatus === "declined" || orderStatus === "expired") &&
+      (orderStatus === "declined" ||
+        orderStatus === "expired" ||
+        orderStatus === "reversed") &&
       reqRow.status !== "approved" &&
       reqRow.status !== "paid_pending_approval"
     ) {

@@ -16,6 +16,94 @@ const CLOSED_LEAD_STATUSES = new Set([
   "deleted",
 ])
 
+const UNIT_TYPE_INDEX_ALIASES: Array<{ idx: number; keys: string[] }> = [
+  { idx: 0, keys: ["apartment", "flat", "شقة", "квартира", "ბინა"] },
+  { idx: 1, keys: ["duplex", "دوبلكس", "дуплекс", "დუპლექსი"] },
+  { idx: 2, keys: ["penthouse", "بنتهاوس", "пентхаус", "პენტჰაუსი"] },
+  { idx: 3, keys: ["townhouse", "تاون هاوس", "таунхаус", "თაუნჰაუსი"] },
+  {
+    idx: 4,
+    keys: ["twin house", "twinhouse", "توين هاوس", "твинхаус", "ტვინჰაუსი"],
+  },
+  { idx: 5, keys: ["ivilla", "i-villa", "اي فيلا", "ай-вилла", "აი-ვილა"] },
+  {
+    idx: 6,
+    keys: ["villa", "private house", "فيلا", "منزل", "вилла", "дом", "ვილა", "სახლი"],
+  },
+  {
+    idx: 7,
+    keys: ["chalet", "cottage", "شاليه", "كوخ", "шале", "коттедж", "შალე", "კოტეჯი"],
+  },
+  { idx: 8, keys: ["office", "workspace", "مكتب", "офис", "ოფისი"] },
+  {
+    idx: 9,
+    keys: ["shop", "commercial", "retail", "محل", "تجاري", "магазин", "коммерц", "კომერციული"],
+  },
+  { idx: 10, keys: ["clinic", "عيادة", "клиника", "კლინიკა"] },
+  { idx: 11, keys: ["land", "أرض", "ارض", "участок", "земельн", "მიწ"] },
+]
+
+export function localizeLeadUnitTypes(
+  rawTypes: string[] | null | undefined,
+  dict: Record<string, any>,
+  sep: string
+): string {
+  if (!Array.isArray(rawTypes) || rawTypes.length === 0) return "—"
+  const localizedList: string[] = Array.isArray(dict?.buyerFunnelPage?.unitTypes)
+    ? dict.buyerFunnelPage.unitTypes
+    : []
+  const propertyKinds: Record<string, string> =
+    dict?.sell?.optionsData?.propertyKinds || {}
+
+  const mapped = rawTypes
+    .map((raw) => {
+      const clean = String(raw || "").trim()
+      if (!clean) return ""
+      if (propertyKinds[clean]) return propertyKinds[clean]
+      const lower = clean.toLowerCase()
+      const hit = UNIT_TYPE_INDEX_ALIASES.find((entry) =>
+        entry.keys.some((k) => lower === k || lower.includes(k))
+      )
+      if (hit && localizedList[hit.idx]) return localizedList[hit.idx]
+      return clean
+    })
+    .filter(Boolean)
+
+  return mapped.length > 0 ? mapped.join(sep) : "—"
+}
+
+export function localizeLeadDeliveryStatus(
+  rawStatus: string | null | undefined,
+  dict: Record<string, any>
+): string {
+  const clean = String(rawStatus || "").trim()
+  if (!clean) return ""
+  const lower = clean.toLowerCase()
+  const readyLabel = dict?.buyerFunnelPage?.readyToMove
+  const underConstLabel = dict?.buyerFunnelPage?.underConstruction
+
+  if (
+    lower.includes("ready") ||
+    lower.includes("جاهز") ||
+    lower.includes("فوري") ||
+    lower.includes("готов") ||
+    lower.includes("დასრულებულ") ||
+    lower.includes("მზადაა")
+  ) {
+    return readyLabel || clean
+  }
+  if (
+    lower.includes("construction") ||
+    lower.includes("إنشاء") ||
+    lower.includes("انشاء") ||
+    lower.includes("строит") ||
+    lower.includes("მშენებარ")
+  ) {
+    return underConstLabel || clean
+  }
+  return clean
+}
+
 export type BuyerLead = {
   id: string
   user_id?: string | null
@@ -139,13 +227,10 @@ export function isLeadUpdated(
 export function isOfferOwnedByLead(offer: any, lead: BuyerLead): boolean {
   if (!offer || !lead) return false
 
-  // 1. إذا كان العرض مربوطاً صراحةً بطلب شراء محدد (lead_id)، يطابق ذلك الطلب حصراً
-  //    لمنع تداخل صفقة قديمة مباعة في دورة سابقة مع طلب شراء جديد لنفس العميل
   if (offer.lead_id) {
     return String(offer.lead_id) === String(lead.id)
   }
 
-  // 2. مسار احتياطي فقط للعروض القديمة التي ليس لها lead_id
   const leadSt = String(lead.status || "new").trim().toLowerCase()
   if (CLOSED_LEAD_STATUSES.has(leadSt) && offer.status !== "accepted") {
     return false

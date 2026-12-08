@@ -201,6 +201,7 @@ function UnitStatusControl(props: SharedPropertyCardProps) {
     currentSt,
     isAutoLockedStage,
     stObj,
+    propBadges,
     pending,
     validOffers,
     t,
@@ -219,10 +220,16 @@ function UnitStatusControl(props: SharedPropertyCardProps) {
   const isOpen = openStatusMenuId === property.id
 
   if (currentSt === "deleted_by_seller") {
+    const deletedLabel =
+      property.submission_type === "deleted_by_admin" &&
+      propBadges.deletedByAdminPrefix
+        ? propBadges.deletedByAdminPrefix
+        : stObj.label
+
     return (
       <div className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-red-300 bg-red-50 px-3 text-center text-[11px] font-extrabold text-red-900 select-none">
         <Trash2 className="size-3.5 shrink-0" />
-        <span className="truncate">{stObj.label}</span>
+        <span className="truncate">{deletedLabel}</span>
       </div>
     )
   }
@@ -747,8 +754,11 @@ export function PropertyActivityBadges({
         <span className="inline-flex h-7 items-center gap-1 rounded-lg bg-red-100 px-2.5 text-[11px] font-bold text-red-800">
           <Trash2 className="size-3" />
           <span>
-            {propBadges.deletedBySellerPrefix} (
-            {getRemainingDaysBeforePurge(property.last_seller_edit_at)}{" "}
+            {property.submission_type === "deleted_by_admin"
+              ? propBadges.deletedByAdminPrefix ||
+                propBadges.deletedBySellerPrefix
+              : propBadges.deletedBySellerPrefix}{" "}
+            ({getRemainingDaysBeforePurge(property.last_seller_edit_at)}{" "}
             {propBadges.daysWord})
           </span>
         </span>
@@ -1009,7 +1019,11 @@ function PropertyThreeDotsMenu(props: SharedPropertyCardProps) {
                 className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-xs font-bold text-red-600 transition hover:bg-red-50"
               >
                 <Trash2 className="size-3.5 text-red-600" />
-                <span>{t.modals.deleteTitle}</span>
+                <span>
+                  {currentSt === "deleted_by_seller"
+                    ? t.modals.deleteTitle
+                    : t.actions.moveToTrashBtn || t.actions.deleteBtn}
+                </span>
               </button>
             </>
           )}
@@ -1280,15 +1294,34 @@ export function PropertyMobileCard(props: SharedPropertyCardProps) {
         <PropertyActivityBadges {...props} />
 
         <div className="flex flex-wrap items-center gap-2 border-t border-slate-200/60 pt-2.5">
-          <PublishToggleButton
-            property={property}
-            currentSt={currentSt}
-            isAutoLockedStage={isAutoLockedStage}
-            pending={pending}
-            t={t}
-            isMobile
-            onConfirmAction={onConfirmAction}
-          />
+          {currentSt === "deleted_by_seller" ? (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={pending}
+              onClick={() =>
+                onConfirmAction({
+                  type: "status",
+                  property,
+                  newStatus: "pending",
+                })
+              }
+              className="h-8.5 flex-1 rounded-xl border-emerald-200 bg-[#eaf8f2] px-3 text-xs font-bold text-[#007a5a]"
+            >
+              <RotateCcw className="me-1 size-3.5" />
+              {t.actions.restoreBtn}
+            </Button>
+          ) : (
+            <PublishToggleButton
+              property={property}
+              currentSt={currentSt}
+              isAutoLockedStage={isAutoLockedStage}
+              pending={pending}
+              t={t}
+              isMobile
+              onConfirmAction={onConfirmAction}
+            />
+          )}
 
           <Button
             size="sm"

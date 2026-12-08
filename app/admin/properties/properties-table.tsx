@@ -93,6 +93,19 @@ function isUnitEligibleForOffers(status: string): boolean {
   )
 }
 
+function isSellerEditedOrPaused(
+  p: SellRequest,
+  effectiveStage: string
+): boolean {
+  if (effectiveStage === "paused_by_seller") return true
+  const rawSt = normalizeRowStatus(p.status)
+  return (
+    rawSt === "pending" &&
+    (p.submission_type === "edited_by_seller" ||
+      p.submission_type === "resumed_by_seller")
+  )
+}
+
 export default function PropertiesTable({
   properties,
   buyers = [],
@@ -330,7 +343,15 @@ export default function PropertiesTable({
 
   const [search, setSearch] = useState("")
   const [areaFilter, setAreaFilter] = useState("ALL")
-  const [statusFilter, setStatusFilter] = useState("pending")
+  // الفتح الذكي: على «بانتظار المراجعة» إذا كان بها طلبات، وإلا على «الكل» (النشط)
+  const [statusFilter, setStatusFilter] = useState(() => {
+    const hasPendingReview = properties.some((p) => {
+      const rawSt = normalizeRowStatus(p.status)
+      if (rawSt === "under_review") return true
+      return rawSt === "pending" && isUnitCompleteForReview(p)
+    })
+    return hasPendingReview ? "pending" : "all"
+  })
   const [promoTab, setPromoTab] = useState<
     "all_promo" | "pending_payment" | "active_featured" | "all_units"
   >("all_promo")
@@ -398,6 +419,8 @@ export default function PropertiesTable({
     if (qParam) setSearch(qParam)
     if (!isPromotionsPage && tabParam && tabParam !== "featured") {
       setStatusFilter(tabParam)
+    } else if (!isPromotionsPage && qParam && !unitIdParam) {
+      setStatusFilter("all")
     }
 
     if (unitIdParam) {
@@ -417,6 +440,21 @@ export default function PropertiesTable({
             targetStage === "under_review"
           ) {
             setStatusFilter("pending")
+          } else if (targetStage === "active") {
+            setStatusFilter("active")
+          } else if (
+            targetStage === "has_offers" ||
+            targetStage === "negotiating"
+          ) {
+            setStatusFilter("offers_group")
+          } else if (
+            targetStage === "in_deal" ||
+            targetStage === "incomplete" ||
+            targetStage === "paused_by_admin"
+          ) {
+            setStatusFilter(targetStage)
+          } else if (targetStage === "paused_by_seller") {
+            setStatusFilter("seller_actions")
           } else {
             setStatusFilter("all")
           }
@@ -430,6 +468,8 @@ export default function PropertiesTable({
             tier:
               targetProp.boost_tier === "vip_plus" ? "vip_plus" : "super_vip",
           })
+        } else if (actionParam === "details") {
+          setDetailsProperty(targetProp)
         }
 
         const scrollToVisibleUnit = () => {
@@ -525,8 +565,11 @@ export default function PropertiesTable({
         } else if (confirmAction.type === "delete") {
           const res = await deletePropertyAction(target.id)
           if (res.success) {
+            const wasSoftDeleted = Boolean((res as any).softDeleted)
             setNotice({
-              text: `${propNotices.deletedSuccess} ("${getPropertyHeadline(target, target.name)}")`,
+              text: wasSoftDeleted
+                ? `${propNotices.statusUpdated} ("${getPropertyHeadline(target, target.name)}" → ${t.filters.deletedTab})`
+                : `${propNotices.deletedSuccess} ("${getPropertyHeadline(target, target.name)}")`,
             })
             router.refresh()
           } else {
@@ -581,17 +624,8 @@ export default function PropertiesTable({
       normalizeRowStatus(p.status) !== "deleted_by_seller" &&
       (p.featured_status === "pending_payment" || p.is_featured)
   )
-  const sellerActionsList = properties.filter((p) => {
-    const st = normalizeRowStatus(p.status)
-    return (
-      st === "paused_by_seller" ||
-      (st === "pending" &&
-        (p.submission_type === "edited_by_seller" ||
-          p.submission_type === "resumed_by_seller"))
-    )
-  })
 
-  const { tabCounts, activeAllCount } = useMemo(() => {
+  const { tabCounts, activeAllCount, sellerActionsCount } = useMemo(() => {
     const counts = {
       incomplete: 0,
       pending: 0,
@@ -603,31 +637,89 @@ export default function PropertiesTable({
       rejected: 0,
     }
     let activeTotal = 0
+    let sellerActionsTotal = 0
+
     for (const p of properties) {
       const st = getEffectiveUnitStage(p)
       if (st === "deleted_by_seller") continue
       if (st === "incomplete") counts.incomplete++
       else if (st === "pending" || st === "under_review") counts.pending++
       else if (st === "active") counts.active++
-      else if (st === "has_offers" || st === "negotiating")
+      else if (st === "has_offers" || st === "negotiating") {
+        // المعروضة بالسوق تشمل كل وحدة مفتوحة للبيع واستقبال العروض (بما فيها اللي عليها عروض أو تفاوض)
+        counts.active++
         counts.offers_group++
-      else if (st === "in_deal") counts.in_deal++
+      } else if (st === "in_deal") counts.in_deal++
       else if (st === "sold") counts.sold++
       else if (st === "paused_by_admin") counts.paused_by_admin++
       else if (st === "rejected") counts.rejected++
+
+      if (isSellerEditedOrPaused(p, st)) {
+        sellerActionsTotal += 1
+      }
 
       if (st !== "sold" && st !== "rejected") {
         activeTotal += 1
       }
     }
-    return { tabCounts: counts, activeAllCount: activeTotal }
+
+    return {
+      tabCounts: counts,
+      activeAllCount: activeTotal,
+      sellerActionsCount: sellerActionsTotal,
+    }
   }, [properties, offers])
 
-  const filtered = properties
+  function matchesActiveTab(p: SellRequest): boolean {
+    const currentStatus = getEffectiveUnitStage(p)
+
+    if (isPromotionsPage) {
+      if (currentStatus === "deleted_by_seller") return false
+      if (promoTab === "pending_payment") {
+        return !p.is_featured && p.featured_status === "pending_payment"
+      }
+      if (promoTab === "active_featured") return Boolean(p.is_featured)
+      if (promoTab === "all_units") return true
+      return Boolean(p.is_featured || p.featured_status === "pending_payment")
+    }
+
+    if (statusFilter === "deleted") return currentStatus === "deleted_by_seller"
+    if (currentStatus === "deleted_by_seller") return false
+
+    if (statusFilter === "all") {
+      return currentStatus !== "sold" && currentStatus !== "rejected"
+    }
+
+    if (statusFilter === "incomplete") return currentStatus === "incomplete"
+    if (statusFilter === "paused_by_admin")
+      return currentStatus === "paused_by_admin"
+
+    if (statusFilter === "seller_actions") {
+      return isSellerEditedOrPaused(p, currentStatus)
+    }
+    if (statusFilter === "pending") {
+      return currentStatus === "pending" || currentStatus === "under_review"
+    }
+    if (statusFilter === "active") {
+      return (
+        currentStatus === "active" ||
+        currentStatus === "has_offers" ||
+        currentStatus === "negotiating"
+      )
+    }
+    if (statusFilter === "offers_group" || statusFilter === "offer_received") {
+      return currentStatus === "has_offers" || currentStatus === "negotiating"
+    }
+    return currentStatus === statusFilter
+  }
+
+  // قائمة التاب الحالي قبل تطبيق فلتر المنطقة لضمان تطابق عدّاد "كل المدن والأحياء" مع التاب المفتوح
+  const tabScopedProperties = properties.filter((p) => matchesActiveTab(p))
+
+  const filtered = tabScopedProperties
     .filter((p) => {
       if (!matchesAdminAreaSelection([p.area], areaFilter)) return false
 
-      const currentStatus = getEffectiveUnitStage(p)
       const unitShortCode = p.id.slice(0, 8).toUpperCase()
       const uPublicCode = deriveShortUnitCode(p.id, p.code)
       const orderRefCode = `AE-${p.id.replace(/[^a-zA-Z0-9]/g, "").slice(0, 6).toUpperCase()}`
@@ -644,47 +736,8 @@ export default function PropertiesTable({
           (qDigits.length >= 5 && propPhoneDigits.includes(qDigits))
 
         if (!textMatch) return false
-        if (isPromotionsPage) return currentStatus !== "deleted_by_seller"
       }
 
-      if (isPromotionsPage) {
-        if (currentStatus === "deleted_by_seller") return false
-        if (promoTab === "pending_payment") {
-          return !p.is_featured && p.featured_status === "pending_payment"
-        }
-        if (promoTab === "active_featured") return Boolean(p.is_featured)
-        if (promoTab === "all_units") return true
-        return Boolean(p.is_featured || p.featured_status === "pending_payment")
-      }
-
-      if (statusFilter === "deleted")
-        return currentStatus === "deleted_by_seller"
-      if (currentStatus === "deleted_by_seller") return false
-
-      if (statusFilter === "all") {
-        return currentStatus !== "sold" && currentStatus !== "rejected"
-      }
-
-      if (statusFilter === "incomplete") return currentStatus === "incomplete"
-      if (statusFilter === "paused_by_admin")
-        return currentStatus === "paused_by_admin"
-
-      if (statusFilter === "seller_actions") {
-        return (
-          currentStatus === "paused_by_seller" ||
-          p.submission_type === "edited_by_seller" ||
-          p.submission_type === "resumed_by_seller"
-        )
-      }
-      if (statusFilter === "pending") {
-        return currentStatus === "pending" || currentStatus === "under_review"
-      }
-      if (statusFilter === "offers_group" || statusFilter === "offer_received") {
-        return (
-          currentStatus === "has_offers" || currentStatus === "negotiating"
-        )
-      }
-      if (currentStatus !== statusFilter) return false
       return true
     })
     .sort((a, b) => {
@@ -907,6 +960,58 @@ export default function PropertiesTable({
       )
     : []
 
+  // الكل أولاً ← بانتظار المراجعة ثانياً ← باقي مراحل الوحدة ← المتوقفة والأرشيف
+  const primaryLifecycleTabs = [
+    {
+      id: "all",
+      label: `${t.filters.allTab} (${activeAllCount})`,
+    },
+    {
+      id: "pending",
+      label: `${t.filters.pendingReviewTab} (${tabCounts.pending})`,
+      highlightAmber: tabCounts.pending > 0,
+    },
+    {
+      id: "incomplete",
+      label: `${t.filters.incompleteTab} (${tabCounts.incomplete})`,
+    },
+    {
+      id: "active",
+      label: `${t.filters.activeMarketTab} (${tabCounts.active})`,
+    },
+    {
+      id: "offers_group",
+      label: `${t.filters.offerReceivedTab} (${tabCounts.offers_group})`,
+    },
+    {
+      id: "in_deal",
+      label: `${t.filters.inDealTab} (${tabCounts.in_deal})`,
+    },
+    {
+      id: "sold",
+      label: `${t.filters.soldTab} (${tabCounts.sold})`,
+    },
+  ]
+
+  const archiveAndExceptionTabs = [
+    {
+      id: "seller_actions",
+      label: `${t.filters.editedPausedTab} (${sellerActionsCount})`,
+    },
+    {
+      id: "paused_by_admin",
+      label: `${t.filters.pausedByAdminTab} (${tabCounts.paused_by_admin})`,
+    },
+    {
+      id: "rejected",
+      label: `${t.filters.rejectedTab} (${tabCounts.rejected})`,
+    },
+    {
+      id: "deleted",
+      label: `${t.filters.deletedTab} (${deletedBySellerList.length})`,
+    },
+  ]
+
   return (
     <div dir={dir} className="text-start">
       {notice && (
@@ -957,11 +1062,7 @@ export default function PropertiesTable({
             <AdminAreaFilter
               value={areaFilter}
               onChange={setAreaFilter}
-              itemsAreas={properties
-                .filter(
-                  (p) => normalizeRowStatus(p.status) !== "deleted_by_seller"
-                )
-                .map((p) => [p.area])}
+              itemsAreas={tabScopedProperties.map((p) => [p.area])}
             />
           </div>
 
@@ -1041,52 +1142,29 @@ export default function PropertiesTable({
             </>
           ) : (
             <>
-              {[
-                {
-                  id: "pending",
-                  label: `${t.filters.pendingReviewTab} (${tabCounts.pending})`,
-                },
-                {
-                  id: "in_deal",
-                  label: `${t.filters.inDealTab} (${tabCounts.in_deal})`,
-                },
-                {
-                  id: "offers_group",
-                  label: `${t.filters.offerReceivedTab} (${tabCounts.offers_group})`,
-                },
-                {
-                  id: "active",
-                  label: `${t.filters.activeMarketTab} (${tabCounts.active})`,
-                },
-                {
-                  id: "incomplete",
-                  label: `${t.filters.incompleteTab} (${tabCounts.incomplete})`,
-                },
-                {
-                  id: "paused_by_admin",
-                  label: `${t.filters.pausedByAdminTab} (${tabCounts.paused_by_admin})`,
-                },
-                {
-                  id: "seller_actions",
-                  label: `${t.filters.editedPausedTab} (${sellerActionsList.length})`,
-                },
-                {
-                  id: "sold",
-                  label: `${t.filters.soldTab} (${tabCounts.sold})`,
-                },
-                {
-                  id: "rejected",
-                  label: `${t.filters.rejectedTab} (${tabCounts.rejected})`,
-                },
-                {
-                  id: "deleted",
-                  label: `${t.filters.deletedTab} (${deletedBySellerList.length})`,
-                },
-                {
-                  id: "all",
-                  label: `${t.filters.allTab} (${activeAllCount})`,
-                },
-              ].map((tab) => (
+              {primaryLifecycleTabs.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setStatusFilter(tab.id)}
+                  className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                    statusFilter === tab.id
+                      ? "bg-[#007a5a] text-white shadow-2xs"
+                      : tab.highlightAmber
+                        ? "bg-amber-50 text-amber-900 ring-1 ring-amber-200 hover:bg-amber-100"
+                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+
+              <span
+                aria-hidden="true"
+                className="mx-1 hidden h-5 w-px bg-slate-200 sm:inline-block"
+              />
+
+              {archiveAndExceptionTabs.map((tab) => (
                 <button
                   key={tab.id}
                   type="button"

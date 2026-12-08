@@ -33,12 +33,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { adminWithdrawPendingOfferAction } from "@/actions/admin-offer-actions"
-import type { LocaleCode } from "@/lib/i18n/provider"
+import { useTranslation, type LocaleCode } from "@/lib/i18n/provider"
 import {
   cleanAreaLabel,
   deriveShortUnitCode,
   isBuyerEmailVerified,
   isBuyerPhoneVerified,
+  localizeLeadDeliveryStatus,
+  localizeLeadUnitTypes,
   PRIORITY_RETURNED_TAG,
   type BuyerLead,
   type ConfirmLeadAction,
@@ -84,7 +86,7 @@ export function LeadConfirmDialog({
       >
         {confirmAction && (
           <>
-            <DialogHeader className="pr-9 text-start">
+            <DialogHeader className="pe-9 text-start">
               <div className="mb-2 flex items-center gap-2.5">
                 <span
                   className={`flex size-9 shrink-0 items-center justify-center rounded-full ${
@@ -203,7 +205,7 @@ export function LeadDealQuickSummaryDialog({
         dir={dir}
         className="w-[94vw] max-w-[500px] rounded-2xl p-5 text-start"
       >
-        <DialogHeader className="border-b border-slate-100 pb-3 pr-9 text-start">
+        <DialogHeader className="border-b border-slate-100 pb-3 pe-9 text-start">
           <DialogTitle className="flex items-center gap-2 text-base font-black text-[#0f1d40]">
             <Handshake className="size-5 text-[#007a5a]" />
             <span>{t.dealQuickSummaryTitle}</span>
@@ -355,7 +357,7 @@ export function LeadFrozenAlternativesDialog({
         dir={dir}
         className="max-h-[85vh] w-[94vw] max-w-[560px] overflow-y-auto rounded-2xl p-5 text-start"
       >
-        <DialogHeader className="border-b border-slate-100 pb-3 pr-9 text-start">
+        <DialogHeader className="border-b border-slate-100 pb-3 pe-9 text-start">
           <DialogTitle className="flex items-center gap-2 text-sm font-black text-[#0f1d40] sm:text-base">
             <Snowflake className="size-4.5 text-sky-600" />
             <span>
@@ -589,7 +591,7 @@ export function LeadOffersLogDialog({
         dir={dir}
         className="max-h-[88vh] w-[95vw] overflow-y-auto rounded-2xl p-4 text-start sm:max-w-[620px] sm:p-5"
       >
-        <DialogHeader className="border-b border-slate-100 pb-3 pr-9 text-start">
+        <DialogHeader className="border-b border-slate-100 pb-3 pe-9 text-start">
           <DialogTitle className="flex flex-wrap items-center gap-2 text-sm font-black text-[#0f1d40] sm:text-base">
             <ClipboardList className="size-5 shrink-0 text-[#007a5a]" />
             <span>
@@ -918,6 +920,7 @@ export function LeadDetailsDialog({
   pending: boolean
   onClose: () => void
 }) {
+  const { t: dict } = useTranslation()
   const ui = (t.ui as Record<string, string>) || {}
   const phoneOk = detailsLead
     ? isBuyerPhoneVerified(detailsLead, verificationMap)
@@ -927,10 +930,12 @@ export function LeadDetailsDialog({
     : false
 
   const listSep = dir === "rtl" ? "، " : ", "
-  const typesText =
-    detailsLead && Array.isArray(detailsLead.unit_types)
-      ? detailsLead.unit_types.join(listSep)
-      : "—"
+  const typesText = detailsLead
+    ? localizeLeadUnitTypes(detailsLead.unit_types, dict, listSep)
+    : "—"
+  const deliveryText = detailsLead
+    ? localizeLeadDeliveryStatus(detailsLead.delivery_status, dict)
+    : ""
 
   const activeUnit = focusUnit || parsed?.matchedUnit || null
   const activeOffer = focusOffer || parsed?.latestDirectOffer || null
@@ -951,7 +956,7 @@ export function LeadDetailsDialog({
       >
         {detailsLead && parsed && (
           <>
-            <DialogHeader className="border-b border-slate-100 pb-3 pr-9 text-start">
+            <DialogHeader className="border-b border-slate-100 pb-3 pe-9 text-start">
               <div className="flex flex-wrap items-center gap-2">
                 <DialogTitle className="text-base font-black text-[#0f1d40]">
                   {detailsLead.name}
@@ -1164,9 +1169,7 @@ export function LeadDetailsDialog({
                 <strong className="mt-0.5 block text-xs font-extrabold text-[#0f1d40]">
                   {typesText}
                   {detailsLead.min_rooms ? ` (+${detailsLead.min_rooms})` : ""}
-                  {detailsLead.delivery_status
-                    ? ` · ${detailsLead.delivery_status}`
-                    : ""}
+                  {deliveryText ? ` · ${deliveryText}` : ""}
                 </strong>
               </div>
 

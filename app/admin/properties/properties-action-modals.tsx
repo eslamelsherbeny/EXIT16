@@ -67,6 +67,11 @@ export function PropertyConfirmDialog({
   const qMark = dir === "rtl" ? "؟" : "?"
   const mL = (t.modals as Record<string, string>) || {}
 
+  const isPermanentDelete =
+    confirmAction?.type === "delete" &&
+    String(confirmAction.property.status || "").trim().toLowerCase() ===
+      "deleted_by_seller"
+
   const isPublishingIncompleteDocs =
     confirmAction?.type === "status" &&
     confirmAction.newStatus === "active" &&
@@ -123,7 +128,10 @@ export function PropertyConfirmDialog({
                 </span>
                 <DialogTitle className="text-sm font-extrabold text-[#0a1122]">
                   {confirmAction.type === "purge_all_deleted" && mL.purgeTitle}
-                  {confirmAction.type === "delete" && mL.deleteTitle}
+                  {confirmAction.type === "delete" &&
+                    (isPermanentDelete
+                      ? mL.deleteTitle
+                      : mL.moveToTrashTitle || t.actions.deleteBtn)}
                   {confirmAction.type === "promote" &&
                     (confirmAction.promoAction === "activate"
                       ? mL.activatePromoTitle
@@ -166,20 +174,34 @@ export function PropertyConfirmDialog({
                   </>
                 )}
 
-                {confirmAction.type === "delete" && (
-                  <>
-                    {mL.deleteDescPrefix}{" "}
-                    <strong className="text-red-600">
-                      &ldquo;
-                      {getPropertyHeadline(
-                        confirmAction.property,
-                        confirmAction.property.name
-                      )}
-                      &rdquo;
-                    </strong>{" "}
-                    {mL.deleteDescSuffix}
-                  </>
-                )}
+                {confirmAction.type === "delete" &&
+                  (isPermanentDelete ? (
+                    <>
+                      {mL.deleteDescPrefix}{" "}
+                      <strong className="text-red-600">
+                        &ldquo;
+                        {getPropertyHeadline(
+                          confirmAction.property,
+                          confirmAction.property.name
+                        )}
+                        &rdquo;
+                      </strong>{" "}
+                      {mL.deleteDescSuffix}
+                    </>
+                  ) : (
+                    <>
+                      {mL.moveToTrashDescPrefix || mL.deleteDescPrefix}{" "}
+                      <strong className="text-rose-700">
+                        &ldquo;
+                        {getPropertyHeadline(
+                          confirmAction.property,
+                          confirmAction.property.name
+                        )}
+                        &rdquo;
+                      </strong>{" "}
+                      {mL.moveToTrashDescSuffix || ""}
+                    </>
+                  ))}
 
                 {confirmAction.type === "promote" &&
                   (confirmAction.promoAction === "activate" ? (

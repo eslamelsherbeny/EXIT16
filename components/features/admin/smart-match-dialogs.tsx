@@ -5,7 +5,6 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
   AlertTriangle,
-  Building2,
   Check,
   CheckCircle2,
   Clock,
@@ -17,7 +16,6 @@ import {
   Lock,
   MessageCircle,
   Phone,
-  Search,
   Send,
   Sparkles,
   Star,
@@ -537,7 +535,6 @@ export function UnitSmartMatchModal({
           !cancelledOfferIds[String(o.id)] &&
           isSameBuyerOffer(o, buyer)
       )
-      // فحص وجود صفقة جارية حالياً لهذا الطلب (lead_id المفتوح لا يحمل صفقات مباعة لأن البيع يغلق الطلب)
       const buyerActiveDealElsewhere = offers.find(
         (o) =>
           String(o.property_id) !== String(unit.id) &&
@@ -562,7 +559,6 @@ export function UnitSmartMatchModal({
       return b.match.matches.length - a.match.matches.length
     })
 
-  // مطابقة مرشحي "ترشيح للكل" مع منطق السيرفر (أقل من عتبة النشر التلقائي 80% وغير داخل صفقة أخرى)
   const manualCandidates = isUnitLockedForActions
     ? []
     : matchedList.filter(
@@ -1163,7 +1159,6 @@ export function BuyerSmartMatchModal({
   const router = useRouter()
   const { t: dict, locale, dir, isRtl } = useTranslation()
   const sm = (dict.admin as Record<string, any>)?.smartMatch || {}
-  const dealsDict = (dict.admin as Record<string, any>)?.dealsPage || {}
   const oDict = ((dict.accountPages as Record<string, any>)?.offers ||
     {}) as Record<string, string>
   const matcherDict = (dict.smartMatcher as Record<string, any>) || {}
@@ -1172,24 +1167,8 @@ export function BuyerSmartMatchModal({
   const tLeads = dict.admin?.leadsAdmin || {}
   const commaSep = isRtl ? "، " : ", "
 
-  const [modalTab, setModalTab] = useState<"matched" | "all_phone">("matched")
-  const [unitSearch, setUnitSearch] = useState("")
   const [loadingKey, setLoadingKey] = useState<string | null>(null)
   const [doneKeys, setDoneKeys] = useState<Record<string, boolean>>({})
-  const [createdOfferIds, setCreatedOfferIds] = useState<
-    Record<string, string>
-  >({})
-  const [cancelledOfferIds, setCancelledOfferIds] = useState<
-    Record<string, boolean>
-  >({})
-  const [draftOfferKey, setDraftOfferKey] = useState<string | null>(null)
-  const [draftMode, setDraftMode] = useState<"full" | "custom">("full")
-  const [draftDealMode, setDraftDealMode] = useState<
-    "send_to_seller" | "direct_accept_deal"
-  >("send_to_seller")
-  const [draftPriceStr, setDraftPriceStr] = useState("")
-  const [draftError, setDraftError] = useState<string | null>(null)
-  const [confirmCancelKey, setConfirmCancelKey] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
 
   const leadCur = getCurrencySymbol("GE", locale)
@@ -1208,14 +1187,13 @@ export function BuyerSmartMatchModal({
     if (!lead) return null
     return (
       (offers || []).find((o) => {
-        if (cancelledOfferIds[String(o.id)]) return false
         if (resolveEffectiveOfferStatus(o) !== "accepted") return false
         if (!isSameBuyerOffer(o, lead)) return false
         const uSt = unitStatusMap.get(String(o.property_id))
         return uSt !== "sold" && uSt !== "deleted_by_seller"
       }) || null
     )
-  }, [lead, offers, cancelledOfferIds, unitStatusMap])
+  }, [lead, offers, unitStatusMap])
 
   const isLeadClosedOrLocked = useMemo(() => {
     if (!lead) return false
@@ -1223,7 +1201,7 @@ export function BuyerSmartMatchModal({
     return CLOSED_LEAD_STATUSES.has(st) || Boolean(leadActiveClosingDeal)
   }, [lead, leadActiveClosingDeal])
 
-  const allScoredUnits = useMemo(() => {
+  const matchedUnitsList = useMemo(() => {
     if (!lead) return []
     return (units || [])
       .filter((u) => {
@@ -1246,9 +1224,7 @@ export function BuyerSmartMatchModal({
       })
       .map((unit) => {
         const unitOffers = (offers || []).filter(
-          (o) =>
-            String(o.property_id) === String(unit.id) &&
-            !cancelledOfferIds[String(o.id)]
+          (o) => String(o.property_id) === String(unit.id)
         )
         const existingOffer = unitOffers.find((o) => isSameBuyerOffer(o, lead))
         const unitLockedBySomeone = unitOffers.some(
@@ -1273,37 +1249,18 @@ export function BuyerSmartMatchModal({
       })
       .filter((item) => {
         if (item.unitLockedBySomeone) return false
-        const offKey = `off_${item.unit.id}_${lead.id}`
+        if (item.match.score < 60) return false
         const hasPreExistingRealOffer =
           Boolean(item.existingOffer) &&
           item.effectiveStatus !== "recommended" &&
-          item.effectiveStatus !== "rejected" &&
-          !doneKeys[offKey]
+          item.effectiveStatus !== "rejected"
         return !hasPreExistingRealOffer
       })
       .sort((a, b) => {
         if (b.match.score !== a.match.score) return b.match.score - a.match.score
         return a.match.differences.length - b.match.differences.length
       })
-  }, [lead, units, offers, cancelledOfferIds, doneKeys, leadPhoneDigits, locale])
-
-  const matchedUnitsList = useMemo(
-    () => allScoredUnits.filter((item) => item.match.score >= 60),
-    [allScoredUnits]
-  )
-
-  const displayedList = useMemo(() => {
-    if (modalTab === "matched") return matchedUnitsList
-    const q = unitSearch.trim().toLowerCase()
-    if (!q) return allScoredUnits
-    return allScoredUnits.filter(({ unit }) => {
-      const uCode = deriveShortUnitCode(unit.id, unit.code).toLowerCase()
-      const localizedArea = cleanAreaName(unit.area, locale).toLowerCase()
-      return `${uCode} ${unit.project_name || ""} ${unit.area || ""} ${localizedArea} ${unit.name || ""}`
-        .toLowerCase()
-        .includes(q)
-    })
-  }, [modalTab, matchedUnitsList, allScoredUnits, unitSearch, locale])
+  }, [lead, units, offers, leadPhoneDigits, locale])
 
   if (!lead) return null
 
@@ -1366,149 +1323,45 @@ export function BuyerSmartMatchModal({
     })
   }
 
-  function openOfferComposer(unit: MatchableUnit) {
-    if (!lead || isLeadClosedOrLocked) return
-    const k = `off_${unit.id}_${lead.id}`
-    const guardrails = getUnitPricingGuardrails(unit)
-    const buyerCash = Number(lead.available_cash || lead.budget || 0)
-    const suggestedCustom =
-      buyerCash > 0 && buyerCash < guardrails.requiredCash
-        ? Math.max(buyerCash, guardrails.minAllowedOfferCash)
-        : guardrails.minAllowedOfferCash
-
-    setDraftOfferKey(k)
-    setDraftMode("full")
-    setDraftDealMode("send_to_seller")
-    setDraftPriceStr(suggestedCustom.toLocaleString("en-US"))
-    setDraftError(null)
-    setConfirmCancelKey(null)
-  }
-
-  function handleSubmitOfferOnBehalf(unit: MatchableUnit) {
-    if (!lead || isLeadClosedOrLocked) return
-    const k = `off_${unit.id}_${lead.id}`
-    const guardrails = getUnitPricingGuardrails(unit)
-    let offeredCash = guardrails.requiredCash
-
-    if (guardrails.allowNegotiation && draftMode === "custom") {
-      const parsedVal = Number(toAsciiDigits(draftPriceStr).replace(/,/g, ""))
-      if (
-        !Number.isFinite(parsedVal) ||
-        parsedVal <= 0 ||
-        parsedVal > guardrails.requiredCash
-      ) {
-        setDraftError(sm.invalidCustomPriceErr)
-        return
-      }
-      offeredCash = parsedVal
-    }
-
-    setDraftError(null)
-    setLoadingKey(k)
-    startTransition(async () => {
-      try {
-        const res = await adminCreateOfficialOfferAction({
-          propertyId: unit.id,
-          leadId: lead.id,
-          offeredCash,
-          paymentReadiness: "1_week",
-          mode: draftDealMode,
-        })
-        if (res.success) {
-          setDoneKeys((prev) => ({ ...prev, [k]: true }))
-          if (res.offerId) {
-            setCreatedOfferIds((prev) => ({
-              ...prev,
-              [k]: String(res.offerId),
-            }))
-          }
-          setDraftOfferKey(null)
-          onNotice?.({
-            text: res.isDirectDeal
-              ? sm.directDealCreatedSuccess
-              : sm.officialOfferSentSuccess,
-          })
-          router.refresh()
-        } else if (res.error) {
-          setDraftError(res.error)
-          onNotice?.({ text: res.error, isError: true })
-        }
-      } finally {
-        setLoadingKey(null)
-      }
-    })
-  }
-
-  function handleCancelSentOffer(offKey: string, offerId: string) {
-    setLoadingKey(`cancel_${offKey}`)
-    startTransition(async () => {
-      try {
-        const res = await adminWithdrawPendingOfferAction(offerId)
-        if (res.success) {
-          setCancelledOfferIds((prev) => ({ ...prev, [offerId]: true }))
-          setDoneKeys((prev) => {
-            const next = { ...prev }
-            delete next[offKey]
-            return next
-          })
-          setCreatedOfferIds((prev) => {
-            const next = { ...prev }
-            delete next[offKey]
-            return next
-          })
-          setConfirmCancelKey(null)
-          onNotice?.({ text: sm.offerCancelledSuccess })
-          router.refresh()
-        } else if (res.error) {
-          onNotice?.({ text: res.error, isError: true })
-        }
-      } finally {
-        setLoadingKey(null)
-      }
-    })
-  }
-
   return (
     <Dialog open={Boolean(lead)} onOpenChange={(o) => !o && onClose()}>
       <DialogContent
         dir={dir}
         className="max-h-[88vh] w-[95vw] overflow-x-hidden overflow-y-auto rounded-2xl p-4 text-start sm:max-w-[650px] sm:p-5"
       >
-        <DialogHeader className="border-b border-slate-100 pb-3 pr-9 text-start">
+        <DialogHeader className="border-b border-slate-100 pb-3 pe-9 text-start">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <DialogTitle className="text-sm leading-relaxed font-black text-[#0f1d40] sm:text-base">
               🎯 {sm.buyerMatchedUnitsTitle}:{" "}
               <span className="text-[#007a5a]">{lead.name}</span>
             </DialogTitle>
 
-            {modalTab === "matched" &&
-              !isLeadClosedOrLocked &&
-              manualUnits.length > 0 && (
-                <button
-                  type="button"
-                  disabled={isPending || isBulkDone}
-                  onClick={handleSendAllManual}
-                  className={`inline-flex h-8 w-fit items-center gap-1.5 rounded-lg px-3 text-[11px] font-bold text-white transition ${
-                    isBulkDone
-                      ? "bg-emerald-600"
-                      : "bg-[#007a5a] hover:bg-[#006248]"
-                  }`}
-                >
-                  {loadingKey === bulkKey ? (
-                    <>
-                      <Loader2 className="size-3.5 animate-spin" />
-                      <span>{sm.sendingNow}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Send className="size-3.5" />
-                      <span>
-                        {sm.sendAllRecsBtn} ({manualUnits.length})
-                      </span>
-                    </>
-                  )}
-                </button>
-              )}
+            {!isLeadClosedOrLocked && manualUnits.length > 0 && (
+              <button
+                type="button"
+                disabled={isPending || isBulkDone}
+                onClick={handleSendAllManual}
+                className={`inline-flex h-8 w-fit items-center gap-1.5 rounded-lg px-3 text-[11px] font-bold text-white transition ${
+                  isBulkDone
+                    ? "bg-emerald-600"
+                    : "bg-[#007a5a] hover:bg-[#006248]"
+                }`}
+              >
+                {loadingKey === bulkKey ? (
+                  <>
+                    <Loader2 className="size-3.5 animate-spin" />
+                    <span>{sm.sendingNow}</span>
+                  </>
+                ) : (
+                  <>
+                    <Send className="size-3.5" />
+                    <span>
+                      {sm.sendAllRecsBtn} ({manualUnits.length})
+                    </span>
+                  </>
+                )}
+              </button>
+            )}
           </div>
           <DialogDescription className="mt-1 text-start text-xs text-slate-500">
             {tLeads.cashLabel}{" "}
@@ -1544,49 +1397,6 @@ export function BuyerSmartMatchModal({
           </div>
         )}
 
-        <div className="mt-2.5 grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1">
-          <button
-            type="button"
-            onClick={() => setModalTab("matched")}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-extrabold transition ${
-              modalTab === "matched"
-                ? "bg-white text-[#007a5a] shadow-2xs"
-                : "text-slate-600 hover:text-[#0f1d40]"
-            }`}
-          >
-            <span>🎯 {sm.tabMatchedUnits}</span>
-            <span>({matchedUnitsList.length})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setModalTab("all_phone")}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-extrabold transition ${
-              modalTab === "all_phone"
-                ? "bg-white text-[#0f1d40] shadow-2xs"
-                : "text-slate-600 hover:text-[#0f1d40]"
-            }`}
-          >
-            <Building2 className="size-3.5 text-[#007a5a]" />
-            <span>
-              {sm.tabAllUnitsPhone} ({allScoredUnits.length})
-            </span>
-          </button>
-        </div>
-
-        {modalTab === "all_phone" && (
-          <div className="relative mt-2.5">
-            <Search className="pointer-events-none absolute top-1/2 end-3 size-4 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={unitSearch}
-              onChange={(e) => setUnitSearch(e.target.value)}
-              placeholder={sm.searchAllUnitsPlaceholder}
-              className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 ps-3 pe-9 text-xs font-semibold focus:border-[#007a5a] focus:bg-white focus:outline-none"
-            />
-          </div>
-        )}
-
         {!isLeadClosedOrLocked && (
           <div className="mt-2.5 flex items-start gap-2 rounded-xl border border-blue-100 bg-blue-50/70 px-3 py-2.5 text-[11.5px] font-semibold leading-relaxed text-blue-950">
             <Info className="mt-0.5 size-4 shrink-0 text-[#2563eb]" />
@@ -1595,12 +1405,12 @@ export function BuyerSmartMatchModal({
         )}
 
         <div className="mt-3 space-y-3">
-          {displayedList.length === 0 ? (
+          {matchedUnitsList.length === 0 ? (
             <p className="py-6 text-center text-xs text-slate-400">
               {sm.noMatchesFound}
             </p>
           ) : (
-            displayedList.map(
+            matchedUnitsList.map(
               ({
                 unit,
                 match,
@@ -1615,29 +1425,10 @@ export function BuyerSmartMatchModal({
                 const localizedArea = cleanAreaName(unit.area, locale)
                 const uOfficialCode = deriveShortUnitCode(unit.id, unit.code)
                 const recKey = `rec_${unit.id}_${lead.id}`
-                const offKey = `off_${unit.id}_${lead.id}`
                 const isManuallyRecommended =
                   Boolean(doneKeys[recKey]) ||
                   (isBulkDone && match.score < AUTO_PUBLISH_THRESHOLD) ||
                   (Boolean(existingOffer) && effectiveStatus === "recommended")
-                const hasRealOffer =
-                  Boolean(existingOffer) &&
-                  effectiveStatus !== "recommended" &&
-                  effectiveStatus !== "rejected"
-                const isPriorityReturned =
-                  Array.isArray(existingOffer?.diff_reasons) &&
-                  existingOffer.diff_reasons.includes(PRIORITY_RETURNED_TAG)
-                const resolvedOfferId =
-                  (hasRealOffer ? String(existingOffer.id) : null) ||
-                  createdOfferIds[offKey] ||
-                  null
-                const isOfferSentNow = Boolean(doneKeys[offKey]) || hasRealOffer
-                const canCancelOffer =
-                  Boolean(resolvedOfferId) &&
-                  isOfferSentNow &&
-                  (effectiveStatus === "pending_admin" ||
-                    effectiveStatus === "pending_seller" ||
-                    (!existingOffer && Boolean(createdOfferIds[offKey])))
 
                 const unitPublicUrl =
                   typeof window !== "undefined"
@@ -1648,7 +1439,7 @@ export function BuyerSmartMatchModal({
                 return (
                   <div
                     key={unit.id}
-                    className="rounded-xl border border-slate-200/90 bg-white p-3.5 text-xs shadow-2xs"
+                    className="rounded-xl border border-slate-200/90 bg-white p-4 text-xs shadow-2xs"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="min-w-0 flex-1">
@@ -1659,7 +1450,10 @@ export function BuyerSmartMatchModal({
                           {localizedArea}
                         </p>
                       </div>
-                      <span className="shrink-0 rounded-md bg-[#0f1d40] px-2.5 py-0.5 font-mono text-[10.5px] font-bold text-white">
+                      <span
+                        dir="ltr"
+                        className="shrink-0 rounded-md bg-[#0f1d40] px-2.5 py-0.5 font-mono text-[10.5px] font-bold text-white"
+                      >
                         {uOfficialCode}
                       </span>
                     </div>
@@ -1669,9 +1463,7 @@ export function BuyerSmartMatchModal({
                         className={`rounded-md px-2.5 py-0.5 text-[11px] font-black ${
                           match.score >= AUTO_PUBLISH_THRESHOLD
                             ? "bg-[#007a5a] text-white"
-                            : match.score >= 60
-                              ? "bg-amber-100 text-amber-900"
-                              : "bg-slate-100 text-slate-700"
+                            : "bg-amber-100 text-amber-900"
                         }`}
                       >
                         🎯 {matchPrefix} {match.score}%
@@ -1691,31 +1483,7 @@ export function BuyerSmartMatchModal({
                         </span>
                       )}
 
-                      {isOfferSentNow ? (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-purple-100 px-2.5 py-0.5 text-[10.5px] font-extrabold text-purple-800">
-                          {effectiveStatus === "pending_admin" &&
-                            isPriorityReturned && (
-                              <Sparkles className="size-3" />
-                            )}
-                          {effectiveStatus === "pending_admin" &&
-                            !isPriorityReturned && <Clock className="size-3" />}
-                          {effectiveStatus === "unit_locked" && (
-                            <Lock className="size-3" />
-                          )}
-                          <span>
-                            {effectiveStatus === "accepted"
-                              ? sm.offerAcceptedTag
-                              : effectiveStatus === "pending_admin" &&
-                                  isPriorityReturned
-                                ? `⭐ ${dealsDict.badgePriorityReturned || sm.offerPendingAdminTag}`
-                                : effectiveStatus === "pending_admin"
-                                  ? sm.offerPendingAdminTag
-                                  : effectiveStatus === "unit_locked"
-                                    ? `⏳ ${sm.offerBackupTag}`
-                                    : sm.sentOfferDoneBtn}
-                          </span>
-                        </span>
-                      ) : isManuallyRecommended ? (
+                      {isManuallyRecommended ? (
                         <span className="inline-flex items-center gap-1 rounded-md bg-blue-50 px-2.5 py-0.5 text-[10.5px] font-extrabold text-blue-800">
                           <Check className="size-3" />
                           <span>{sm.recSentTag}</span>
@@ -1764,159 +1532,61 @@ export function BuyerSmartMatchModal({
                       ))}
                     </div>
 
-                    {draftOfferKey === offKey ? (
-                      <InlineOfferComposer
-                        unit={unit}
-                        buyerName={lead.name || ""}
-                        cur={leadCur}
-                        sm={sm}
-                        mode={draftMode}
-                        setMode={setDraftMode}
-                        dealMode={draftDealMode}
-                        setDealMode={setDraftDealMode}
-                        customPriceStr={draftPriceStr}
-                        setCustomPriceStr={setDraftPriceStr}
-                        errorText={draftError}
-                        isBusy={loadingKey === offKey}
-                        onConfirm={() => handleSubmitOfferOnBehalf(unit)}
-                        onCancel={() => {
-                          setDraftOfferKey(null)
-                          setDraftError(null)
-                        }}
-                      />
-                    ) : confirmCancelKey === offKey && resolvedOfferId ? (
-                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[11px]">
-                        <span className="font-extrabold text-red-800">
-                          {sm.confirmCancelOfferPrompt}
-                        </span>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            disabled={loadingKey === `cancel_${offKey}`}
-                            onClick={() =>
-                              handleCancelSentOffer(offKey, resolvedOfferId)
-                            }
-                            className="inline-flex h-7 items-center gap-1 rounded-lg bg-red-600 px-2.5 text-[11px] font-extrabold text-white hover:bg-red-700 disabled:opacity-50"
-                          >
-                            {loadingKey === `cancel_${offKey}` && (
-                              <Loader2 className="size-3 animate-spin" />
-                            )}
-                            <span>{sm.confirmYesCancelBtn}</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmCancelKey(null)}
-                            className="h-7 rounded-lg border border-slate-300 bg-white px-2.5 text-[11px] font-bold text-slate-700"
-                          >
-                            {sm.backBtn}
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5">
-                        {!isOfferSentNow && !isLeadClosedOrLocked && (
-                          <button
-                            type="button"
-                            disabled={isPending || isManuallyRecommended}
-                            onClick={() => handleSendSingle(unit.id)}
-                            className={`inline-flex h-8.5 items-center justify-center gap-1.5 rounded-xl px-3 text-[11px] font-extrabold whitespace-nowrap text-white transition ${
-                              isManuallyRecommended
-                                ? "bg-emerald-600"
-                                : "bg-[#0f1d40] hover:bg-[#1e293b]"
-                            }`}
-                          >
-                            {loadingKey === recKey ? (
-                              <Loader2 className="size-3.5 animate-spin" />
-                            ) : isManuallyRecommended ? (
-                              <>
-                                <Check className="size-3.5 shrink-0" />
-                                <span>{sm.sentRecDoneBtn}</span>
-                              </>
-                            ) : (
-                              <>
-                                <Star className="size-3.5 shrink-0 text-amber-300" />
-                                <span>
-                                  {sm.recommendToBuyerStarBtn ||
-                                    sm.sendRecToBuyerBtn}
-                                </span>
-                              </>
-                            )}
-                          </button>
-                        )}
-
-                        {lead.phone && (
-                          <a
-                            data-admin-client-wa="true"
-                            href={`https://wa.me/${String(lead.phone).replace(/\D/g, "")}?text=${encodeURIComponent(buyerUnitWaMsg)}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex h-8.5 items-center justify-center gap-1.5 rounded-xl bg-[#25D366] px-3 text-[11px] font-extrabold whitespace-nowrap text-white hover:bg-[#1ebe5d]"
-                          >
-                            <MessageCircle className="size-3.5 shrink-0" />
-                            <span>
-                              {sm.sendUnitWaBtn || leadsPrompts.whatsappBtn}
-                            </span>
-                          </a>
-                        )}
-
-                        {isOfferSentNow ? (
-                          <>
-                            {resolvedOfferId && (
-                              <Link
-                                href={resolveOfferRoute(
-                                  effectiveStatus,
-                                  resolvedOfferId
-                                )}
-                                onClick={onClose}
-                                className={`inline-flex h-8.5 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-[11px] font-extrabold whitespace-nowrap text-white transition ${
-                                  effectiveStatus === "accepted"
-                                    ? "bg-[#007a5a] hover:bg-[#006248]"
-                                    : "bg-purple-700 hover:bg-purple-800"
-                                }`}
-                              >
-                                <Handshake className="size-3.5 shrink-0" />
-                                <span>
-                                  {effectiveStatus === "accepted"
-                                    ? sm.openAcceptedDealBtn ||
-                                      sm.openInDealsBtn
-                                    : sm.openInDealsBtn}
-                                </span>
-                              </Link>
-                            )}
-                            {canCancelOffer && (
-                              <button
-                                type="button"
-                                disabled={isPending}
-                                onClick={() => setConfirmCancelKey(offKey)}
-                                className="inline-flex h-8.5 items-center justify-center gap-1 rounded-xl border border-red-200 bg-red-50 px-3 text-[11px] font-extrabold whitespace-nowrap text-red-700 transition hover:bg-red-100"
-                              >
-                                <XCircle className="size-3.5 shrink-0" />
-                                <span>{sm.cancelOfferBtn}</span>
-                              </button>
-                            )}
-                          </>
-                        ) : !isLeadClosedOrLocked ? (
-                          <button
-                            type="button"
-                            disabled={isPending}
-                            onClick={() => openOfferComposer(unit)}
-                            className="inline-flex h-8.5 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#007a5a] px-3 text-[11px] font-extrabold whitespace-nowrap text-white transition hover:bg-[#006248]"
-                          >
-                            <Wallet className="size-3.5 shrink-0" />
-                            <span>{sm.createOfficialOfferBtn}</span>
-                          </button>
-                        ) : null}
-
-                        <Link
-                          href={`/opportunities/${unit.id}`}
-                          target="_blank"
-                          className="inline-flex h-8.5 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-[11px] font-bold whitespace-nowrap text-[#007a5a] hover:bg-slate-100"
+                    <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+                      {!isLeadClosedOrLocked && (
+                        <button
+                          type="button"
+                          disabled={isPending || isManuallyRecommended}
+                          onClick={() => handleSendSingle(unit.id)}
+                          className={`inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl px-3.5 text-xs font-extrabold whitespace-nowrap text-white transition ${
+                            isManuallyRecommended
+                              ? "bg-emerald-600"
+                              : "bg-[#0f1d40] hover:bg-[#1e293b]"
+                          }`}
                         >
-                          <ExternalLink className="size-3.5 shrink-0" />
-                          <span>{sm.viewUnitBtn}</span>
-                        </Link>
-                      </div>
-                    )}
+                          {loadingKey === recKey ? (
+                            <Loader2 className="size-3.5 animate-spin" />
+                          ) : isManuallyRecommended ? (
+                            <>
+                              <Check className="size-3.5 shrink-0" />
+                              <span>{sm.sentRecDoneBtn}</span>
+                            </>
+                          ) : (
+                            <>
+                              <Star className="size-3.5 shrink-0 text-amber-300" />
+                              <span>
+                                {sm.recommendToBuyerStarBtn ||
+                                  sm.sendRecToBuyerBtn}
+                              </span>
+                            </>
+                          )}
+                        </button>
+                      )}
+
+                      {lead.phone && (
+                        <a
+                          data-admin-client-wa="true"
+                          href={`https://wa.me/${String(lead.phone).replace(/\D/g, "")}?text=${encodeURIComponent(buyerUnitWaMsg)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#25D366] px-3.5 text-xs font-extrabold whitespace-nowrap text-white hover:bg-[#1ebe5d]"
+                        >
+                          <MessageCircle className="size-3.5 shrink-0" />
+                          <span>
+                            {sm.sendUnitWaBtn || leadsPrompts.whatsappBtn}
+                          </span>
+                        </a>
+                      )}
+
+                      <Link
+                        href={`/opportunities/${unit.id}`}
+                        target="_blank"
+                        className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs font-bold whitespace-nowrap text-[#007a5a] hover:bg-slate-100"
+                      >
+                        <ExternalLink className="size-3.5 shrink-0" />
+                        <span>{sm.viewUnitBtn}</span>
+                      </Link>
+                    </div>
                   </div>
                 )
               }

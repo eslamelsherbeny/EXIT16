@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, useTransition } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import {
   AlertTriangle,
+  Calendar,
   CheckCircle2,
   Download,
   Eye,
@@ -49,6 +50,8 @@ import {
   isBuyerPhoneVerified,
   isLeadUpdated,
   isOfferOwnedByLead,
+  localizeLeadDeliveryStatus,
+  localizeLeadUnitTypes,
   normalizeOfferStatus,
   parseLeadDetails,
   type BuyerLead,
@@ -85,9 +88,10 @@ function getLeadRawAreas(
   return parsed.preferredAreasList || []
 }
 
-function stripFilterTabNumberPrefix(label?: string | null): string {
+function cleanFilterTabLabel(label?: string | null): string {
   return String(label || "")
     .replace(/^[0-9٠-٩]+\s*[.\-)]\s*/, "")
+    .replace(/^📁\s*/, "")
     .trim()
 }
 
@@ -158,30 +162,19 @@ export default function LeadsClientTable({
       ? parsedCommPct
       : 3
 
-  const filterTabs = [
-    { value: "new", label: stripFilterTabNumberPrefix(t.statuses?.new) },
-    { value: "in_deal", label: stripFilterTabNumberPrefix(t.filterInDealTab) },
+  // الكل أولاً ← طلب جديد ثانياً ← باقي المراحل (٢ ← ٦) ثم المؤرشف
+  const pipelineTabs = [
+    { value: "new", label: cleanFilterTabLabel(t.statuses?.new) },
+    { value: "contacted", label: cleanFilterTabLabel(t.statuses?.contacted) },
+    { value: "matched", label: cleanFilterTabLabel(t.statuses?.matched) },
     {
       value: "offers_group",
-      label: stripFilterTabNumberPrefix(t.filterOffersAndNegTab),
+      label: cleanFilterTabLabel(t.filterOffersAndNegTab),
     },
-    {
-      value: "contacted",
-      label: stripFilterTabNumberPrefix(t.statuses?.contacted),
-    },
-    {
-      value: "matched",
-      label: stripFilterTabNumberPrefix(t.statuses?.matched),
-    },
+    { value: "in_deal", label: cleanFilterTabLabel(t.filterInDealTab) },
     {
       value: "closed",
-      label: stripFilterTabNumberPrefix(
-        t.statusPurchasedLocked || t.statuses?.closed
-      ),
-    },
-    {
-      value: "archived",
-      label: stripFilterTabNumberPrefix(t.statuses?.archived),
+      label: cleanFilterTabLabel(t.statusPurchasedLocked || t.statuses?.closed),
     },
   ]
 
@@ -196,9 +189,48 @@ export default function LeadsClientTable({
 
   const leadCur = getCurrencySymbol(ACTIVE_ADMIN_COUNTRY, locale)
 
+  const generalSearchEntries = useMemo(() => {
+    return leads
+      .map((lead) => {
+        const parsed = parseLeadDetails({
+          lead,
+          units,
+          offers,
+          locale,
+          dir,
+          leadsPrompts,
+        })
+        const statusInfo = resolveLeadDisplayStatus(lead, parsed, units)
+        return { lead, parsed, statusInfo }
+      })
+      .filter((entry) => !entry.parsed.isPureUnitInquiry)
+  }, [leads, units, offers, locale, dir, leadsPrompts])
+
+  // ترقيم تسلسلي ثابت من الأقدم للأحدث (١ لأول طلب شراء ← يظل ثابتاً في كل التابات)
+  const leadSerialMap = useMemo(() => {
+    const sorted = [...generalSearchEntries].sort((a, b) => {
+      const timeDiff =
+        new Date(a.lead.created_at).getTime() -
+        new Date(b.lead.created_at).getTime()
+      if (timeDiff !== 0) return timeDiff
+      return String(a.lead.id).localeCompare(String(b.lead.id))
+    })
+    const map = new Map<string, number>()
+    sorted.forEach(({ lead }, idx) => {
+      map.set(lead.id, idx + 1)
+    })
+    return map
+  }, [generalSearchEntries])
+
   const [search, setSearch] = useState("")
   const [areaFilter, setAreaFilter] = useState("ALL")
-  const [statusFilter, setStatusFilter] = useState("new")
+  // الفتح الذكي: على «طلب جديد» إذا كان بها طلبات، وإلا على «الكل» (النشط)
+  const [statusFilter, setStatusFilter] = useState(() => {
+    const hasNewLeads = generalSearchEntries.some(
+      (e) => e.statusInfo.key === "new"
+    )
+    return hasNewLeads ? "new" : "all"
+  })
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
   const [openStatusMenuId, setOpenStatusMenuId] = useState<string | null>(null)
   const [highlightedLeadId, setHighlightedLeadId] = useState<string | null>(
@@ -327,23 +359,6 @@ export default function LeadsClientTable({
       })
   }
 
-  const generalSearchEntries = useMemo(() => {
-    return leads
-      .map((lead) => {
-        const parsed = parseLeadDetails({
-          lead,
-          units,
-          offers,
-          locale,
-          dir,
-          leadsPrompts,
-        })
-        const statusInfo = resolveLeadDisplayStatus(lead, parsed, units)
-        return { lead, parsed, statusInfo }
-      })
-      .filter((entry) => !entry.parsed.isPureUnitInquiry)
-  }, [leads, units, offers, locale, dir, leadsPrompts])
-
   const entriesMatchingSearch = useMemo(() => {
     if (!search.trim()) return generalSearchEntries
     const q = search.trim().toLowerCase()
@@ -399,6 +414,15 @@ export default function LeadsClientTable({
 
   useEffect(() => {
     const leadIdParam = searchParams.get("leadId")
+    const tabParam = searchParams.get("tab")
+    const qParam = searchParams.get("q")
+
+    if (qParam) setSearch(qParam)
+    if (tabParam) {
+      setStatusFilter(tabParam)
+    } else if (qParam && !leadIdParam) {
+      setStatusFilter("all")
+    }
 
     if (leadIdParam) {
       setHighlightedLeadId(leadIdParam)
@@ -532,7 +556,8 @@ export default function LeadsClientTable({
     const columns = [
       {
         header: c.index,
-        accessor: (_l: BuyerLead, idx: number) => rowsToExport.length - idx,
+        accessor: (l: BuyerLead, idx: number) =>
+          leadSerialMap.get(l.id) ?? rowsToExport.length - idx,
       },
       { header: c.buyerName, accessor: (l: BuyerLead) => l.name },
       {
@@ -564,9 +589,7 @@ export default function LeadsClientTable({
       {
         header: c.unitType,
         accessor: (l: BuyerLead) =>
-          Array.isArray(l.unit_types) && l.unit_types.length > 0
-            ? l.unit_types.join(" / ")
-            : "—",
+          localizeLeadUnitTypes(l.unit_types, dict, " / "),
       },
       {
         header: c.rooms,
@@ -814,31 +837,54 @@ export default function LeadsClientTable({
           </div>
         </div>
 
+        {/* الكل أولاً ← طلب جديد ثانياً ← باقي المراحل ← المؤرشف */}
         <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-3">
-          {filterTabs.map((st) => (
-            <button
-              key={st.value}
-              type="button"
-              onClick={() => setStatusFilter(st.value)}
-              className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
-                statusFilter === st.value
-                  ? "bg-[#007a5a] text-white"
-                  : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-              }`}
-            >
-              {st.label} ({statusCounts[st.value] || 0})
-            </button>
-          ))}
           <button
             type="button"
             onClick={() => setStatusFilter("all")}
             className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
               statusFilter === "all"
-                ? "bg-[#007a5a] text-white"
+                ? "bg-[#007a5a] text-white shadow-2xs"
                 : "bg-slate-100 text-slate-600 hover:bg-slate-200"
             }`}
           >
             {t.allTab} ({activeAllCount})
+          </button>
+
+          {pipelineTabs.map((st) => {
+            const count = statusCounts[st.value] || 0
+            const highlightAmber = st.value === "new" && count > 0
+            return (
+              <button
+                key={st.value}
+                type="button"
+                onClick={() => setStatusFilter(st.value)}
+                className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                  statusFilter === st.value
+                    ? "bg-[#007a5a] text-white shadow-2xs"
+                    : highlightAmber
+                      ? "bg-amber-50 text-amber-900 ring-1 ring-amber-200 hover:bg-amber-100"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                }`}
+              >
+                {st.label} ({count})
+              </button>
+            )
+          })}
+
+          <span className="mx-0.5 hidden h-5 w-px bg-slate-200 sm:inline-block" />
+
+          <button
+            type="button"
+            onClick={() => setStatusFilter("archived")}
+            className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+              statusFilter === "archived"
+                ? "bg-slate-700 text-white shadow-2xs"
+                : "bg-slate-100 text-slate-500 hover:bg-slate-200"
+            }`}
+          >
+            {cleanFilterTabLabel(t.statuses?.archived)} (
+            {statusCounts.archived || 0})
           </button>
         </div>
       </div>
@@ -851,7 +897,8 @@ export default function LeadsClientTable({
           </div>
         ) : (
           filteredGeneral.map(({ lead, parsed, statusInfo }, index) => {
-            const rowNumber = filteredGeneral.length - index
+            const rowNumber =
+              leadSerialMap.get(lead.id) ?? filteredGeneral.length - index
             const isClosedDeal = statusInfo.key === "closed"
             const isInactiveLead =
               isClosedDeal ||
@@ -867,9 +914,15 @@ export default function LeadsClientTable({
               : getMatchedUnitsForLead(lead).length
             const phoneOk = isBuyerPhoneVerified(lead, verificationMap)
             const emailOk = isBuyerEmailVerified(lead, verificationMap)
-            const typesText = Array.isArray(lead.unit_types)
-              ? lead.unit_types.join(listSep)
-              : "—"
+            const typesText = localizeLeadUnitTypes(
+              lead.unit_types,
+              dict,
+              listSep
+            )
+            const deliveryText = localizeLeadDeliveryStatus(
+              lead.delivery_status,
+              dict
+            )
             const isLoading = pending && activeLeadId === lead.id
             const isHighlighted = highlightedLeadId === lead.id
             const showTargetBudget =
@@ -1074,13 +1127,15 @@ export default function LeadsClientTable({
 
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
                       <span>
-                        {typesText}{" "}
-                        {lead.min_rooms ? `· +${lead.min_rooms}` : ""}
+                        {typesText}
+                        {lead.min_rooms ? ` · +${lead.min_rooms}` : ""}
+                        {deliveryText ? ` · ${deliveryText}` : ""}
                       </span>
                       <span
                         dir="ltr"
-                        className="inline-block font-mono text-slate-400"
+                        className="inline-flex items-center gap-1 font-mono text-[10.5px] text-slate-400"
                       >
+                        <Calendar className="size-3" />
                         {new Date(lead.created_at).toLocaleDateString("en-GB")}
                       </span>
                     </div>
@@ -1195,7 +1250,8 @@ export default function LeadsClientTable({
         ) : (
           <div className="space-y-3">
             {filteredGeneral.map(({ lead, parsed, statusInfo }, index) => {
-              const rowNumber = filteredGeneral.length - index
+              const rowNumber =
+                leadSerialMap.get(lead.id) ?? filteredGeneral.length - index
               const isClosedDeal = statusInfo.key === "closed"
               const isInactiveLead =
                 isClosedDeal ||
@@ -1211,9 +1267,15 @@ export default function LeadsClientTable({
                 : getMatchedUnitsForLead(lead).length
               const phoneOk = isBuyerPhoneVerified(lead, verificationMap)
               const emailOk = isBuyerEmailVerified(lead, verificationMap)
-              const typesText = Array.isArray(lead.unit_types)
-                ? lead.unit_types.join(listSep)
-                : "—"
+              const typesText = localizeLeadUnitTypes(
+                lead.unit_types,
+                dict,
+                listSep
+              )
+              const deliveryText = localizeLeadDeliveryStatus(
+                lead.delivery_status,
+                dict
+              )
               const isLoading = pending && activeLeadId === lead.id
               const isHighlighted = highlightedLeadId === lead.id
               const showTargetBudget =
@@ -1393,39 +1455,39 @@ export default function LeadsClientTable({
                         )}
                       </div>
 
-                      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] font-semibold text-slate-500">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-slate-600">
                         <span>
                           {typesText}
                           {lead.min_rooms ? ` · +${lead.min_rooms}` : ""}
                         </span>
-                        {lead.delivery_status && (
+                        {deliveryText && (
                           <>
-                            <span>·</span>
-                            <span className="text-slate-600">
-                              {lead.delivery_status}
+                            <span className="text-slate-300">·</span>
+                            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10.5px] font-bold text-slate-700">
+                              {deliveryText}
                             </span>
                           </>
                         )}
-                        <span>·</span>
-                        <span className="text-[10.5px] text-slate-400">
-                          📅{" "}
+                      </div>
+
+                      <div className="mt-1 flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-slate-400">
+                          <Calendar className="size-3 shrink-0" />
                           <span dir="ltr" className="inline-block font-mono">
                             {new Date(lead.created_at).toLocaleDateString(
                               "en-GB"
                             )}
                           </span>
                         </span>
-                      </div>
 
-                      {!isClosedDeal && parsed.readinessBadge && (
-                        <div className="mt-1.5">
+                        {!isClosedDeal && parsed.readinessBadge && (
                           <span
-                            className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10.5px] font-extrabold ${parsed.readinessBadge.className}`}
+                            className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-extrabold ${parsed.readinessBadge.className}`}
                           >
                             {parsed.readinessBadge.text}
                           </span>
-                        </div>
-                      )}
+                        )}
+                      </div>
 
                       {parsed.customerNotes && (
                         <div className="mt-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] text-amber-900">

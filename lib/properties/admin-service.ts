@@ -201,6 +201,86 @@ function sanitizeAdminDirectDocUrl(rawUrl: unknown): string | null {
   return sanitizeSafeHttpUrl(clean)
 }
 
+async function closeOpenOffersForRemovedOrPausedUnit(
+  supabase: any,
+  propertyId: string,
+  projectName?: string | null
+) {
+  const { data: unitOffers } = await supabase
+    .from("property_offers")
+    .select("id, buyer_user_id, status, initiated_by, diff_reasons")
+    .eq("property_id", propertyId)
+    .in("status", [
+      "pending_admin",
+      "pending_seller",
+      "counter_offered",
+      "unit_locked",
+      "recommended",
+    ])
+
+  const pureRecIds: string[] = []
+  const realOfferRows: any[] = []
+  for (const o of unitOffers || []) {
+    const diffs = Array.isArray(o.diff_reasons) ? o.diff_reasons : []
+    const isCompatPendingAdmin =
+      o.status === "recommended" &&
+      (o.initiated_by === "buyer" || diffs.includes(PENDING_ADMIN_TAG))
+    if (o.status === "recommended" && !isCompatPendingAdmin) {
+      pureRecIds.push(String(o.id))
+    } else {
+      realOfferRows.push(o)
+    }
+  }
+
+  if (pureRecIds.length > 0) {
+    await supabase.from("property_offers").delete().in("id", pureRecIds)
+  }
+
+  const nowIso = new Date().toISOString()
+  for (const o of realOfferRows) {
+    const cleanedDiffs = (
+      Array.isArray(o.diff_reasons) ? o.diff_reasons : []
+    ).filter((d: string) => d !== PENDING_ADMIN_TAG)
+    await supabase
+      .from("property_offers")
+      .update({
+        status: "rejected",
+        diff_reasons: cleanedDiffs,
+        updated_at: nowIso,
+      })
+      .eq("id", o.id)
+  }
+
+  const buyerIds = Array.from(
+    new Set(realOfferRows.map((o: any) => o.buyer_user_id).filter(Boolean))
+  ) as string[]
+
+  if (buyerIds.length > 0) {
+    const notifsPayload = await Promise.all(
+      buyerIds.map(async (bId) => {
+        const bLocale = await resolveUserPreferredLocale(supabase, {
+          userId: bId,
+          fallbackLocale: DEFAULT_FALLBACK_LOCALE,
+        })
+        const bI18n = getAdminI18nForLocale(bLocale)
+        const bProject = projectName || bI18n.msg.defaultProjectWord
+        return {
+          user_id: bId,
+          role: "client",
+          title: `ℹ️ ${bI18n.oDict.unitWithdrawnBuyerNotifTitle || bI18n.msg.notifPausedAdminTitle} (${bProject})`,
+          message:
+            bI18n.oDict.unitWithdrawnBuyerNotifMsg ||
+            bI18n.msg.notifPausedAdminMsg,
+          type: "status_update",
+          link: "/account/offers?role=buyer",
+          is_read: false,
+        }
+      })
+    )
+    await supabase.from("notifications").insert(notifsPayload)
+  }
+}
+
 export async function updatePropertyStatusService(
   propertyId: string,
   status: string,
@@ -351,84 +431,11 @@ export async function updatePropertyStatusService(
         cleanStatus === "paused_by_admin" ||
         cleanStatus === "deleted_by_seller"
       ) {
-        const { data: unitOffers } = await supabase
-          .from("property_offers")
-          .select("id, buyer_user_id, status, initiated_by, diff_reasons")
-          .eq("property_id", propertyId)
-          .in("status", [
-            "pending_admin",
-            "pending_seller",
-            "counter_offered",
-            "unit_locked",
-            "recommended",
-          ])
-
-        const pureRecIds: string[] = []
-        const realOfferRows: any[] = []
-        for (const o of unitOffers || []) {
-          const diffs = Array.isArray(o.diff_reasons) ? o.diff_reasons : []
-          const isCompatPendingAdmin =
-            o.status === "recommended" &&
-            (o.initiated_by === "buyer" || diffs.includes(PENDING_ADMIN_TAG))
-          if (o.status === "recommended" && !isCompatPendingAdmin) {
-            pureRecIds.push(String(o.id))
-          } else {
-            realOfferRows.push(o)
-          }
-        }
-
-        if (pureRecIds.length > 0) {
-          await supabase.from("property_offers").delete().in("id", pureRecIds)
-        }
-
-        const nowIso = new Date().toISOString()
-        for (const o of realOfferRows) {
-          const cleanedDiffs = (
-            Array.isArray(o.diff_reasons) ? o.diff_reasons : []
-          ).filter((d: string) => d !== PENDING_ADMIN_TAG)
-          await supabase
-            .from("property_offers")
-            .update({
-              status: "rejected",
-              diff_reasons: cleanedDiffs,
-              updated_at: nowIso,
-            })
-            .eq("id", o.id)
-        }
-
-        const buyerIds = Array.from(
-          new Set(
-            realOfferRows
-              .map((o: any) => o.buyer_user_id)
-              .filter(Boolean)
-          )
-        ) as string[]
-
-        if (buyerIds.length > 0) {
-          const notifsPayload = await Promise.all(
-            buyerIds.map(async (bId) => {
-              const bLocale = await resolveUserPreferredLocale(supabase, {
-                userId: bId,
-                fallbackLocale: DEFAULT_FALLBACK_LOCALE,
-              })
-              const bI18n = getAdminI18nForLocale(bLocale)
-              const bProject =
-                prop?.project_name || bI18n.msg.defaultProjectWord
-              return {
-                user_id: bId,
-                role: "client",
-                title: `ℹ️ ${bI18n.oDict.unitWithdrawnBuyerNotifTitle || bI18n.msg.notifPausedAdminTitle} (${bProject})`,
-                message:
-                  bI18n.oDict.unitWithdrawnBuyerNotifMsg ||
-                  bI18n.msg.notifPausedAdminMsg,
-                type: "status_update",
-                link: "/account/offers?role=buyer",
-                is_read: false,
-              }
-            })
-          )
-          await supabase.from("notifications").insert(notifsPayload)
-        }
+        await closeOpenOffersForRemovedOrPausedUnit(
+          supabase,
+          String(propertyId),
+          prop?.project_name
+        )
       } else if (cleanStatus === "active") {
         await notifyEligibleWaitlistOnReopen(supabase, {
           unitId: String(propertyId),
@@ -983,6 +990,24 @@ export async function adminUpdatePropertyDataService(
       return Number.isFinite(n) && n >= 0 ? n : null
     }
 
+    const floorOrNull = (val: unknown) => {
+      if (val === "" || val === null || val === undefined) return null
+      const n = Number(val)
+      return Number.isFinite(n)
+        ? Math.max(-3, Math.min(120, Math.round(n)))
+        : null
+    }
+
+    const contractPriceVal = numOrNull(payload.contract_price)
+    const rawPaidVal = numOrNull(payload.paid_amount)
+    const paidAmountVal =
+      contractPriceVal !== null &&
+      rawPaidVal !== null &&
+      contractPriceVal > 0 &&
+      rawPaidVal > contractPriceVal
+        ? contractPriceVal
+        : rawPaidVal
+
     const cleanProject = sanitizeText(payload.project_name || "", 160)
     const cleanDeveloper = sanitizeText(payload.developer_name || "", 140)
     const cleanArea = sanitizeText(payload.area || "", 140)
@@ -1000,6 +1025,8 @@ export async function adminUpdatePropertyDataService(
         ? { ...prop.documents }
         : {}
 
+    const floorVal = floorOrNull(payload.floor_number)
+
     const nextMeta = {
       ...getUnitMetaObject(currentDocs),
       developer_name: cleanDeveloper || null,
@@ -1012,7 +1039,7 @@ export async function adminUpdatePropertyDataService(
       rooms: numOrNull(payload.rooms),
       bedrooms: numOrNull(payload.bedrooms),
       bathrooms: numOrNull(payload.bathrooms),
-      floor_number: numOrNull(payload.floor_number),
+      floor_number: floorVal,
       total_floors: numOrNull(payload.total_floors),
       finishing: cleanFinishing || null,
       delivery_status: cleanDelivery || null,
@@ -1035,12 +1062,12 @@ export async function adminUpdatePropertyDataService(
       rooms: numOrNull(payload.rooms),
       bedrooms: numOrNull(payload.bedrooms),
       bathrooms: numOrNull(payload.bathrooms),
-      floor_number: numOrNull(payload.floor_number),
+      floor_number: floorVal,
       total_floors: numOrNull(payload.total_floors),
       finishing: cleanFinishing || null,
       delivery_status: cleanDelivery || null,
-      contract_price: numOrNull(payload.contract_price),
-      paid_amount: numOrNull(payload.paid_amount),
+      contract_price: contractPriceVal,
+      paid_amount: paidAmountVal,
       market_price: numOrNull(payload.market_price),
       installment_amount: numOrNull(payload.installment_amount),
       installment_frequency: cleanFreq || null,
@@ -1065,8 +1092,8 @@ export async function adminUpdatePropertyDataService(
         bathrooms: numOrNull(payload.bathrooms),
         finishing: cleanFinishing || null,
         delivery_status: cleanDelivery || null,
-        contract_price: numOrNull(payload.contract_price),
-        paid_amount: numOrNull(payload.paid_amount),
+        contract_price: contractPriceVal,
+        paid_amount: paidAmountVal,
         market_price: numOrNull(payload.market_price),
         installment_amount: numOrNull(payload.installment_amount),
         installment_frequency: cleanFreq || null,
@@ -1193,12 +1220,12 @@ export async function deletePropertyService(propertyId: string) {
 
     const { data: prop } = await supabase
       .from("sell_requests")
-      .select("id, status")
+      .select("id, status, project_name")
       .eq("id", propertyId)
       .maybeSingle()
 
     if (!prop) {
-      return { success: true }
+      return { success: true, softDeleted: false }
     }
 
     const st = String(prop.status || "").trim().toLowerCase()
@@ -1214,6 +1241,50 @@ export async function deletePropertyService(propertyId: string) {
       return { success: false, error: msg.unitHasActiveDealBlocked }
     }
 
+    // المرحلة 1 (حذف آمن لسلة المحذوفات): إذا لم تكن الوحدة في خانة "محذوفة" بعد، تُنقل إليها أولاً
+    if (st !== "deleted_by_seller") {
+      const nowIso = new Date().toISOString()
+
+      const { error: softErr } = await supabase
+        .from("sell_requests")
+        .update({
+          previous_status: prop.status || "pending",
+          status: "deleted_by_seller",
+          submission_type: "deleted_by_admin",
+          is_featured: false,
+          boost_tier: null,
+          featured_status: "none",
+          featured_until: null,
+          last_seller_edit_at: nowIso,
+        })
+        .eq("id", propertyId)
+
+      if (softErr) {
+        const { error: fbErr } = await supabase
+          .from("sell_requests")
+          .update({
+            status: "deleted_by_seller",
+            is_featured: false,
+          })
+          .eq("id", propertyId)
+        if (fbErr) {
+          return { success: false, error: msg.deletePropertyFailed }
+        }
+      }
+
+      try {
+        await closeOpenOffersForRemovedOrPausedUnit(
+          supabase,
+          String(propertyId),
+          prop.project_name
+        )
+      } catch {}
+
+      revalidateAdminAll()
+      return { success: true, softDeleted: true }
+    }
+
+    // المرحلة 2 (الحذف النهائي من داخل خانة "محذوفة"): مسح دائم من قاعدة البيانات
     try {
       const { data: linkedOffers } = await supabase
         .from("property_offers")
@@ -1240,7 +1311,7 @@ export async function deletePropertyService(propertyId: string) {
       .eq("id", propertyId)
     if (error) return { success: false, error: msg.deletePropertyFailed }
     revalidateAdminAll()
-    return { success: true }
+    return { success: true, softDeleted: false }
   } catch (err) {
     return {
       success: false,
@@ -1288,11 +1359,16 @@ export async function managePropertyPromotionService(
 
     if (action === "activate") {
       const unitSt = String(prop.status || "").trim().toLowerCase()
+      const activeDealOnUnit = await getUnitActiveClosingDeal(
+        supabase,
+        String(propertyId)
+      )
       if (
-        unitSt !== "active" &&
-        unitSt !== "approved" &&
-        unitSt !== "published" &&
-        unitSt !== "offer_received"
+        Boolean(activeDealOnUnit) ||
+        (unitSt !== "active" &&
+          unitSt !== "approved" &&
+          unitSt !== "published" &&
+          unitSt !== "offer_received")
       ) {
         return {
           success: false,
@@ -1655,6 +1731,7 @@ export async function rejectBoostRequestByAdminService(
       try {
         const sellerLocale = await resolveUserPreferredLocale(supabase, {
           userId: reqRow.user_id,
+          email: reqRow.email || null,
           fallbackLocale: DEFAULT_FALLBACK_LOCALE,
         })
         const sMsg = getAdminI18nForLocale(sellerLocale).msg
@@ -1694,13 +1771,26 @@ export async function purgeSellerDeletedPropertiesService() {
       .select("id")
       .eq("status", "deleted_by_seller")
 
-    const ids = (deletedRows || []).map((r: any) => r.id)
+    const ids = (deletedRows || []).map((r: any) => String(r.id))
     if (ids.length > 0) {
       try {
-        await supabase
+        const { data: linkedOffers } = await supabase
           .from("property_offers")
-          .delete()
+          .select("id")
           .in("property_id", ids)
+
+        const offerIds = (linkedOffers || []).map((o: any) => String(o.id))
+        if (offerIds.length > 0) {
+          await supabase.from("property_offers").delete().in("id", offerIds)
+          for (const oId of offerIds) {
+            try {
+              await supabase
+                .from("notifications")
+                .delete()
+                .ilike("link", `%offerId=${oId}%`)
+            } catch {}
+          }
+        }
       } catch {}
     }
 

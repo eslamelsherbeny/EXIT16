@@ -36,6 +36,9 @@ const OTP_MAX_ATTEMPTS = 5
 const LOGIN_MAX_ATTEMPTS = 10
 const RESET_TICKET_COOKIE = "reset_flow_ticket"
 
+const UUID_REGEX =
+  /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/
+
 // منع رموز البحث الشاملة (% و *) في البريد الإلكتروني
 const SAFE_EMAIL_REGEX = /^[^\s@%*]+@[^\s@%*]+\.[^\s@%*]+$/
 
@@ -159,6 +162,11 @@ function isLoginLockedOut(key: string): boolean {
 
 function recordLoginFailure(key: string) {
   const now = Date.now()
+  if (loginFailedAttemptsMap.size > 2000) {
+    for (const [k, v] of loginFailedAttemptsMap.entries()) {
+      if (now > v.resetAt) loginFailedAttemptsMap.delete(k)
+    }
+  }
   const rec = loginFailedAttemptsMap.get(key)
   if (!rec || now > rec.resetAt) {
     loginFailedAttemptsMap.set(key, { count: 1, resetAt: now + 15 * 60 * 1000 })
@@ -313,13 +321,17 @@ export async function loginAction(formData: FormData): Promise<AuthResult> {
   const cleanRole = String(matchedUser.role || "user")
     .replace(/[\r\n\s]+/g, "")
     .toLowerCase()
-  const isStaff =
-    cleanRole === "owner" ||
-    cleanRole === "admin" ||
-    cleanRole === "moderator" ||
-    cleanRole === "sales"
+  const userStatusNorm = String(matchedUser.status || "active")
+    .trim()
+    .toLowerCase()
+  const isActiveStaff =
+    userStatusNorm !== "deletion_pending" &&
+    (cleanRole === "owner" ||
+      cleanRole === "admin" ||
+      cleanRole === "moderator" ||
+      cleanRole === "sales")
 
-  if (nextUrl.startsWith("/admin") && !isStaff) {
+  if (nextUrl.toLowerCase().startsWith("/admin") && !isActiveStaff) {
     return {
       success: false,
       error: msg.noAdminAccess,
@@ -852,6 +864,10 @@ export async function verifyAccountAction(
     return { success: false, error: msg.invalidLink }
   }
 
+  const currentSt = String(user.status || "active").trim().toLowerCase()
+  const nextStatus =
+    currentSt === "deletion_pending" ? "deletion_pending" : "active"
+
   await supabase
     .from("users")
     .update({
@@ -861,7 +877,7 @@ export async function verifyAccountAction(
         otp: null,
       }),
       otp_expiry: null,
-      status: "active",
+      status: nextStatus,
     })
     .eq("id", user.id)
 
@@ -1110,40 +1126,50 @@ export async function markUserPhoneVerifiedAction(payload?: {
 
     if (!caller) return { success: false }
 
+    const callerStatus = String(caller.status || "active")
+      .trim()
+      .toLowerCase()
     const callerRole = String(caller.role || "user")
       .trim()
       .toLowerCase()
     const isStaff =
-      callerRole === "owner" ||
-      callerRole === "admin" ||
-      callerRole === "moderator" ||
-      callerRole === "sales"
+      callerStatus !== "deletion_pending" &&
+      (callerRole === "owner" ||
+        callerRole === "admin" ||
+        callerRole === "moderator" ||
+        callerRole === "sales")
 
     if (!isStaff) {
       return { success: false }
     }
 
-    let targetUserId = payload?.userId || ""
+    const rawUserId = String(payload?.userId || "").trim()
+    const rawUnitId = String(payload?.unitId || "").trim()
+    const rawLeadId = String(payload?.leadId || "").trim()
 
-    if (!targetUserId && payload?.unitId) {
+    let targetUserId = UUID_REGEX.test(rawUserId) ? rawUserId : ""
+
+    if (!targetUserId && UUID_REGEX.test(rawUnitId)) {
       const { data: unit } = await supabase
         .from("sell_requests")
         .select("user_id")
-        .eq("id", payload.unitId)
+        .eq("id", rawUnitId)
         .maybeSingle()
       if (unit?.user_id) targetUserId = String(unit.user_id)
     }
 
-    if (!targetUserId && payload?.leadId) {
+    if (!targetUserId && UUID_REGEX.test(rawLeadId)) {
       const { data: lead } = await supabase
         .from("buy_requests")
         .select("user_id")
-        .eq("id", payload.leadId)
+        .eq("id", rawLeadId)
         .maybeSingle()
       if (lead?.user_id) targetUserId = String(lead.user_id)
     }
 
-    if (!targetUserId) return { success: false }
+    if (!targetUserId || !UUID_REGEX.test(targetUserId)) {
+      return { success: false }
+    }
 
     const { data: user } = await supabase
       .from("users")
@@ -1282,14 +1308,18 @@ export async function getSessionUserAction() {
       return { isLoggedIn: false, isAdmin: false, name: null, role: null }
     }
 
+    const userStatusNorm = String(user.status || "active")
+      .trim()
+      .toLowerCase()
     const role = String(user.role || "user")
       .replace(/[\r\n\s]+/g, "")
       .toLowerCase()
     const isAdmin =
-      role === "owner" ||
-      role === "admin" ||
-      role === "moderator" ||
-      role === "sales"
+      userStatusNorm !== "deletion_pending" &&
+      (role === "owner" ||
+        role === "admin" ||
+        role === "moderator" ||
+        role === "sales")
 
     return {
       isLoggedIn: true,

@@ -40,6 +40,8 @@ import { useTranslation } from '@/lib/i18n/provider'
 const FALLBACK_GALLERY_IMAGE =
   'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1200&q=85'
 
+const SAFE_EMAIL_REGEX = /^[^\s@%*]+@[^\s@%*]+\.[^\s@%*]+$/
+
 function getSafeGalleryImageUrl(rawUrl?: string | null): string {
   const clean = String(rawUrl || '').trim()
   if (!clean) return FALLBACK_GALLERY_IMAGE
@@ -94,13 +96,15 @@ export function UnitGalleryWithLightbox({
   const [zoomed, setZoomed] = useState(false)
 
   const totalPhotos = safeGallery.length
+  const safeActiveIndex = Math.min(activeIndex, Math.max(0, totalPhotos - 1))
+  const activePhoto = safeGallery[safeActiveIndex] || safeGallery[0]
   const sideThumbnails = safeGallery.slice(1, 5)
   const extraPhotosCount = Math.max(0, totalPhotos - 5)
 
   const handlePrev = (e?: React.MouseEvent) => {
     e?.stopPropagation()
     setZoomed(false)
-    setActiveIndex((prev) => (prev === 0 ? totalPhotos - 1 : prev - 1))
+    setActiveIndex((prev) => (prev <= 0 ? totalPhotos - 1 : prev - 1))
   }
 
   const handleNext = (e?: React.MouseEvent) => {
@@ -147,8 +151,8 @@ export function UnitGalleryWithLightbox({
             }`}
           >
             <img
-              src={safeGallery[activeIndex]?.url || safeGallery[0]?.url}
-              alt={safeGallery[activeIndex]?.caption || ''}
+              src={activePhoto.url}
+              alt={activePhoto.caption}
               className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
             />
 
@@ -180,7 +184,7 @@ export function UnitGalleryWithLightbox({
                 dir="ltr"
                 className="rounded-full bg-black/75 px-3 py-0.5 text-[11px] font-extrabold text-white backdrop-blur-xs"
               >
-                {totalPhotos} / {activeIndex + 1}
+                {totalPhotos} / {safeActiveIndex + 1}
               </span>
 
               {totalPhotos > 1 && (
@@ -219,7 +223,7 @@ export function UnitGalleryWithLightbox({
               {sideThumbnails.map((item, idx) => {
                 const realIdx = idx + 1
                 const isLastThumb = idx === 3 && extraPhotosCount > 0
-                const isCurrent = activeIndex === realIdx
+                const isCurrent = safeActiveIndex === realIdx
 
                 return (
                   <div
@@ -338,13 +342,13 @@ export function UnitGalleryWithLightbox({
 
             <div className="flex items-center gap-2.5 text-xs font-bold sm:text-sm">
               <span className="hidden truncate text-slate-200 sm:inline-block">
-                {safeGallery[activeIndex]?.caption}
+                {activePhoto.caption}
               </span>
               <span
                 dir="ltr"
                 className="rounded-full bg-white/15 px-3.5 py-1 text-xs font-extrabold text-white"
               >
-                {totalPhotos} / {activeIndex + 1}
+                {totalPhotos} / {safeActiveIndex + 1}
               </span>
             </div>
           </div>
@@ -369,8 +373,8 @@ export function UnitGalleryWithLightbox({
             )}
 
             <img
-              src={safeGallery[activeIndex]?.url}
-              alt={safeGallery[activeIndex]?.caption || ''}
+              src={activePhoto.url}
+              alt={activePhoto.caption}
               onClick={() => setZoomed((z) => !z)}
               className={`max-h-[72vh] max-w-[92vw] rounded-xl object-contain shadow-2xl transition-transform duration-300 ${
                 zoomed ? 'scale-125 cursor-zoom-out' : 'cursor-zoom-in'
@@ -407,7 +411,7 @@ export function UnitGalleryWithLightbox({
                     setZoomed(false)
                   }}
                   className={`h-14 w-20 shrink-0 overflow-hidden rounded-lg border-2 transition ${
-                    activeIndex === idx
+                    safeActiveIndex === idx
                       ? 'scale-105 border-[#f2a516] opacity-100'
                       : 'border-transparent opacity-50 hover:opacity-85'
                   }`}
@@ -472,7 +476,14 @@ export function UnitInterestForm({
   const authCommon = (dict.authPages?.common as Record<string, any>) || {}
   const phoneMessages = (dict.common as Record<string, any>)?.phoneValidation
   const cur = '$'
-  const commPct = String(siteSettings?.buyerCommission || '3')
+
+  const rawCommVal = siteSettings?.buyerCommission
+  const commPct =
+    rawCommVal !== undefined &&
+    rawCommVal !== null &&
+    String(rawCommVal).trim() !== ''
+      ? String(rawCommVal)
+      : '3'
 
   const allowNegotiation = Boolean(willingToDiscount)
   const sanityMinFloor = Math.round(Math.max(1, requiredCash) * 0.5)
@@ -587,7 +598,7 @@ export function UnitInterestForm({
       } else {
         validatedGuestPhone = phoneCheck.e164
       }
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      if (!SAFE_EMAIL_REGEX.test(cleanEmail)) {
         nextErrors.buyerEmail = f.errEmailRequired || f.errorSubmit
       }
     }
@@ -637,6 +648,7 @@ export function UnitInterestForm({
 
       if (!res.success) {
         setOfferError(res.error || f.errorSubmit)
+        setTurnstileToken('')
         setTurnstileResetKey((k) => k + 1)
       } else {
         setSubmittedOfferData({
@@ -649,6 +661,7 @@ export function UnitInterestForm({
       }
     } catch {
       setOfferError(f.errorUnexpected)
+      setTurnstileToken('')
       setTurnstileResetKey((k) => k + 1)
     } finally {
       setSubmittingOffer(false)

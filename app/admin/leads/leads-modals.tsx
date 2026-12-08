@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useEffect, useState, useTransition } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
@@ -75,7 +75,7 @@ export function LeadConfirmDialog({
     <Dialog
       open={Boolean(confirmAction)}
       onOpenChange={(open) => {
-        if (!open) onClose()
+        if (!open && !pending) onClose()
       }}
     >
       <DialogContent
@@ -189,9 +189,13 @@ export function LeadDealQuickSummaryDialog({
     ? deriveShortUnitCode(unit.id, unit.code)
     : deriveShortUnitCode(String(offer.property_id || ""))
   const area = unit ? cleanAreaLabel(unit.area, locale) : ""
-  const agreedCash = Number(offer.offered_cash || unit?.paid_amount || 0)
+  const agreedCash = Number(
+    offer.offered_cash || offer.counter_cash || unit?.paid_amount || 0
+  )
   const commBase = Number(unit?.contract_price || agreedCash || 0)
   const commission = Math.round(commBase * (commPct / 100))
+  const buyerPhoneDigits = String(lead.phone || "").replace(/\D/g, "")
+  const sellerPhoneDigits = String(unit?.phone || "").replace(/\D/g, "")
 
   return (
     <Dialog open={Boolean(dealData)} onOpenChange={(o) => !o && onClose()}>
@@ -247,18 +251,20 @@ export function LeadDealQuickSummaryDialog({
                 {lead.name}
               </p>
               <p dir="ltr" className="font-mono text-[11px] text-slate-600">
-                {lead.phone}
+                {lead.phone || "—"}
               </p>
-              <a
-                data-admin-client-wa="true"
-                href={`https://wa.me/${String(lead.phone || "").replace(/\D/g, "")}`}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-2 inline-flex h-7.5 w-full items-center justify-center gap-1.5 rounded-lg bg-[#25D366] text-[11px] font-extrabold text-white"
-              >
-                <MessageCircle className="size-3.5" />
-                <span>{sm.contactBuyerWa || t.whatsappBtn}</span>
-              </a>
+              {buyerPhoneDigits && (
+                <a
+                  data-admin-client-wa="true"
+                  href={`https://wa.me/${buyerPhoneDigits}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-2 inline-flex h-7.5 w-full items-center justify-center gap-1.5 rounded-lg bg-[#25D366] text-[11px] font-extrabold text-white"
+                >
+                  <MessageCircle className="size-3.5" />
+                  <span>{sm.contactBuyerWa || t.whatsappBtn}</span>
+                </a>
+              )}
             </div>
 
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
@@ -271,12 +277,12 @@ export function LeadDealQuickSummaryDialog({
               <p dir="ltr" className="font-mono text-[11px] text-slate-600">
                 {unit?.phone || "—"}
               </p>
-              {unit?.phone && (
+              {sellerPhoneDigits && (
                 <a
                   data-admin-client-wa="true"
-                  href={`https://wa.me/${String(unit.phone).replace(/\D/g, "")}`}
+                  href={`https://wa.me/${sellerPhoneDigits}`}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="mt-2 inline-flex h-7.5 w-full items-center justify-center gap-1.5 rounded-lg bg-[#25D366] text-[11px] font-extrabold text-white"
                 >
                   <MessageCircle className="size-3.5" />
@@ -371,6 +377,7 @@ export function LeadFrozenAlternativesDialog({
             alternatives.map(({ offer, unit }) => {
               const uCode = deriveShortUnitCode(unit.id, unit.code)
               const area = cleanAreaLabel(unit.area, locale)
+              const sellerDigits = String(unit.phone || "").replace(/\D/g, "")
               return (
                 <div
                   key={offer.id}
@@ -427,12 +434,12 @@ export function LeadFrozenAlternativesDialog({
                         <ExternalLink className="size-3 text-[#007a5a]" />
                         <span>{sm.viewUnitBtn}</span>
                       </Link>
-                      {unit.phone && (
+                      {sellerDigits && (
                         <a
                           data-admin-client-wa="true"
-                          href={`https://wa.me/${String(unit.phone).replace(/\D/g, "")}`}
+                          href={`https://wa.me/${sellerDigits}`}
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           className="inline-flex h-7.5 items-center gap-1 rounded-lg bg-[#25D366] px-2.5 text-[11px] font-bold text-white"
                         >
                           <MessageCircle className="size-3" />
@@ -481,6 +488,10 @@ export function LeadOffersLogDialog({
   const [withdrawnIds, setWithdrawnIds] = useState<Record<string, boolean>>({})
   const [busyId, setBusyId] = useState<string | null>(null)
   const [, startTransition] = useTransition()
+
+  useEffect(() => {
+    setConfirmWithdrawId(null)
+  }, [lead?.id])
 
   if (!lead) return null
 
@@ -927,6 +938,7 @@ export function LeadDetailsDialog({
   const resolvedUnitCode = activeUnit
     ? deriveShortUnitCode(activeUnit.id, activeUnit.code)
     : parsed?.unitCode || null
+  const leadPhoneDigits = String(detailsLead?.phone || "").replace(/\D/g, "")
 
   return (
     <Dialog
@@ -957,7 +969,7 @@ export function LeadDetailsDialog({
               </div>
               <DialogDescription className="mt-1 text-start font-mono text-xs font-semibold text-slate-500">
                 <span dir="ltr" className="inline-block break-all">
-                  {detailsLead.phone}
+                  {detailsLead.phone || "—"}
                   {detailsLead.email ? ` · ${detailsLead.email}` : ""}
                 </span>
               </DialogDescription>
@@ -1202,16 +1214,18 @@ export function LeadDetailsDialog({
               >
                 {propAdminDict.actions?.closeBtn || t.cancelBtn}
               </Button>
-              <a
-                data-admin-client-wa="true"
-                href={`https://wa.me/${String(detailsLead.phone).replace(/\D/g, "")}?text=${encodeURIComponent(waText)}`}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#25D366] px-4 text-xs font-bold text-white hover:bg-[#1ebe5d]"
-              >
-                <MessageCircle className="size-4" />
-                <span>{t.whatsappBtn}</span>
-              </a>
+              {leadPhoneDigits && (
+                <a
+                  data-admin-client-wa="true"
+                  href={`https://wa.me/${leadPhoneDigits}?text=${encodeURIComponent(waText)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#25D366] px-4 text-xs font-bold text-white hover:bg-[#1ebe5d]"
+                >
+                  <MessageCircle className="size-4" />
+                  <span>{t.whatsappBtn}</span>
+                </a>
+              )}
             </DialogFooter>
           </>
         )}

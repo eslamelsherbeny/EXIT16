@@ -399,27 +399,46 @@ export function normalizeEmail(email: string) {
   return (email || '').trim().toLowerCase()
 }
 
+// توليد كل صيغ رقم الهاتف (مع أو بدون كود الدولة والصفر) لمنع تكرار الحسابات
 export function getPhoneVariants(rawPhone: string) {
   const digits = normalizeDigits(rawPhone || '')
     .replace(/\s+/g, '')
     .replace(/[^0-9+]/g, '')
+    .slice(0, 30)
   if (!digits) return []
-  if (digits.startsWith('+')) {
-    const noPlus = digits.slice(1)
-    return Array.from(new Set([digits, noPlus, `0${noPlus}`]))
+
+  const withoutPlus = digits.replace(/^\+/, '')
+  const strippedZero = withoutPlus.replace(/^0+/, '')
+
+  const variants = new Set<string>([
+    digits,
+    withoutPlus,
+    `+${withoutPlus}`,
+    `0${strippedZero}`,
+    `+${strippedZero}`,
+    `+995${strippedZero}`,
+    `+20${strippedZero}`,
+    `+966${strippedZero}`,
+    `+971${strippedZero}`,
+    `+965${strippedZero}`,
+    `+974${strippedZero}`,
+    `+7${strippedZero}`,
+    `+90${strippedZero}`,
+  ])
+
+  for (const code of ['995', '20', '966', '971', '965', '974', '90']) {
+    if (
+      strippedZero.startsWith(code) &&
+      strippedZero.length > code.length + 6
+    ) {
+      const localPart = strippedZero.slice(code.length).replace(/^0+/, '')
+      variants.add(`+${code}${localPart}`)
+      variants.add(`0${localPart}`)
+      variants.add(localPart)
+    }
   }
-  const stripped = digits.replace(/^0+/, '')
-  return Array.from(
-    new Set([
-      digits,
-      `+${stripped}`,
-      `0${stripped}`,
-      `+995${stripped}`,
-      `+20${stripped}`,
-      `+966${stripped}`,
-      `+971${stripped}`,
-    ])
-  )
+
+  return Array.from(variants).filter(Boolean)
 }
 
 export function formatPrimaryPhone(rawPhone: string) {
@@ -516,13 +535,20 @@ export function parseDeliveryDateFromStatus(rawStatus: string) {
   const str = normalizeDigits(String(rawStatus || ''))
   const monthYearMatch = str.match(/(0[1-9]|1[0-2])\/(20\d{2})/)
   const yearOnlyMatch = str.match(/(20\d{2})/)
-  const monthsCountMatch = str.match(/\((\d+)\s*/)
+
+  let deliveryMonth: string | null = monthYearMatch ? monthYearMatch[1] : null
+  if (!deliveryMonth) {
+    const monthsCountMatch = str.match(/\((\d{1,2})(?:\s|[^0-9)])/)
+    if (monthsCountMatch) {
+      const m = Number.parseInt(monthsCountMatch[1], 10)
+      if (m >= 1 && m <= 12) {
+        deliveryMonth = String(m).padStart(2, '0')
+      }
+    }
+  }
+
   return {
-    deliveryMonth: monthYearMatch
-      ? monthYearMatch[1]
-      : monthsCountMatch
-        ? monthsCountMatch[1]
-        : null,
+    deliveryMonth,
     deliveryYear: monthYearMatch
       ? Number.parseInt(monthYearMatch[2], 10)
       : yearOnlyMatch

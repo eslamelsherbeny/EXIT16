@@ -29,6 +29,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Textarea } from "@/components/ui/textarea"
+import { useTranslation } from "@/lib/i18n/provider"
 import type { ConfirmPropertyAction, SellRequest } from "./properties-helpers"
 import {
   deriveShortUnitCode,
@@ -87,7 +88,7 @@ export function PropertyConfirmDialog({
     <Dialog
       open={Boolean(confirmAction)}
       onOpenChange={(open) => {
-        if (!open) onClose()
+        if (!open && !pending) onClose()
       }}
     >
       <DialogContent
@@ -581,8 +582,14 @@ export function PropertyEditDataDialog({
   onNotice?: (msg: { text: string; isError?: boolean }) => void
 }) {
   const router = useRouter()
+  const { t: dict } = useTranslation()
   const [saving, startSaving] = useTransition()
+  const [formError, setFormError] = useState("")
   const mL = (t?.modals as Record<string, string>) || {}
+  const paidExceedsContractErr =
+    (dict?.sell?.validation as Record<string, string>)?.paidExceedsContract ||
+    mL.editSaveError ||
+    ""
 
   const [form, setForm] = useState({
     project_name: "",
@@ -610,6 +617,7 @@ export function PropertyEditDataDialog({
   })
 
   useEffect(() => {
+    setFormError("")
     if (!property) return
     const meta = property.documents?.__unit_meta || {}
     setForm({
@@ -655,32 +663,77 @@ export function PropertyEditDataDialog({
   function handleSave(e: React.FormEvent) {
     e.preventDefault()
     if (!property) return
+    setFormError("")
+
+    const toNonNegNum = (v: string): number | null => {
+      if (v.trim() === "") return null
+      const n = Number(v)
+      return Number.isFinite(n) ? Math.max(0, n) : null
+    }
+    const toNonNegInt = (v: string): number | null => {
+      const n = toNonNegNum(v)
+      return n !== null ? Math.round(n) : null
+    }
+    const toFloorInt = (v: string): number | null => {
+      if (v.trim() === "") return null
+      const n = Number(v)
+      return Number.isFinite(n)
+        ? Math.max(-3, Math.min(120, Math.round(n)))
+        : null
+    }
+
+    const contractPriceNum = toNonNegNum(form.contract_price)
+    const paidAmountNum = toNonNegNum(form.paid_amount)
+
+    if (
+      contractPriceNum !== null &&
+      paidAmountNum !== null &&
+      contractPriceNum > 0 &&
+      paidAmountNum > contractPriceNum
+    ) {
+      setFormError(paidExceedsContractErr)
+      return
+    }
+
+    const roomsNum = toNonNegInt(form.rooms)
+    const rawBedroomsNum = toNonNegInt(form.bedrooms)
+    const bedroomsNum =
+      rawBedroomsNum !== null && roomsNum !== null && rawBedroomsNum > roomsNum
+        ? roomsNum
+        : rawBedroomsNum
+
+    const floorNum = toFloorInt(form.floor_number)
+    const rawTotalFloors = toNonNegInt(form.total_floors)
+    const totalFloorsNum =
+      rawTotalFloors !== null && floorNum !== null && rawTotalFloors < floorNum
+        ? Math.max(1, floorNum)
+        : rawTotalFloors
+
     startSaving(async () => {
-      const toNum = (v: string) => (v.trim() === "" ? null : Number(v))
       const res = await adminUpdatePropertyDataAction({
         propertyId: property.id,
-        project_name: form.project_name,
-        developer_name: form.developer_name,
-        area: form.area,
-        exact_street: form.exact_street,
-        house_number: form.house_number,
-        cadastral_code: form.cadastral_code,
-        unit_type: form.unit_type,
-        size: toNum(form.size),
-        rooms: toNum(form.rooms),
-        bedrooms: toNum(form.bedrooms),
-        bathrooms: toNum(form.bathrooms),
-        floor_number: toNum(form.floor_number),
-        total_floors: toNum(form.total_floors),
-        finishing: form.finishing,
-        delivery_status: form.delivery_status,
-        contract_price: toNum(form.contract_price),
-        paid_amount: toNum(form.paid_amount),
-        market_price: toNum(form.market_price),
-        installment_amount: toNum(form.installment_amount),
-        installment_frequency: form.installment_frequency,
-        years_left: toNum(form.years_left),
-        description: form.description,
+        project_name: form.project_name.trim(),
+        developer_name: form.developer_name.trim(),
+        area: form.area.trim(),
+        exact_street: form.exact_street.trim(),
+        house_number: form.house_number.trim(),
+        cadastral_code: form.cadastral_code.trim(),
+        unit_type: form.unit_type.trim(),
+        size: toNonNegNum(form.size),
+        rooms: roomsNum,
+        bedrooms: bedroomsNum,
+        bathrooms: toNonNegInt(form.bathrooms),
+        floor_number: floorNum,
+        total_floors: totalFloorsNum,
+        finishing: form.finishing.trim(),
+        delivery_status: form.delivery_status.trim(),
+        contract_price: contractPriceNum,
+        paid_amount: paidAmountNum,
+        market_price: toNonNegNum(form.market_price),
+        installment_amount: toNonNegNum(form.installment_amount),
+        installment_frequency: form.installment_frequency.trim(),
+        years_left: toNonNegInt(form.years_left),
+        description: form.description.trim(),
       })
 
       if (res.success) {
@@ -688,6 +741,7 @@ export function PropertyEditDataDialog({
         router.refresh()
         onClose()
       } else {
+        setFormError(res.error || mL.editSaveError)
         onNotice?.({
           text: res.error || mL.editSaveError,
           isError: true,
@@ -722,6 +776,13 @@ export function PropertyEditDataDialog({
         </DialogHeader>
 
         <form onSubmit={handleSave} className="mt-3 space-y-4 text-xs">
+          {formError && (
+            <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-xs font-bold text-red-700">
+              <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+              <span>{formError}</span>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-[11px] font-bold text-slate-500">
@@ -815,6 +876,8 @@ export function PropertyEditDataDialog({
               </label>
               <input
                 type="number"
+                min={0}
+                step="any"
                 dir="ltr"
                 value={form.size}
                 onChange={(e) => setForm({ ...form, size: e.target.value })}
@@ -830,6 +893,7 @@ export function PropertyEditDataDialog({
               </label>
               <input
                 type="number"
+                min={0}
                 dir="ltr"
                 value={form.rooms}
                 onChange={(e) => setForm({ ...form, rooms: e.target.value })}
@@ -842,6 +906,7 @@ export function PropertyEditDataDialog({
               </label>
               <input
                 type="number"
+                min={0}
                 dir="ltr"
                 value={form.bedrooms}
                 onChange={(e) => setForm({ ...form, bedrooms: e.target.value })}
@@ -854,6 +919,7 @@ export function PropertyEditDataDialog({
               </label>
               <input
                 type="number"
+                min={0}
                 dir="ltr"
                 value={form.bathrooms}
                 onChange={(e) =>
@@ -868,6 +934,8 @@ export function PropertyEditDataDialog({
               </label>
               <input
                 type="number"
+                min={-3}
+                max={120}
                 dir="ltr"
                 value={form.floor_number}
                 onChange={(e) =>
@@ -882,6 +950,7 @@ export function PropertyEditDataDialog({
               </label>
               <input
                 type="number"
+                min={0}
                 dir="ltr"
                 value={form.total_floors}
                 onChange={(e) =>
@@ -899,11 +968,13 @@ export function PropertyEditDataDialog({
               </label>
               <input
                 type="number"
+                min={0}
                 dir="ltr"
                 value={form.paid_amount}
-                onChange={(e) =>
+                onChange={(e) => {
                   setForm({ ...form, paid_amount: e.target.value })
-                }
+                  setFormError("")
+                }}
                 className={inputCls}
               />
             </div>
@@ -913,11 +984,13 @@ export function PropertyEditDataDialog({
               </label>
               <input
                 type="number"
+                min={0}
                 dir="ltr"
                 value={form.contract_price}
-                onChange={(e) =>
+                onChange={(e) => {
                   setForm({ ...form, contract_price: e.target.value })
-                }
+                  setFormError("")
+                }}
                 className={inputCls}
               />
             </div>
@@ -927,6 +1000,7 @@ export function PropertyEditDataDialog({
               </label>
               <input
                 type="number"
+                min={0}
                 dir="ltr"
                 value={form.market_price}
                 onChange={(e) =>
@@ -942,6 +1016,7 @@ export function PropertyEditDataDialog({
               </label>
               <input
                 type="number"
+                min={0}
                 dir="ltr"
                 value={form.installment_amount}
                 onChange={(e) =>
@@ -968,6 +1043,7 @@ export function PropertyEditDataDialog({
               </label>
               <input
                 type="number"
+                min={0}
                 dir="ltr"
                 value={form.years_left}
                 onChange={(e) =>

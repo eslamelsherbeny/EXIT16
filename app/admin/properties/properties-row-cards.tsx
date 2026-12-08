@@ -65,6 +65,16 @@ import {
 } from "./properties-helpers"
 import type { LocaleCode } from "@/lib/i18n/provider"
 
+const PRE_PUBLISH_STATUSES = new Set([
+  "pending",
+  "under_review",
+  "incomplete",
+  "paused_by_seller",
+  "paused_by_admin",
+  "rejected",
+  "draft_unverified",
+])
+
 export function WhatsAppOfficialIcon({
   className = "size-4",
 }: {
@@ -83,14 +93,37 @@ export function WhatsAppOfficialIcon({
 }
 
 function isImageUrl(url: string): boolean {
-  const clean = String(url || "").toLowerCase().split("?")[0]
+  const raw = String(url || "").trim()
+  if (!raw) return false
+  if (raw.toLowerCase().startsWith("data:image/")) return true
+
+  let target = raw
+  try {
+    const parsed = new URL(raw, "https://dualdealz.com")
+    if (parsed.pathname === "/api/storage/document") {
+      target = parsed.searchParams.get("path") || ""
+    } else {
+      target = parsed.pathname
+    }
+  } catch {
+    target = raw.split("?")[0]
+  }
+
+  const lower = target.toLowerCase()
   return (
-    clean.endsWith(".jpg") ||
-    clean.endsWith(".jpeg") ||
-    clean.endsWith(".png") ||
-    clean.endsWith(".webp") ||
-    clean.endsWith(".gif") ||
-    clean.startsWith("data:image/")
+    lower.endsWith(".jpg") ||
+    lower.endsWith(".jpeg") ||
+    lower.endsWith(".png") ||
+    lower.endsWith(".webp") ||
+    lower.endsWith(".gif")
+  )
+}
+
+function isLiveStageForBoost(currentSt: string): boolean {
+  return (
+    currentSt === "active" ||
+    currentSt === "has_offers" ||
+    currentSt === "negotiating"
   )
 }
 
@@ -518,6 +551,7 @@ export function PropertyActivityBadges({
   const waitlistOffers = validOffers.filter((o) => o.status === "unit_locked")
   const isVipPlus = property.boost_tier === "vip_plus"
   const waDocsVerified = isUnitWhatsAppDocsVerified(property)
+  const isLiveForBoost = isLiveStageForBoost(currentSt)
   const ds = (t.dealSummary as Record<string, string>) || {}
   const oL = (t.offersLog as Record<string, string>) || {}
 
@@ -663,6 +697,7 @@ export function PropertyActivityBadges({
       )}
 
       {isPromotionsPage &&
+        isLiveForBoost &&
         !isFeaturedActive &&
         property.featured_status === "pending_payment" && (
           <button
@@ -750,6 +785,13 @@ function PropertyThreeDotsMenu(props: SharedPropertyCardProps) {
 
   const isMenuOpen = openMenuId === property.id
   const viewsCount = Math.max(1, Number(property.views_count) || 1)
+  const sellerPhoneDigits = String(property.phone || "").replace(/\D/g, "")
+  const isLiveForBoost = isLiveStageForBoost(currentSt)
+  const canManagePromo =
+    currentSt !== "deleted_by_seller" &&
+    currentSt !== "sold" &&
+    (isFeaturedActive || isLiveForBoost)
+
   const reportWaMessage = buildOwnerPerformanceReportWhatsAppMessage({
     property,
     viewsCount,
@@ -836,19 +878,58 @@ function PropertyThreeDotsMenu(props: SharedPropertyCardProps) {
             <span>{aL.viewUnitBtn}</span>
           </Link>
 
-          <a
-            href={`https://wa.me/${String(property.phone || "").replace(/\D/g, "")}?text=${encodeURIComponent(reportWaMessage)}`}
-            target="_blank"
-            rel="noreferrer"
-            onClick={() => setOpenMenuId(null)}
-            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-xs font-bold text-[#2563eb] transition hover:bg-blue-50"
-          >
-            <BarChart3 className="size-3.5 shrink-0 text-[#2563eb]" />
-            <span>{aL.sendReportWaBtn}</span>
-          </a>
+          {sellerPhoneDigits && (
+            <a
+              href={`https://wa.me/${sellerPhoneDigits}?text=${encodeURIComponent(reportWaMessage)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setOpenMenuId(null)}
+              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-xs font-bold text-[#2563eb] transition hover:bg-blue-50"
+            >
+              <BarChart3 className="size-3.5 shrink-0 text-[#2563eb]" />
+              <span>{aL.sendReportWaBtn}</span>
+            </a>
+          )}
 
-          {currentSt !== "deleted_by_seller" && currentSt !== "sold" && (
-            <>
+          {canManagePromo && (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={(e) => {
+                e.stopPropagation()
+                setOpenMenuId(null)
+                onConfirmAction({
+                  type: "promote",
+                  property,
+                  promoAction: isFeaturedActive ? "cancel" : "activate",
+                  days: property.featured_days || 14,
+                  tier:
+                    property.boost_tier === "vip_plus"
+                      ? "vip_plus"
+                      : "super_vip",
+                })
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-xs font-bold text-amber-800 transition hover:bg-amber-50"
+            >
+              <Star
+                className={`size-3.5 ${
+                  isFeaturedActive
+                    ? "fill-amber-500 text-amber-600"
+                    : "text-amber-600"
+                }`}
+              />
+              <span>
+                {isFeaturedActive
+                  ? t.actions.cancelPromoBtn
+                  : t.actions.promoteStarBtn}
+              </span>
+            </button>
+          )}
+
+          {currentSt !== "deleted_by_seller" &&
+            currentSt !== "sold" &&
+            !isAutoLockedStage &&
+            (currentSt === "active" ? (
               <button
                 type="button"
                 disabled={pending}
@@ -856,72 +937,35 @@ function PropertyThreeDotsMenu(props: SharedPropertyCardProps) {
                   e.stopPropagation()
                   setOpenMenuId(null)
                   onConfirmAction({
-                    type: "promote",
+                    type: "status",
                     property,
-                    promoAction: isFeaturedActive ? "cancel" : "activate",
-                    days: property.featured_days || 14,
-                    tier:
-                      property.boost_tier === "vip_plus"
-                        ? "vip_plus"
-                        : "super_vip",
+                    newStatus: "paused_by_admin",
                   })
                 }}
-                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-xs font-bold text-amber-800 transition hover:bg-amber-50"
+                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-xs font-bold text-rose-700 transition hover:bg-rose-50"
               >
-                <Star
-                  className={`size-3.5 ${
-                    isFeaturedActive
-                      ? "fill-amber-500 text-amber-600"
-                      : "text-amber-600"
-                  }`}
-                />
-                <span>
-                  {isFeaturedActive
-                    ? t.actions.cancelPromoBtn
-                    : t.actions.promoteStarBtn}
-                </span>
+                <EyeOff className="size-3.5 text-rose-600" />
+                <span>{t.actions.unpublishBtn}</span>
               </button>
-
-              {!isAutoLockedStage &&
-                (currentSt === "active" ? (
-                  <button
-                    type="button"
-                    disabled={pending}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      setOpenMenuId(null)
-                      onConfirmAction({
-                        type: "status",
-                        property,
-                        newStatus: "paused_by_admin",
-                      })
-                    }}
-                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-xs font-bold text-rose-700 transition hover:bg-rose-50"
-                  >
-                    <EyeOff className="size-3.5 text-rose-600" />
-                    <span>{t.actions.unpublishBtn}</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={pending}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      setOpenMenuId(null)
-                      onConfirmAction({
-                        type: "status",
-                        property,
-                        newStatus: "active",
-                      })
-                    }}
-                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-xs font-bold text-[#007a5a] transition hover:bg-[#eaf8f2]"
-                  >
-                    <Check className="size-3.5 text-[#007a5a]" />
-                    <span>{t.actions.publishShortBtn}</span>
-                  </button>
-                ))}
-            </>
-          )}
+            ) : (
+              <button
+                type="button"
+                disabled={pending}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setOpenMenuId(null)
+                  onConfirmAction({
+                    type: "status",
+                    property,
+                    newStatus: "active",
+                  })
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-xs font-bold text-[#007a5a] transition hover:bg-[#eaf8f2]"
+              >
+                <Check className="size-3.5 text-[#007a5a]" />
+                <span>{t.actions.publishShortBtn}</span>
+              </button>
+            ))}
 
           <div className="my-1 border-t border-slate-100" />
 
@@ -951,7 +995,7 @@ function PropertyThreeDotsMenu(props: SharedPropertyCardProps) {
             <span>{expL.exportRowPdfBtn}</span>
           </button>
 
-          {!isAutoLockedStage && (
+          {!isAutoLockedStage && currentSt !== "sold" && (
             <>
               <div className="my-1 border-t border-slate-100" />
               <button
@@ -1074,6 +1118,7 @@ export function PropertyMobileCard(props: SharedPropertyCardProps) {
     t,
     leadsPrompts,
   })
+  const sellerPhoneDigits = String(property.phone || "").replace(/\D/g, "")
   const localizedArea = cleanPropertyAreaDisplay(property.area, locale)
   const phoneOk = isSellerPhoneVerified(property, verificationMap)
   const emailOk = isSellerEmailVerified(property, verificationMap)
@@ -1209,7 +1254,7 @@ export function PropertyMobileCard(props: SharedPropertyCardProps) {
             <div className="flex shrink-0 items-center gap-1 text-[11.5px] font-bold text-slate-700">
               <Phone className="size-3 text-slate-400" />
               <span dir="ltr" className="inline-block font-mono">
-                {property.phone}
+                {property.phone || "—"}
               </span>
               {phoneOk && <CheckCircle2 className="size-3.5 text-[#007a5a]" />}
             </div>
@@ -1255,16 +1300,18 @@ export function PropertyMobileCard(props: SharedPropertyCardProps) {
             {t.actions.detailsBtn}
           </Button>
 
-          <a
-            data-admin-client-wa="true"
-            href={`https://wa.me/${String(property.phone || "").replace(/\D/g, "")}?text=${encodeURIComponent(waText)}`}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex h-8.5 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#25D366] px-3 text-xs font-bold text-white transition hover:bg-[#1ebe5d]"
-          >
-            <WhatsAppOfficialIcon className="size-4" />
-            <span>{leadsPrompts.whatsappBtn}</span>
-          </a>
+          {sellerPhoneDigits && (
+            <a
+              data-admin-client-wa="true"
+              href={`https://wa.me/${sellerPhoneDigits}?text=${encodeURIComponent(waText)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-8.5 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#25D366] px-3 text-xs font-bold text-white transition hover:bg-[#1ebe5d]"
+            >
+              <WhatsAppOfficialIcon className="size-4" />
+              <span>{leadsPrompts.whatsappBtn}</span>
+            </a>
+          )}
         </div>
       </div>
     </div>
@@ -1306,9 +1353,15 @@ export function PropertyDesktopRow(props: SharedPropertyCardProps) {
     t,
     leadsPrompts,
   })
+  const sellerPhoneDigits = String(property.phone || "").replace(/\D/g, "")
   const localizedArea = cleanPropertyAreaDisplay(property.area, locale)
   const phoneOk = isSellerPhoneVerified(property, verificationMap)
   const emailOk = isSellerEmailVerified(property, verificationMap)
+  const canInlinePromo =
+    isPromotionsPage &&
+    currentSt !== "sold" &&
+    currentSt !== "deleted_by_seller" &&
+    (isFeaturedActive || isLiveStageForBoost(currentSt))
 
   return (
     <div
@@ -1459,7 +1512,7 @@ export function PropertyDesktopRow(props: SharedPropertyCardProps) {
           </div>
           <div className="mt-1 flex items-center gap-1.5 text-[11.5px] font-bold text-slate-700">
             <span dir="ltr" className="inline-block font-mono">
-              {property.phone}
+              {property.phone || "—"}
             </span>
             {phoneOk && (
               <span
@@ -1526,7 +1579,7 @@ export function PropertyDesktopRow(props: SharedPropertyCardProps) {
                 onConfirmAction={onConfirmAction}
               />
 
-              {isPromotionsPage && currentSt !== "sold" && (
+              {canInlinePromo && (
                 <button
                   type="button"
                   disabled={pending}
@@ -1575,16 +1628,18 @@ export function PropertyDesktopRow(props: SharedPropertyCardProps) {
             </>
           )}
 
-          <a
-            data-admin-client-wa="true"
-            href={`https://wa.me/${String(property.phone || "").replace(/\D/g, "")}?text=${encodeURIComponent(waText)}`}
-            target="_blank"
-            rel="noreferrer"
-            title={leadsPrompts.whatsappBtn}
-            className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#25D366] text-white shadow-2xs transition hover:bg-[#1ebe5d]"
-          >
-            <WhatsAppOfficialIcon className="size-4" />
-          </a>
+          {sellerPhoneDigits && (
+            <a
+              data-admin-client-wa="true"
+              href={`https://wa.me/${sellerPhoneDigits}?text=${encodeURIComponent(waText)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={leadsPrompts.whatsappBtn}
+              className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#25D366] text-white shadow-2xs transition hover:bg-[#1ebe5d]"
+            >
+              <WhatsAppOfficialIcon className="size-4" />
+            </a>
+          )}
 
           <PropertyThreeDotsMenu {...props} />
         </div>
@@ -1621,8 +1676,14 @@ export function PropertyDocsQuickDialog({
 
   if (!docsProperty) return null
 
+  const docUnitStatus = String(docsProperty.status || "pending")
+    .trim()
+    .toLowerCase()
   const waDocsVerified = isUnitWhatsAppDocsVerified(docsProperty)
+  const canPublishViaWa =
+    !waDocsVerified && PRE_PUBLISH_STATUSES.has(docUnitStatus)
   const existingByKey = new Map(docsList.map((d) => [d.key, d]))
+  const isBusyAny = Boolean(busyKey) || waBusy
 
   function handleFileUpload(docKey: UnitDocKey, file: File | null) {
     if (!file || !docsProperty) return
@@ -1677,7 +1738,10 @@ export function PropertyDocsQuickDialog({
   }
 
   return (
-    <Dialog open={Boolean(docsProperty)} onOpenChange={(o) => !o && onClose()}>
+    <Dialog
+      open={Boolean(docsProperty)}
+      onOpenChange={(o) => !o && !isBusyAny && onClose()}
+    >
       <DialogContent
         dir={dir}
         className="max-h-[88vh] w-[95vw] max-w-2xl overflow-y-auto rounded-2xl p-5 text-start"
@@ -1739,18 +1803,17 @@ export function PropertyDocsQuickDialog({
               </span>
             </button>
 
-            {!waDocsVerified &&
-              String(docsProperty.status || "").toLowerCase() !== "active" && (
-                <button
-                  type="button"
-                  disabled={waBusy}
-                  onClick={() => handleToggleWaDocsVerify(true)}
-                  className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#007a5a] px-3 text-[11px] font-extrabold text-white hover:bg-[#006248] disabled:opacity-50"
-                >
-                  <Check className="size-3.5" />
-                  <span>{dm.waVerifyAndPublishBtn}</span>
-                </button>
-              )}
+            {canPublishViaWa && (
+              <button
+                type="button"
+                disabled={waBusy}
+                onClick={() => handleToggleWaDocsVerify(true)}
+                className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#007a5a] px-3 text-[11px] font-extrabold text-white hover:bg-[#006248] disabled:opacity-50"
+              >
+                <Check className="size-3.5" />
+                <span>{dm.waVerifyAndPublishBtn}</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -1770,7 +1833,7 @@ export function PropertyDocsQuickDialog({
                     <a
                       href={docItem.url}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                       className="block h-36 w-full overflow-hidden bg-slate-100"
                     >
                       <img
@@ -1803,7 +1866,7 @@ export function PropertyDocsQuickDialog({
                       <a
                         href={docItem.url}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg bg-[#eaf8f2] px-2.5 text-[11px] font-extrabold text-[#007a5a] transition hover:bg-[#007a5a] hover:text-white"
                       >
                         <ExternalLink className="size-3" />
@@ -1844,6 +1907,7 @@ export function PropertyDocsQuickDialog({
             type="button"
             variant="outline"
             size="sm"
+            disabled={isBusyAny}
             className="rounded-xl text-xs font-bold"
             onClick={() => {
               const target = docsProperty
@@ -1857,6 +1921,7 @@ export function PropertyDocsQuickDialog({
           <Button
             type="button"
             size="sm"
+            disabled={isBusyAny}
             className="rounded-xl bg-[#0f1d40] text-xs font-bold text-white hover:bg-[#1e293b]"
             onClick={onClose}
           >

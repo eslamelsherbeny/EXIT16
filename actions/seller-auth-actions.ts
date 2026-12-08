@@ -935,6 +935,10 @@ export async function processSellerStep2Action(payload: {
           .maybeSingle()
 
         if (existingRow && existingRow.user_id === userId) {
+          const existingSt = String(existingRow.status || '').trim().toLowerCase()
+         if (existingSt === 'transferring' || existingSt === 'sold') {
+         return payload.existingUnitId
+          }
           unitData.code = existingRow.code || generatedCode
           unitData.status = existingRow.status || 'pending'
           unitData.documents = {
